@@ -1,4 +1,4 @@
-// Al-Furaih Villa structural 4D viewer, v7. English or Arabic (right to left), dark or light, in the AHB dashboard style.
+// Al-Furaih Villa structural 4D viewer, v7.1 (v7 plus reading the dashboard's P6-style actual dates). English or Arabic (right to left), dark or light, in the AHB dashboard style.
 // v7 adds the progress summary with an S-curve, what changed this week, a 3-week look-ahead coloured by week, and
 // sleeve tracking (sleeves.json from the STR model, sleeves.csv for what the site has fixed).
 // Model: exported from the Revit structural model (model.json). More layers (MEP) can be added later, see LAYERS.
@@ -26,7 +26,7 @@ const PREV_KEY = 'fur4d.prev';          // the dashboard of the week before, for
 const REPO = 'engahmedkhodier-hash/ahb-dashboard'; // where the dashboard's weekly history lives
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v7';
+const VERSION = 'v7.1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -269,6 +269,9 @@ function parseDash(s) { // "19-Nov-26" or "07-Jun-2026"
   return Date.UTC(y, MON[m[2].toLowerCase()], +m[1]);
 }
 function parseIso(s) { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || '')); return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null; }
+// Activity dates in the dashboard: "2026-11-21 00:00:00", or (from the 26 Nov 2026 update) "21-Nov-26 A" for dates that
+// already happened, as Primavera P6 writes them. A trailing A (actual) or * (constraint) is dropped.
+function parseActDate(s) { const t = parseIso(s); return t != null ? t : parseDash(String(s || '').trim().replace(/\s*[A*]$/i, '')); }
 const fmtD = (t, y) => t == null || !isFinite(t) ? '—' : new Date(t).toLocaleDateString(LOC(), { day: 'numeric', month: 'short', ...(y ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 const fmtDW = t => new Date(t).toLocaleDateString(LOC(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 function fmtRange(a, b, y) {
@@ -372,7 +375,7 @@ function prevOf(D, source) {
   for (const a of D.activities) {
     if (!a || !a.id) continue;
     acts.set(a.id, Math.max(0, Math.min(100, +a.act || 0)));
-    const s = parseIso(a.start), f = parseIso(a.finish);
+    const s = parseActDate(a.start), f = parseActDate(a.finish);
     fin.set(a.id, s != null && f != null ? Math.max(s, f) : f ?? s);
   }
   const sc = D.scurve || {}, di = D.dataDateIndex, meta = D.meta || {}, at = (arr, i) => arr && i != null && arr[i] != null ? +arr[i] : null;
@@ -608,7 +611,7 @@ function prepData(D, live, source) {
   const acts = new Map();
   for (const a of D.activities || []) {
     if (!a || !a.id) continue;
-    const rs = parseIso(a.start), rf = parseIso(a.finish);
+    const rs = parseActDate(a.start), rf = parseActDate(a.finish);
     let s = rs ?? rf, f = rf ?? rs;
     const reversed = rs != null && rf != null && rf < rs;
     if (reversed) { s = rf; f = rs; }
@@ -631,7 +634,7 @@ function prepData(D, live, source) {
   const start = parseIso(meta.blStartISO) ?? Math.min(...all.map(a => a.start).filter(x => x != null));
   const end = Math.max(parseIso(meta.forecastFinishISO) ?? 0, ...all.map(a => a.finish).filter(x => x != null));
   const hash = meta.dataDate + ':' + (D.activities || []).map(a => [a.id, a.plan, a.act, a.start, a.finish].join('|')).join(';').length + ':' +
-    (D.activities || []).reduce((s, a) => s + (+a.act || 0) * 7 + (+a.plan || 0) * 3 + (parseIso(a.start) || 0) / 1e9, 0).toFixed(3);
+    (D.activities || []).reduce((s, a) => s + (+a.act || 0) * 7 + (+a.plan || 0) * 3 + (parseActDate(a.start) || 0) / 1e9, 0).toFixed(3);
   const fcFinish = parseDash(meta.forecastFinish) ?? parseIso(meta.forecastFinishISO), blFinish = parseDash(meta.blFinish) ?? parseIso(meta.blFinishISO);
   return { acts, meta, dataDate, kpi, start, end, live, source, hash, checked: Date.now(), project: meta.project || 'Al-Furaih Villa', origin: D._source || null, curve, fcFinish, blFinish };
 }
