@@ -13,8 +13,9 @@
    JetBrains Mono for every figure, date and code; small uppercase spaced labels; thin rules; square corners;
    one pale-yellow main button. Dark unless the person picks light, as on the dashboard.
    PICTURE: the structure itself, full height, coloured by the live programme; everything else is the legend beside it.
-   LAYOUT: the bar on top; a control rail on the left (370px) with the title, the figures and the lists; the model on
-   the right under its view tabs. Under 760px: the bar, then the model with its tabs, then the rail. */
+   LAYOUT: the bar on top; a control rail on the left (370px) with the title, a tab bar (Summary, Progress, Programme,
+   Sleeves, More) and the chosen section; the model on the right under its view tabs, with its colour key in the
+   stamp at the top. Under 760px: the bar, then the model with its tabs, then the rail. */
 :root{color-scheme:dark;
   --sans:Inter,"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
   --mono:"JetBrains Mono","IBM Plex Sans Arabic",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -57,7 +58,7 @@ button,input,select{font:inherit;color:inherit}
 .hb .s{display:none}
 /* rail and model */
 .app{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr)}
-.panel{background:var(--panel);border-inline-end:1px solid var(--line);overflow-y:auto;padding:22px 20px 30px;display:flex;flex-direction:column;gap:18px}
+.panel{--pp:20px;background:var(--panel);border-inline-end:1px solid var(--line);overflow-y:auto;padding:22px var(--pp) 30px;display:flex;flex-direction:column;gap:18px}
 .work{display:flex;flex-direction:column;min-height:0;position:relative;background:var(--stage)}
 .sbar{flex:none;display:flex;align-items:stretch;justify-content:space-between;flex-wrap:wrap;gap:0 18px;padding:0 18px;background:var(--panel);border-bottom:1px solid var(--rule)}
 .stage{position:relative;overflow:hidden;--tlh:0px;flex:1;min-height:0}
@@ -89,7 +90,7 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em
 .links a{color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;white-space:nowrap}
 .arrow::after{content:" →"}
 [dir=rtl] .arrow::after{content:" ←"}
-.phead{padding-bottom:16px;border-bottom:1px solid var(--rule)}
+.phead{padding-bottom:0}
 .src{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:10px;font-size:13px}
 .badge{display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 9px;color:var(--mute)}
 .stag{display:inline-flex;align-items:center;gap:6px;font:600 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;padding:4px 6px;border:1px solid currentColor;border-radius:2px;color:var(--mute);white-space:nowrap}
@@ -118,9 +119,38 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em
 .kpi .ks{display:block;margin-top:5px;font-size:11.5px;color:var(--mute);line-height:1.4}
 .kpi .ks .mono{color:var(--ink)}
 /* sections */
-.panel > .sec,.panel > details{border-top:1px solid var(--line);padding-top:16px}
-.panel > #curveSec{border-top:0;padding-top:0}
-.panel > [hidden]{display:none}
+/* the side panel's own bar: Summary first, the rest one tap away */
+.pbar{position:sticky;top:-22px;z-index:5;flex:none;display:flex;gap:14px;margin:0 calc(-1 * var(--pp));padding:0 var(--pp);background:var(--panel);border-bottom:1px solid var(--rule);overflow-x:auto;scrollbar-width:none}
+.pbar::-webkit-scrollbar{display:none}
+.pbar button{flex:none;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:12px 0 10px;margin-bottom:-1px;font-size:13px;color:var(--mute);cursor:pointer;white-space:nowrap}
+.pbar button:hover{color:var(--ink)}
+.pbar button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink);font-weight:500}
+.pbar button:focus-visible{outline-offset:-2px}
+.pbar button[hidden]{display:none}
+.pbar button .n{display:inline-block;margin-inline-start:5px;font:600 10px/1.5 var(--mono);padding:0 4px;border-radius:2px;background:var(--chip);color:var(--mute);vertical-align:1px}
+.pbar button .n.bad{background:var(--bad);color:var(--bad-ink)}
+.ptab{display:flex;flex-direction:column;gap:18px}
+.ptab[hidden]{display:none}
+.ptab > .sec,.ptab > details{border-top:1px solid var(--line);padding-top:16px}
+.ptab > :first-child{border-top:0;padding-top:0}
+.panel > [hidden],.ptab > [hidden]{display:none}
+/* the Summary's week-by-week rows: each opens its view on the model */
+.glance h2{margin-bottom:6px}
+.ptab > .glance{border-top:0;padding-top:2px}
+.gl{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:3px 10px;width:100%;padding:10px 8px 11px;cursor:pointer;border-bottom:1px solid var(--line);border-inline-start:2px solid transparent;align-items:baseline}
+.gl:first-of-type{border-top:1px solid var(--line)}
+.gl:hover{background:var(--chip)}
+.gl[aria-pressed=true]{background:var(--chip);border-inline-start-color:var(--ink)}
+.gl:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.gl .gk{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);display:inline-flex;align-items:center;gap:7px}
+.gl .gk i{width:10px;height:10px;border-radius:1px;flex:none}
+.gl .gd{font:400 11.5px/1.3 var(--mono);color:var(--faint);white-space:nowrap}
+.gl .ga{grid-row:1/3;grid-column:3;align-self:center;color:var(--mute);font-size:15px;text-align:end}
+.gl:hover .ga{color:var(--ink)}
+[dir=rtl] .gl .ga{transform:scaleX(-1);text-align:start}
+.gl .gv{grid-column:1/3;font-size:13.5px;line-height:1.45;color:var(--mute)}
+.gl .gv b{color:var(--ink);font-weight:600}
+.gl .gv .late{font-weight:500}
 .sec h2{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
 .sec h2 small{font-weight:400;color:var(--faint);font-size:12px;letter-spacing:0;text-transform:none}
 .hint{color:var(--mute);font-size:12.5px;line-height:1.45;margin:8px 0 0}
@@ -158,6 +188,8 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em
 .seg button small{display:block;font:400 11px/1.3 var(--mono);color:var(--faint);margin-top:3px}
 .seg button[aria-pressed=true]{background:var(--chip-on);color:var(--chip-on-ink)}
 .seg button[aria-pressed=true] small{color:inherit;opacity:.72}
+.seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.was{color:var(--faint)}
 .sum{font-size:13px;margin:0 0 8px;line-height:1.5;color:var(--mute)}
 .acts-row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
 .btn{border:1px solid var(--edge);background:transparent;color:var(--ink);border-radius:2px;padding:6px 12px;font-weight:500;font-size:13px;cursor:pointer;min-height:34px}
@@ -268,7 +300,7 @@ details.more .svtags{display:inline-flex;margin:0}
 .search input:focus{border-color:var(--ink)}
 details{border-top:1px solid var(--line);padding-top:14px;font-size:13.5px}
 summary{cursor:pointer;font-weight:600}
-.panel > details > summary{font-size:11px;letter-spacing:.1em;text-transform:uppercase}
+.ptab > details > summary{font-size:11px;letter-spacing:.1em;text-transform:uppercase}
 details p,details ol{margin:8px 0 0;line-height:1.5}
 details ol{padding-inline-start:20px}
 details code{font:12px var(--mono);background:var(--chip);padding:1px 5px;border-radius:2px;overflow-wrap:anywhere}
@@ -288,9 +320,16 @@ details code{font:12px var(--mono);background:var(--chip);padding:1px 5px;border
 .stamp b{display:block;font-size:16px;font-weight:600;line-height:1.3;margin-top:2px}
 .stamp b .mono{font-weight:500;letter-spacing:-.01em}
 .stamp small{display:block;font-weight:400;color:var(--mute);font-size:12px;margin-top:3px;line-height:1.4}
-.stamp .k{display:flex;gap:4px 12px;flex-wrap:wrap;margin-top:6px;font-size:12px;font-weight:500}
-.stamp .k span{display:inline-flex;gap:6px;align-items:center}
-.stamp .k i{width:10px;height:10px;border-radius:1px;display:inline-block}
+.stamp .k{display:flex;gap:2px 2px;flex-wrap:wrap;margin:7px -6px -3px;font-size:12px;font-weight:500}
+.stamp .k > *{display:inline-flex;gap:6px;align-items:center;padding:3px 6px;line-height:1.3;white-space:nowrap;flex:none}
+.stamp .k button{pointer-events:auto;border:1px solid transparent;background:transparent;color:var(--ink);border-radius:2px;font:inherit;cursor:pointer;min-height:26px}
+.stamp .k button:hover{border-color:var(--edge)}
+.stamp .k button[aria-pressed=true]{border-color:var(--ink);background:var(--chip)}
+.stamp .k.on button[aria-pressed=false]{opacity:.5}
+.stamp .k.on button[aria-pressed=false]:hover{opacity:1}
+.stamp .k i{width:11px;height:11px;border-radius:1px;display:inline-block;flex:none;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .16)}
+.stamp .k i.ghost{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--ghost) 3px 4px);box-shadow:inset 0 0 0 1px var(--ghost)}
+.stamp .k .kn{font:400 11px var(--mono);color:var(--faint)}
 #tags{position:absolute;inset:0;pointer-events:none;z-index:2}
 #tags span{position:absolute;transform:translate(-100%,-50%);font:500 11px var(--mono);color:var(--mute);white-space:nowrap;padding-right:6px;border-right:1.5px solid var(--mute)}
 [dir=rtl] #tags span{transform:translate(0,-50%);padding:0 0 0 6px;border-right:0;border-left:1.5px solid var(--mute)}
@@ -449,8 +488,8 @@ dialog::backdrop{background:rgb(0 0 0 / .55)}
 [lang=ar] .hb,.hb[lang=ar],.glang[lang=ar]{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif}
 pre.csv,code{direction:ltr;unicode-bidi:isolate}
 pre.csv{text-align:left}
-[dir=rtl] :is(h1,.eyebrow,.kpi .kl,.kpi .kt,.chgk span,.list .p .pl,.sec h2,.stag,.tag,.hs,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.docs .dt,.fld,.acts th,.map th,.panel > details > summary,.gstep){letter-spacing:0}
-[dir=rtl] :is(.eyebrow,.kpi .kl,.sec h2,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.fld,.acts th,.map th,.panel > details > summary){font-size:12.5px}
+[dir=rtl] :is(h1,.eyebrow,.kpi .kl,.kpi .kt,.chgk span,.list .p .pl,.sec h2,.stag,.tag,.hs,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.docs .dt,.fld,.acts th,.map th,.ptab > details > summary,.gstep,.gl .gk){letter-spacing:0}
+[dir=rtl] :is(.eyebrow,.kpi .kl,.sec h2,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.fld,.acts th,.map th,.ptab > details > summary,.gl .gk){font-size:12.5px}
 [dir=rtl] .list .t,[dir=rtl] .card h3{line-height:1.45}
 [dir=rtl] .pour,[dir=rtl] .sum,[dir=rtl] .hint{line-height:1.65}
 .guide{position:fixed;inset:0;z-index:20;pointer-events:none}
@@ -474,7 +513,8 @@ pre.csv{text-align:left}
 @media (max-width:1040px){
   .hmeta{display:none}
   .app{grid-template-columns:minmax(0,330px) minmax(0,1fr)}
-  .panel{padding:20px 16px 28px}
+  .panel{--pp:16px;padding:20px var(--pp) 28px}
+  .pbar{top:-20px}
   .tabs{gap:20px}
 }
 @media (max-width:760px){
@@ -506,7 +546,7 @@ pre.csv{text-align:left}
   .tools #bExport,.tools #bFit{flex:none;width:38px;padding:0;display:grid;place-items:center}
   .tools .ic{display:block}
   .tools .tx{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-  .panel{border-inline-end:0;border-top:1px solid var(--line);overflow:visible;padding:20px 16px 30px}
+  .panel{--pp:16px;border-inline-end:0;border-top:1px solid var(--line);overflow:visible;padding:20px var(--pp) 30px}
   h1{font-size:27px}
   .card{inset-inline:8px;width:auto;bottom:8px;max-height:72%}
   .stage.timeline .card{bottom:calc(var(--tlh) + 8px)}
@@ -516,6 +556,9 @@ pre.csv{text-align:left}
   .stamp{top:52px;inset-inline-start:8px;max-width:calc(100% - 16px);padding:7px 10px 8px}
   .stamp b{font-size:14.5px}
   .stamp small{font-size:11.5px}
+  .stamp .k{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto;margin-inline-end:-10px;padding-inline-end:10px}
+  .stamp .k::-webkit-scrollbar{display:none}
+  .pbar{gap:16px;top:0}
   .floors{inset-inline:8px;bottom:calc(var(--tlh) + 8px);padding:3px;gap:2px;flex-direction:row;overflow-x:auto;scrollbar-width:none}
   .floors::-webkit-scrollbar{display:none}
   .floors button{min-height:34px;padding:3px 10px;font-size:13px;white-space:nowrap;flex:none;border-inline-start:0;border-bottom:2px solid transparent}
@@ -578,49 +621,68 @@ pre.csv{text-align:left}
       <div class="src"><span class="badge" id="srcBadge"><b class="stag"><i></i><span data-ar="جارٍ التحميل">Loading</span></b></span></div>
       <p class="links"><a id="dashLink" href="https://engahmedkhodier-hash.github.io/ahb-dashboard/furah.html" target="_blank" rel="noopener"><span data-ar="فتح لوحة المتابعة المباشرة">Open the live dashboard</span> ↗</a><a href="#" class="arrow" data-howto data-ar="طريقة التحديث">How to update</a><a href="#healthBox" id="healthLink" class="hlink" data-open="healthBox" hidden></a></p>
     </header>
-    <section class="kpis" id="kpis" aria-label="Progress" data-ar-aria-label="الإنجاز"></section>
-    <div class="banner" id="banner" hidden></div>
-    <section class="sec" id="curveSec" hidden aria-label="Progress curve" data-ar-aria-label="منحنى الإنجاز">
-      <h2><span data-ar="منحنى الإنجاز">Progress curve</span><small data-ar="المشروع كاملاً، من لوحة المتابعة">whole project, from the dashboard</small></h2>
-      <p class="ckey"><span><i class="pl"></i><span data-ar="المخطط (الخطة الأساسية)">Plan (baseline)</span></span><span><i></i><span data-ar="الفعلي">Actual</span></span></p>
-      <div class="curvefig" id="curve"></div>
-      <details class="more"><summary data-ar="الأرقام الأسبوعية">Weekly figures</summary><div id="curveTable"></div></details>
-    </section>
-    <section class="sec" id="changes" hidden aria-label="What changed this week" data-ar-aria-label="ما تغيّر هذا الأسبوع"></section>
-    <section class="sec" id="floorProg" aria-label="Concrete cast by floor" data-ar-aria-label="الخرسانة المصبوبة حسب الدور"></section>
-    <button class="warn" id="warn" type="button" hidden></button>
-    <section class="sec"><h2><span id="legTitle">Colours</span><small id="legNote"></small></h2><ul class="legend" id="legend"></ul><p class="hint" id="legHint"></p></section>
-    <section class="sec" id="modeBody"></section>
-    <section class="sec" id="sleeveSec" hidden aria-label="MEP sleeves" data-ar-aria-label="جلب الأعمال الكهروميكانيكية"></section>
-    <section class="sec">
-      <h2><span data-ar="خيارات العرض">View options</span><small id="floorNote"></small></h2>
-      <div class="toggles" style="margin-top:0">
-        <label class="tg"><input type="checkbox" id="tOnly"> <span data-ar="إظهار الدور المختار فقط">Show only the chosen floor</span></label>
-        <label class="tg"><input type="checkbox" id="tPlan"> <span data-ar="النظر من الأعلى (مسقط أفقي)">Look straight down (plan view)</span></label>
-      </div>
-    </section>
-    <section class="sec" id="siteSec">
-      <h2><span data-ar="تحديثات الموقع">Site updates</span><small id="siteWho"></small></h2>
-      <div id="siteList"></div>
-      <details id="siteAdd" class="add"><summary data-ar="إضافة تحديث من الموقع">Add a site update</summary>
-        <form id="siteForm" autocomplete="off">
-          <label class="fld"><span data-ar="النشاط">Activity</span><select id="sfAct" required></select></label>
-          <div class="two"><label class="fld"><span data-ar="نسبة الإنجاز %">% done</span><input id="sfPct" type="number" min="0" max="100" step="1" value="100" inputmode="decimal" required></label><label class="fld"><span data-ar="تاريخ المعاينة">Seen on site</span><input id="sfDate" type="date" required></label></div>
-          <label class="fld"><span data-ar="الاسم">Your name</span><input id="sfBy" type="text" autocomplete="name" dir="auto"></label>
-          <label class="fld"><span data-ar="ملاحظة">Note</span><input id="sfNote" type="text" dir="auto" placeholder="e.g. GF beam steel fixed, WIR requested" data-ar-placeholder="مثلاً: تم تركيب حديد كمرات الأرضي، وطُلب WIR"></label>
-          <div class="acts-row"><button class="btn pri" type="submit" data-ar="اعرضه في النموذج">Show it in the 4D</button></div>
-        </form>
-        <div id="siteDraftOut"></div>
-      </details>
-    </section>
-    <details id="checksBox" class="secd"><summary><span data-ar="تدقيق البرنامج الزمني">Programme checks</span> <span id="checksSum" class="hs"></span></summary><div id="checksSec"></div></details>
-    <section class="sec search">
-      <h2><span data-ar="البحث عن نشاط">Find an activity</span><small data-ar="الرمز أو الاسم">ID or name</small></h2>
-      <input id="q" type="search" dir="auto" placeholder="e.g. GF.06 or hordi" data-ar-placeholder="مثلاً GF.06 أو هوردي" autocomplete="off" aria-label="Find an activity" data-ar-aria-label="البحث عن نشاط">
-      <ul class="list" id="qres" style="margin-top:6px"></ul>
-    </section>
-    <details id="healthBox"><summary><span data-ar="سلامة البيانات">Data health</span> <span id="healthSum" class="hs"></span></summary><div id="health"></div></details>
-    <details id="mapBox"><summary data-ar="كيف يرتبط النموذج بلوحة المتابعة">How the model is linked to the dashboard</summary><div id="mapping"></div></details>
+    <nav class="pbar" id="pbar" role="tablist" aria-label="Side panel" data-ar-aria-label="أقسام اللوحة">
+      <button type="button" role="tab" id="pt-sum" data-ptab="sum" aria-controls="pp-sum" aria-selected="true" data-ar="الملخص">Summary</button>
+      <button type="button" role="tab" id="pt-prog" data-ptab="prog" aria-controls="pp-prog" aria-selected="false" tabindex="-1" data-ar="الإنجاز">Progress</button>
+      <button type="button" role="tab" id="pt-plan" data-ptab="plan" aria-controls="pp-plan" aria-selected="false" tabindex="-1" data-ar="البرنامج">Programme</button>
+      <button type="button" role="tab" id="pt-slv" data-ptab="slv" aria-controls="pp-slv" aria-selected="false" tabindex="-1" data-ar="الجلب">Sleeves</button>
+      <button type="button" role="tab" id="pt-more" data-ptab="more" aria-controls="pp-more" aria-selected="false" tabindex="-1" data-ar="المزيد">More</button>
+    </nav>
+    <div class="ptab" id="pp-sum" role="tabpanel" aria-labelledby="pt-sum">
+      <section class="kpis" id="kpis" aria-label="Progress" data-ar-aria-label="الإنجاز"></section>
+      <div class="banner" id="banner" hidden></div>
+      <section class="sec glance" id="glance" aria-label="Week by week" data-ar-aria-label="أسبوعاً بأسبوع"></section>
+    </div>
+    <div class="ptab" id="pp-prog" role="tabpanel" aria-labelledby="pt-prog" hidden>
+      <section class="sec" id="curveSec" hidden aria-label="Progress curve" data-ar-aria-label="منحنى الإنجاز">
+        <h2><span data-ar="منحنى الإنجاز">Progress curve</span><small data-ar="المشروع كاملاً، من لوحة المتابعة">whole project, from the dashboard</small></h2>
+        <p class="ckey"><span><i class="pl"></i><span data-ar="المخطط (الخطة الأساسية)">Plan (baseline)</span></span><span><i></i><span data-ar="الفعلي">Actual</span></span></p>
+        <div class="curvefig" id="curve"></div>
+        <details class="more"><summary data-ar="الأرقام الأسبوعية">Weekly figures</summary><div id="curveTable"></div></details>
+      </section>
+      <section class="sec" id="changes" hidden aria-label="What changed this week" data-ar-aria-label="ما تغيّر هذا الأسبوع"></section>
+      <section class="sec" id="floorProg" aria-label="Concrete cast by floor" data-ar-aria-label="الخرسانة المصبوبة حسب الدور"></section>
+    </div>
+    <div class="ptab" id="pp-plan" role="tabpanel" aria-labelledby="pt-plan" hidden>
+      <section class="sec" id="modeBody"></section>
+      <section class="sec" id="orderSec" hidden aria-label="Work order" data-ar-aria-label="ترتيب العمل"></section>
+      <button class="warn" id="warn" type="button" hidden></button>
+      <details id="checksBox" class="secd"><summary><span data-ar="تدقيق البرنامج الزمني">Programme checks</span> <span id="checksSum" class="hs"></span></summary><div id="checksSec"></div></details>
+    </div>
+    <div class="ptab" id="pp-slv" role="tabpanel" aria-labelledby="pt-slv" hidden>
+      <section class="sec" id="sleeveSec" hidden aria-label="MEP sleeves" data-ar-aria-label="جلب الأعمال الكهروميكانيكية"></section>
+    </div>
+    <div class="ptab" id="pp-more" role="tabpanel" aria-labelledby="pt-more" hidden>
+      <section class="sec" id="legSec"><h2><span id="legTitle">Colours</span><small id="legNote"></small></h2><ul class="legend" id="legend"></ul><p class="hint" id="legHint"></p></section>
+      <section class="sec">
+        <h2><span data-ar="خيارات العرض">View options</span><small id="floorNote"></small></h2>
+        <div class="toggles" style="margin-top:0">
+          <label class="tg"><input type="checkbox" id="tOnly"> <span data-ar="إظهار الدور المختار فقط">Show only the chosen floor</span></label>
+          <label class="tg"><input type="checkbox" id="tPlan"> <span data-ar="النظر من الأعلى (مسقط أفقي)">Look straight down (plan view)</span></label>
+        </div>
+      </section>
+      <section class="sec" id="siteSec">
+        <h2><span data-ar="تحديثات الموقع">Site updates</span><small id="siteWho"></small></h2>
+        <div id="siteList"></div>
+        <details id="siteAdd" class="add"><summary data-ar="إضافة تحديث من الموقع">Add a site update</summary>
+          <form id="siteForm" autocomplete="off">
+            <label class="fld"><span data-ar="النشاط">Activity</span><select id="sfAct" required></select></label>
+            <div class="two"><label class="fld"><span data-ar="نسبة الإنجاز %">% done</span><input id="sfPct" type="number" min="0" max="100" step="1" value="100" inputmode="decimal" required></label><label class="fld"><span data-ar="تاريخ المعاينة">Seen on site</span><input id="sfDate" type="date" required></label></div>
+            <label class="fld"><span data-ar="الاسم">Your name</span><input id="sfBy" type="text" autocomplete="name" dir="auto"></label>
+            <label class="fld"><span data-ar="ملاحظة">Note</span><input id="sfNote" type="text" dir="auto" placeholder="e.g. GF beam steel fixed, WIR requested" data-ar-placeholder="مثلاً: تم تركيب حديد كمرات الأرضي، وطُلب WIR"></label>
+            <div class="acts-row"><button class="btn pri" type="submit" data-ar="اعرضه في النموذج">Show it in the 4D</button></div>
+          </form>
+          <div id="siteDraftOut"></div>
+        </details>
+      </section>
+      <section class="sec search">
+        <h2><span data-ar="البحث عن نشاط">Find an activity</span><small data-ar="الرمز أو الاسم">ID or name</small></h2>
+        <input id="q" type="search" dir="auto" placeholder="e.g. GF.06 or hordi" data-ar-placeholder="مثلاً GF.06 أو هوردي" autocomplete="off" aria-label="Find an activity" data-ar-aria-label="البحث عن نشاط">
+        <ul class="list" id="qres" style="margin-top:6px"></ul>
+      </section>
+      <details id="healthBox"><summary><span data-ar="سلامة البيانات">Data health</span> <span id="healthSum" class="hs"></span></summary><div id="health"></div></details>
+      <details id="mapBox"><summary data-ar="كيف يرتبط النموذج بلوحة المتابعة">How the model is linked to the dashboard</summary><div id="mapping"></div></details>
+    </div>
     <p class="foot" id="foot"></p>
   </aside>
   <div class="work" id="work">
@@ -669,18 +731,20 @@ pre.csv{text-align:left}
 <dialog id="howDlg" aria-label="Keeping the 4D up to date" data-ar-aria-label="إبقاء النموذج 4D محدّثاً">
   <div class="dlg how" data-lang="en">
     <div class="dh"><h2 id="howT">Keeping the 4D up to date</h2><button type="button" class="x" data-close-dlg aria-label="Close">×</button></div>
-    <p class="hint" style="margin:0">New to the 4D? <a href="#" data-tour>Take the 3-step tour</a>.</p>
+    <p class="hint" style="margin:0">New to the 4D? <a href="#" data-tour>Take the quick tour</a>.</p>
     <h3>Every week, about 10 minutes</h3>
     <ol>
       <li><b>Update the dashboard</b> as usual and press <i>Publish to live link</i>. The 4D reads it by itself: open the 4D link and check that the data date at the top is the new one, marked Live. It checks again every 15 minutes; <i>Refresh now</i> or reloading the page checks at once.</li>
-      <li><b>Add site notes</b> for work seen on site after the data date. In <i>Site updates</i>, press <i>Add a site update</i>, fill it in and press <i>Show it in the 4D</i>, then <i>Copy lines</i>. On GitHub, open <code>furah-4d/site-updates.csv</code>, press the pencil, paste at the end and press <i>Commit changes</i>. A line stops counting by itself once the dashboard catches up.</li>
+      <li><b>Add site notes</b> for work seen on site after the data date. In <i>More</i>, under <i>Site updates</i>, press <i>Add a site update</i>, fill it in and press <i>Show it in the 4D</i>, then <i>Copy lines</i>. On GitHub, open <code>furah-4d/site-updates.csv</code>, press the pencil, paste at the end and press <i>Commit changes</i>. A line stops counting by itself once the dashboard catches up.</li>
       <li><b>Link inspections and photos</b> (optional). Add a line to <code>furah-4d/documents.csv</code> for each WIR, MIR or photo folder: date, activity, type, ref, status (A, B, C or D), link, note. They show on the element card under <i>Inspections, photos and documents</i>.</li>
-      <li><b>Look at Data health</b> at the bottom of the side panel. It should say "all good". If it lists activities that are not found, the dashboard's activity IDs have changed: send the list to whoever looks after the 4D.</li>
+      <li><b>Look at Data health</b> in <i>More</i>, in the side panel. It should say "all good". If it lists activities that are not found, the dashboard's activity IDs have changed: send the list to whoever looks after the 4D.</li>
       <li><b>Mark MEP sleeves</b> once they are fixed, before each pour. Add a line to <code>furah-4d/sleeves.csv</code>: date, sleeve, status (provided, pending or not needed), by, note. The sleeve can be one tag (GF-07), a whole pour (GF/BEAM) or a floor (GF). Tap a sleeve in the <i>Sleeves</i> view to copy its line.</li>
-      <li><b>Send the weekly update.</b> In <i>What changed this week</i>, press <i>Copy weekly summary</i> and paste it into the email or chat. For pictures: <i>3 weeks</i> or <i>Next week</i> at the top of the model, then <i>Share</i> and <i>Download PDF</i>. For work done: <i>Last week</i>. For delays: <i>Plan vs actual</i>, <i>Show only these in 3D</i>, then <i>Share</i>.</li>
+      <li><b>Send the weekly update.</b> In <i>Progress</i>, under <i>What changed this week</i>, press <i>Copy weekly summary</i> and paste it into the email or chat. For pictures: <i>3 weeks</i> or <i>Next week</i> at the top of the model, then <i>Share</i> and <i>Download PDF</i>. For work done: <i>Last week</i>. For delays: <i>Plan vs actual</i>, <i>Show only these in 3D</i>, then <i>Share</i>.</li>
     </ol>
     <h3>When the Revit model changes</h3>
     <p>The 4D model is a copy exported from the structural Revit model, so it does not follow the Revit file by itself. When a new structural revision is issued, upload the .rvt to this project and ask Claude to refresh the 4D model. Only <code>model.json</code> changes; upload it to the <code>furah-4d</code> folder on GitHub the same way. Elements are tied to activities by their BOQ code, so keep the BOQ parameter filled in.</p>
+    <h3>When the programme's links change</h3>
+    <p>The work order (Programme, then <i>Work order</i>) uses the links of the P6 programme, kept in <code>logic.json</code>. The weekly dashboard updates need nothing. If the planner changes the links in P6, upload the new .xer to this project and ask Claude to refresh <code>logic.json</code>.</p>
     <h3>If something looks wrong</h3>
     <ul>
       <li><b>A "Showing data from …" banner</b> means the dashboard could not be read just now. The 4D shows the last good copy and tries again every 15 minutes.</li>
@@ -690,18 +754,20 @@ pre.csv{text-align:left}
   </div>
   <div class="dlg how" data-lang="ar" lang="ar" hidden>
     <div class="dh"><h2>إبقاء النموذج 4D محدّثاً</h2><button type="button" class="x" data-close-dlg aria-label="إغلاق">×</button></div>
-    <p class="hint" style="margin:0">جديد على النموذج؟ <a href="#" data-tour>خذ الجولة السريعة (3 خطوات)</a>.</p>
+    <p class="hint" style="margin:0">جديد على النموذج؟ <a href="#" data-tour>خذ الجولة السريعة</a>.</p>
     <h3>كل أسبوع، حوالي 10 دقائق</h3>
     <ol>
       <li><b>حدّث لوحة المتابعة</b> كالمعتاد واضغط <i>Publish to live link</i>. يقرؤها النموذج تلقائياً: افتح رابط النموذج وتأكد أن تاريخ البيانات في الأعلى هو الجديد، مع علامة «مباشر». يعيد التحقق كل 15 دقيقة، وزر «تحديث الآن» أو إعادة تحميل الصفحة يتحقق فوراً.</li>
-      <li><b>أضف ملاحظات الموقع</b> للأعمال المنفّذة بعد تاريخ البيانات. في «تحديثات الموقع» اضغط «إضافة تحديث من الموقع»، واملأ الحقول واضغط «اعرضه في النموذج»، ثم «نسخ الأسطر». على GitHub افتح <code>furah-4d/site-updates.csv</code> واضغط القلم والصق في النهاية ثم <i>Commit changes</i>. يتوقف احتساب السطر تلقائياً عندما تلحق به لوحة المتابعة.</li>
+      <li><b>أضف ملاحظات الموقع</b> للأعمال المنفّذة بعد تاريخ البيانات. في «المزيد» ضمن «تحديثات الموقع» اضغط «إضافة تحديث من الموقع»، واملأ الحقول واضغط «اعرضه في النموذج»، ثم «نسخ الأسطر». على GitHub افتح <code>furah-4d/site-updates.csv</code> واضغط القلم والصق في النهاية ثم <i>Commit changes</i>. يتوقف احتساب السطر تلقائياً عندما تلحق به لوحة المتابعة.</li>
       <li><b>اربط طلبات الفحص والصور</b> (اختياري). أضف سطراً في <code>furah-4d/documents.csv</code> لكل طلب WIR أو MIR أو مجلد صور: التاريخ، النشاط، النوع، الرقم، الحالة (A أو B أو C أو D)، الرابط، ملاحظة. تظهر في بطاقة العنصر تحت «طلبات الفحص والصور والمستندات».</li>
-      <li><b>راجع «سلامة البيانات»</b> أسفل اللوحة الجانبية. يجب أن تقول «كل شيء سليم». إذا ذكرت أنشطة غير موجودة فقد تغيّرت رموز الأنشطة في لوحة المتابعة: أرسل القائمة إلى المسؤول عن النموذج.</li>
+      <li><b>راجع «سلامة البيانات»</b> في «المزيد» باللوحة الجانبية. يجب أن تقول «كل شيء سليم». إذا ذكرت أنشطة غير موجودة فقد تغيّرت رموز الأنشطة في لوحة المتابعة: أرسل القائمة إلى المسؤول عن النموذج.</li>
       <li><b>سجّل جلب الأعمال الكهروميكانيكية</b> بعد تركيبها وقبل كل صبة. أضف سطراً في <code>furah-4d/sleeves.csv</code>: التاريخ، الجلبة، الحالة (provided أو pending أو not needed)، الاسم، ملاحظة. يمكن أن تكون الجلبة رمزاً واحداً (GF-07) أو صبة كاملة (GF/BEAM) أو دوراً (GF). اضغط على جلبة في عرض «الجلب» لنسخ سطرها.</li>
-      <li><b>أرسل التحديث الأسبوعي.</b> في «ما تغيّر هذا الأسبوع» اضغط «نسخ الملخص الأسبوعي» والصقه في البريد أو المحادثة. للصور: «3 أسابيع» أو «الأسبوع القادم» أعلى النموذج ثم «مشاركة» ثم «تنزيل PDF». للأعمال المنجزة: «الأسبوع الماضي». للتأخيرات: «المخطط والفعلي» ثم «اعرض هذه فقط في النموذج» ثم «مشاركة». الورقة تبقى بالإنجليزية بترويسة AHB.</li>
+      <li><b>أرسل التحديث الأسبوعي.</b> في «الإنجاز» ضمن «ما تغيّر هذا الأسبوع» اضغط «نسخ الملخص الأسبوعي» والصقه في البريد أو المحادثة. للصور: «3 أسابيع» أو «الأسبوع القادم» أعلى النموذج ثم «مشاركة» ثم «تنزيل PDF». للأعمال المنجزة: «الأسبوع الماضي». للتأخيرات: «المخطط والفعلي» ثم «اعرض هذه فقط في النموذج» ثم «مشاركة». الورقة تبقى بالإنجليزية بترويسة AHB.</li>
     </ol>
     <h3>عند تغيّر نموذج Revit</h3>
     <p>النموذج 4D نسخة مُصدَّرة من نموذج Revit الإنشائي، لذا لا يتبع ملف Revit تلقائياً. عند صدور مراجعة إنشائية جديدة، ارفع ملف <bdi dir="ltr">.rvt</bdi> إلى هذا المشروع واطلب من Claude تحديث النموذج. يتغيّر <code>model.json</code> فقط؛ ارفعه إلى مجلد <code>furah-4d</code> على GitHub بالطريقة نفسها. ترتبط العناصر بالأنشطة عبر رمز BOQ، لذا أبقِ حقل BOQ مملوءاً.</p>
+    <h3>عند تغيّر روابط البرنامج</h3>
+    <p>يستخدم «ترتيب العمل» (في «البرنامج») روابط برنامج P6 المحفوظة في <code>logic.json</code>. التحديثات الأسبوعية للوحة المتابعة لا تحتاج شيئاً. إذا غيّر المخطِّط الروابط في P6، فارفع ملف <bdi dir="ltr">.xer</bdi> الجديد إلى هذا المشروع واطلب من Claude تحديث <code>logic.json</code>.</p>
     <h3>إذا بدا شيء غير صحيح</h3>
     <ul>
       <li><b>شريط «تُعرض بيانات …»</b> يعني أن قراءة لوحة المتابعة تعذّرت الآن. يعرض النموذج آخر نسخة سليمة ويعيد المحاولة كل 15 دقيقة.</li>

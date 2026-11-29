@@ -2,11 +2,15 @@
 
 A 4D view of the villa's structure that opens in any browser, on a computer or a phone, with nothing to install. Each element of the Revit structural model is coloured from the AHB project dashboard (`furah.html`): what is built, what is in progress, and what is planned for the coming weeks.
 
+**Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
+
 It is written for three kinds of reader:
 
-- **Management and the client** get the progress summary at the top of the side panel: % done against plan, how many days behind or ahead, the forecast finish, a progress curve (S-curve), and **What changed this week**, with a **Copy weekly summary** button that gives a short update to paste into an email or chat.
+- **Management and the client** get the **Summary** tab first: % done against plan, how many days behind or ahead, the forecast finish, and **Week by week** (last week, next week, the next 3 weeks and the sleeves, one line each; tap a line to see it on the model). The **Progress** tab has the progress curve (S-curve) and **What changed this week**, with a **Copy weekly summary** button that gives a short update to paste into an email or chat.
 - **The site team** gets the **3 weeks** look-ahead (each piece of work coloured by the week it is cast), **Next week**, **Last week**, and the **Sleeves** view of MEP sleeves still to provide before each pour.
 - **The designer** can tap any element for its activities, dates, progress and linked WIR, MIR and photos.
+
+The side panel has five tabs, so the first view stays short: **Summary**, **Progress**, **Programme** (the planned work, the work order and the programme checks), **Sleeves** and **More** (the colour list, view options, site updates, search and data health). A colour key sits on the model itself in every view; tap a colour to show only those elements.
 
 It looks like the AHB Projects Dashboard: a black bar with the ahb mark, figures in a monospaced font, and the same pale-yellow main button. The black bar holds the data date, where the data came from, and three buttons:
 
@@ -18,7 +22,7 @@ First-time visitors get a 3-step **Quick tour**; it can be opened again from the
 
 ## Put it online (once, about 3 minutes)
 
-Whoever publishes the dashboard can do this:
+It is online now at the live link above. To put a copy next to the dashboard instead, whoever publishes the dashboard can do this:
 
 1. Sign in to GitHub and open the **ahb-dashboard** repository.
 2. Click **Add file**, then **Upload files**. Drag this whole **furah-4d** folder onto the page and click **Commit changes**.
@@ -33,9 +37,9 @@ The same steps are in the 4D itself: press **How to update** under the title.
 1. **Update the dashboard** as usual and press **Publish to live link**. The 4D reads it by itself. Open the 4D and check that the data date at the top is the new one, marked **Live**.
 2. **Add site notes** for work seen on site after the data date (see "Site updates" below).
 3. **Link inspections and photos** (optional): add lines to `documents.csv` (see "Inspections, photos and documents" below).
-4. **Look at Data health** at the bottom of the side panel. It should say "all good".
+4. **Look at Data health** in the **More** tab. It should say "all good".
 5. **Mark MEP sleeves** once they are fixed, before each pour: add lines to `sleeves.csv` (see "MEP sleeves" below).
-6. **Send the weekly update**: in **What changed this week**, press **Copy weekly summary** and paste it into the email or chat. For pictures: press **3 weeks** or **Next week** at the top of the model, then **Share** and **Download PDF**. For work done: **Last week**. For delays: **Plan vs actual**, **Show only these in 3D**, then **Share**.
+6. **Send the weekly update**: in the **Progress** tab, under **What changed this week**, press **Copy weekly summary** and paste it into the email or chat. For pictures: press **3 weeks** or **Next week** at the top of the model, then **Share** and **Download PDF**. For work done: **Last week**. For delays: **Plan vs actual**, **Show only these in 3D**, then **Share**.
 
 ## What updates by itself
 
@@ -44,6 +48,22 @@ The same steps are in the 4D itself: press **How to update** under the title.
 - **The progress summary and What changed this week** compare the dashboard with its own weekly history on GitHub, so they follow each new publish. Days behind are worked out from the baseline S-curve: the day the plan reached today's % done.
 - **Sleeves** turn from "to provide" to "cast in" by themselves once the dashboard (or a site update) shows their pour as cast.
 - **If the dashboard cannot be read** (no signal, or its format changes), the 4D keeps showing the last good copy saved on that phone or computer, puts a "Showing data from ..." note at the top, and tries again every 15 minutes. **Data health** says what went wrong.
+
+## Work order: slab first, then the columns on it
+
+The programme starts each floor with its columns, before the slab they stand on (for example, ground floor columns 2-17 Dec, before the L00 beams and slab). On site each floor's beams, slab and hordi are cast first, then the columns that stand on them. So by default the 4D shows the work in **site order**:
+
+- On each floor (ground, first, second and roof), the beams formwork starts when the columns below are struck, and the columns start after all of that floor's slab castings (beams, solid slabs and hordi).
+- Only the activities whose links change, and the work after them, move. They keep the dashboard's durations, progress and calendar (Friday off, plus the programme's holidays). Everything else keeps the dashboard's dates.
+- With the 26 Nov 2026 dashboard this moves 74 activities: ground floor columns go to 27 Dec - 11 Jan, and the structure finishes on 15 Mar 2027 instead of 4 Mar.
+- **Programme dates** (in the **Programme** tab, under **Work order**) shows the dates exactly as in P6. Delays, What changed this week and the programme checks always use the programme's own dates.
+- The planner should make the same change in P6, so that the programme and the 4D agree.
+
+The links come from the P6 file and are kept in `logic.json`. The dashboard's dates and % still update by themselves; `logic.json` only needs to be made again if the planner changes the programme's links (the steps are in the build folder's README). If the dashboard already has a floor's slab cast before its columns, the 4D leaves that floor as it is.
+
+## How the colours fill in
+
+Inside each work item (for example, ground floor beams at L00), the elements change colour one by one as the activity's % goes up, in a sweep along the long side of the building: at 50% formwork, about half of the beams (by volume) show formwork. So a part-done floor shows part of its elements done. The share follows the dashboard's %; which elements are actually done on site may differ. Tap an element to see its own state and the work item's.
 
 ## Site updates (when site is ahead of the dashboard)
 
@@ -123,6 +143,7 @@ date,sleeve,status,by,note
 
 - **The 3D model.** It is an export of `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` taken on 25 Nov 2026. When the structural model changes (elements added, removed or moved), the export is run again and `model.json` and `sleeves.json` are replaced. Progress colours do not need this.
 - **Other models.** Only the structure is in the 4D today, as the programme covers the structure. The MEP models (drainage, HVAC, water supply, electrical) can be added later as extra layers once they have a programme.
+- **The programme's links** (`logic.json`, for the site order). Made again only when the planner changes the links in P6.
 - **The link between elements and activities.** It goes by the model's BOQ SUBSECTION code (for example 3.4.1 is ground floor columns). If structural activities in the dashboard are renamed, split or added, the link may need an update. The page's "How the model is linked to the dashboard" section shows the full table.
 
 ## Files
@@ -138,3 +159,4 @@ date,sleeve,status,by,note
 | `documents.csv` | Links to WIR, MIR, photos and documents, shown on the element cards |
 | `sleeves.json` | The round MEP sleeves read from the structural model: tag, size, pour and position |
 | `sleeves.csv` | The site register of sleeves provided, pending or not needed |
+| `logic.json` | The programme's links and calendar, read from the P6 file, used for the site order |
