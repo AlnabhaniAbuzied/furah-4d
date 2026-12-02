@@ -4,7 +4,7 @@ A 4D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
-**Earlier version:** v8 (29 Nov 2026, before the Coordination tab) is kept as it was at https://alnabhaniabuzied.github.io/furah-4d/v8/, in case it is needed again.
+**Earlier versions** are kept as they were, in case they are needed again: v9 (2 Dec 2026, before the three-colour site status key and the floor views in Coordination) at https://alnabhaniabuzied.github.io/furah-4d/v9/, and v8 (29 Nov 2026, before the Coordination tab) at https://alnabhaniabuzied.github.io/furah-4d/v8/.
 
 It is written for three kinds of reader:
 
@@ -12,7 +12,7 @@ It is written for three kinds of reader:
 - **The site team** gets the **3 weeks** look-ahead (each piece of work coloured by the week it is cast), **Next week**, **Last week**, and the **Sleeves** view of MEP sleeves still to provide before each pour.
 - **The designer** can tap any element for its activities, dates, progress and linked WIR, MIR and photos, and the **Coordination** tab shows the structure with the MEP models (see "Coordination" below).
 
-The side panel has five tabs, so the first view stays short: **Summary**, **Progress**, **Programme** (the planned work, the work order and the programme checks), **Sleeves** and **More** (the colour list, view options, site updates, search and data health). A colour key sits on the model itself in every view; tap a colour to show only those elements.
+The side panel has five tabs, so the first view stays short: **Summary**, **Progress**, **Programme** (the planned work, the work order and the programme checks), **Sleeves** and **More** (the colour list, view options, site updates, search and data health). A colour key sits on the model itself in every view; tap a colour to show only those elements. In **Site status** the key has three colours: **Built (cast)**, **Not built (not cast yet)** for work started on site (formwork, blocks or steel) whose concrete is not cast, and **Not started**.
 
 It looks like the AHB Projects Dashboard: a black bar with the ahb mark, figures in a monospaced font, and the same pale-yellow main button. Next to the title, **Project files on SharePoint** opens the project folder (drawings, models, inspections and site reports) in a new tab; people need access to that folder to open it. The black bar also holds the data date, where the data came from, and three buttons:
 
@@ -134,15 +134,16 @@ date,sleeve,status,by,note
 
 The **Coordination** tab, next to **4D timeline**, shows the structure in concrete grey with the MEP models in their Revit system colours, like a Revit 3D view. MEP has no programme yet, so this view has no dates or progress.
 
-- **Press a floor** (Basement, Ground, First, Second, Roof) to see that floor and everything below it, like a Revit section box. MEP above the top of that floor is cut off, so risers do not stick out.
+- **Press a floor** (Foundations, Ground, First, Second, Roof) to look down on that floor's slab, see-through, with the MEP in the storey under it (about 2.2 m) and the sleeves in that slab and its beams in yellow, like a Revit section box cut just above the slab. **Basement** shows the basement from above, up to the underside of the ground floor slab, with its MEP. Everything above the cut is hidden.
+- **The Sleeves chip** hides or shows the sleeves. Tap a sleeve for its size, pour and status, as in the Sleeves view.
 - **The chips on the model** turn each MEP model on or off. **Structure** switches the structure between solid and see-through, to follow pipes in walls and slabs.
 - **Tap a pipe, fitting or fixture** for its discipline, system, size, length, level and Revit ID. **Show this system only** hides the rest.
 - **The Summary tab** lists each model with the date its file was saved, and a table of elements per floor; tap a floor there to go to it.
-- **Copy link** and **Share** keep the floor and the models that are on.
+- **Copy link** and **Share** keep the floor, the models that are on and whether the sleeves are shown.
 
-In the 4D now: drainage (MDR) and water supply (MWS), from the models saved on 1 Dec 2026. HVAC (MHV), power and lighting (ELP) and low current (ELC) show as "soon" until they are exported.
+In the 4D now: all five MEP models, drainage (MDR), water supply (MWS), HVAC (MHV), power and lighting (ELP) and low current (ELC), from the models saved on 1 Dec 2026.
 
-The MEP comes from the Revit models through `mep.json`, made by a script run in Revit on the office PC. The script reads a detached copy of each model and never saves or syncs anything. It is run again when the MEP models change (they are updated every Monday). The structure in this view is the same export as the rest of the 4D.
+The MEP comes from the Revit models through `mep.json`, made by a script run in Revit on the office PC. The script reads the MEP models already linked into the open structural model, and never opens, saves or syncs anything. It is run again when the MEP models change (they are updated every Monday). The structure in this view is the same export as the rest of the 4D (25 Nov 2026).
 
 ## Sharing a view and weekly reports
 
