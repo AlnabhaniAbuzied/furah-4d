@@ -26,7 +26,7 @@ const PREV_KEY = 'fur4d.prev';          // the dashboard of the week before, for
 const REPO = 'engahmedkhodier-hash/ahb-dashboard'; // where the dashboard's weekly history lives
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v10';
+const VERSION = 'v10.1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2235,14 +2235,28 @@ function renderOrder() {
       <button type="button" data-order="prog" aria-pressed="${!site}">${L('Programme dates', 'تواريخ البرنامج')}<small>${L('as in P6', 'كما في P6')}</small></button></div>
     <p class="sum">${L(`The programme starts each floor with its columns, before the slab they stand on. In site order the 4D puts each floor's beams, slab and hordi first, then the columns on it, using the programme's own links and durations. This moves ${plural(O.moved.length, 'activity', 'activities')}.${colTxt}${fin}${colTxt || fin ? '.' : ''}`,
       `يبدأ البرنامج كل دور بأعمدته قبل البلاطة التي تقوم عليها. بترتيب الموقع يضع النموذج كمرات كل دور وبلاطته والهوردي أولاً، ثم الأعمدة القائمة عليها، بروابط البرنامج ومدده نفسها. ينقل ذلك ${cnt(O.moved.length, 'activity')}.${colTxt}${fin}${colTxt || fin ? '.' : ''}`)}</p>
-    <p class="hint">${site ? L(`Floors re-ordered: ${esc(fl)}. Delays, "What changed this week" and the programme checks keep the programme's dates. The planner should make the same change in P6.`, `الأدوار المعاد ترتيبها: ${esc(fl)}. التأخيرات و«ما تغيّر هذا الأسبوع» وتدقيق البرنامج تبقى بتواريخ البرنامج. ينبغي أن يُجري المخطِّط التغيير نفسه في P6.`)
-      : L("Showing the programme's dates as they are, with each floor's columns before its slab.", 'تُعرض تواريخ البرنامج كما هي، وأعمدة كل دور قبل بلاطته.')}</p>`;
+    <p class="hint">${site ? L(`Floors re-ordered: ${esc(fl)}.`, `الأدوار المعاد ترتيبها: ${esc(fl)}.`) : L("Showing the programme's dates as they are, with each floor's columns before its slab.", 'تُعرض تواريخ البرنامج كما هي، وأعمدة كل دور قبل بلاطته.')}
+      ${L('The order moves the planned work in Next week, 3 weeks, the 4D timeline and the Summary. Site status shows only what is built, so it looks the same either way: pressing a button here opens the 3-week look-ahead to show the change. Delays, "What changed this week" and the programme checks always keep the programme\'s dates.', 'يغيّر الترتيب مواعيد الأعمال المخططة في «الأسبوع القادم» و«3 أسابيع» والخط الزمني 4D والملخص. أما «حالة الموقع» فتعرض المنفّذ فقط، فلا تتغير بأي من الترتيبين: الضغط على أحد الزرين هنا يفتح النظرة على 3 أسابيع ليظهر التغيير. التأخيرات و«ما تغيّر هذا الأسبوع» وتدقيق البرنامج تبقى دائماً بتواريخ البرنامج.')}${site ? ` ${L('The planner should make the same change in P6.', 'ينبغي أن يُجري المخطِّط التغيير نفسه في P6.')}` : ''}</p>`;
 }
+// Views that colour the model by planned dates, so a new work order shows on the model at once
+const orderShows = () => weekOn() || (S.mode === 'time' && !S.hl);
 function setOrder(k) {
   if (S.order === k || !['site', 'prog'].includes(k)) return;
   S.order = k; applySite(); CHECKS = computeChecks();
+  // Site status, Plan vs actual, Last week, Sleeves and Coordination do not colour the model by planned dates, so nothing
+  // would move there: show the 3-week look-ahead instead, where each piece of work takes the colour of the week it is cast.
+  const jump = !orderShows();
+  if (jump) { S.win = 'three'; S.weekFocus = true; S.mode = 'status'; S.changeFocus = false; S.sleeveFocus = false; S.delayFocus = false; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; S.sel = -1; play(false); }
+  const sec = $('#orderSec'), y0 = sec && !sec.hidden ? sec.getBoundingClientRect().top : null;
   renderAll();
-  toast(k === 'site' ? L('Site order: each floor\'s slab before the columns on it.', 'ترتيب الموقع: بلاطة كل دور قبل الأعمدة القائمة عليها.') : L("Programme dates, as in P6.", 'تواريخ البرنامج كما في P6.'));
+  if (y0 != null) { // keep the switch where it was, so it can be pressed again to compare
+    const y1 = $('#orderSec').getBoundingClientRect().top;
+    let sc = $('#orderSec').parentElement; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (Math.abs(y1 - y0) > 1) { if (sc && sc !== document.body) sc.scrollTop += y1 - y0; else window.scrollBy(0, y1 - y0); }
+  }
+  if (jump && S.pins?.length) flyToElements(S.pins.flatMap(o => o.w.els));
+  const msg = k === 'site' ? L('Site order: each floor\'s slab before the columns on it.', 'ترتيب الموقع: بلاطة كل دور قبل الأعمدة القائمة عليها.') : L('Programme dates, as in P6.', 'تواريخ البرنامج كما في P6.');
+  toast(jump ? `${msg} ${L('The 3-week look-ahead shows the change on the model.', 'تظهر النظرة على 3 أسابيع التغيير على النموذج.')}` : msg);
 }
 // The colour key on the model: the colours on screen now, each one a button that shows only those elements.
 function stampKey() {

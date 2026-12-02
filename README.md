@@ -59,6 +59,7 @@ The programme starts each floor with its columns, before the slab they stand on 
 - Only the activities whose links change, and the work after them, move. They keep the dashboard's durations, progress and calendar (Friday off, plus the programme's holidays). Everything else keeps the dashboard's dates.
 - With the 26 Nov 2026 dashboard this moves 74 activities: ground floor columns go to 27 Dec - 11 Jan, and the structure finishes on 15 Mar 2027 instead of 4 Mar.
 - **Programme dates** (in the **Programme** tab, under **Work order**) shows the dates exactly as in P6. Delays, What changed this week and the programme checks always use the programme's own dates.
+- The order moves the planned work in **Next week**, **3 weeks**, the **4D timeline** and the **Summary**. **Site status** shows only what is built, so it looks the same in both orders: pressing **Site order** or **Programme dates** there opens the 3-week look-ahead, so the change shows on the model.
 - The planner should make the same change in P6, so that the programme and the 4D agree.
 
 The links come from the P6 file and are kept in `logic.json`. The dashboard's dates and % still update by themselves; `logic.json` only needs to be made again if the planner changes the programme's links (the steps are in the build folder's README). If the dashboard already has a floor's slab cast before its columns, the 4D leaves that floor as it is.
