@@ -4,15 +4,17 @@ A 4D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+**Earlier version:** v8 (29 Nov 2026, before the Coordination tab) is kept as it was at https://alnabhaniabuzied.github.io/furah-4d/v8/, in case it is needed again.
+
 It is written for three kinds of reader:
 
 - **Management and the client** get the **Summary** tab first: % done against plan, how many days behind or ahead, the forecast finish, and **Week by week** (last week, next week, the next 3 weeks and the sleeves, one line each; tap a line to see it on the model). The **Progress** tab has the progress curve (S-curve) and **What changed this week**, with a **Copy weekly summary** button that gives a short update to paste into an email or chat.
 - **The site team** gets the **3 weeks** look-ahead (each piece of work coloured by the week it is cast), **Next week**, **Last week**, and the **Sleeves** view of MEP sleeves still to provide before each pour.
-- **The designer** can tap any element for its activities, dates, progress and linked WIR, MIR and photos.
+- **The designer** can tap any element for its activities, dates, progress and linked WIR, MIR and photos, and the **Coordination** tab shows the structure with the MEP models (see "Coordination" below).
 
 The side panel has five tabs, so the first view stays short: **Summary**, **Progress**, **Programme** (the planned work, the work order and the programme checks), **Sleeves** and **More** (the colour list, view options, site updates, search and data health). A colour key sits on the model itself in every view; tap a colour to show only those elements.
 
-It looks like the AHB Projects Dashboard: a black bar with the ahb mark, figures in a monospaced font, and the same pale-yellow main button. The black bar holds the data date, where the data came from, and three buttons:
+It looks like the AHB Projects Dashboard: a black bar with the ahb mark, figures in a monospaced font, and the same pale-yellow main button. Next to the title, **Project files on SharePoint** opens the project folder (drawings, models, inspections and site reports) in a new tab; people need access to that folder to open it. The black bar also holds the data date, where the data came from, and three buttons:
 
 - **العربية / English** switches language (right-to-left layout in Arabic; the exported A4 sheet stays in English).
 - **Light mode / Dark mode** switches the colours. It starts dark, like the dashboard, and each phone or computer remembers its choice.
@@ -128,6 +130,20 @@ date,sleeve,status,by,note
 - Lines starting with `#` are ignored. Mistakes are listed under the Sleeves list and in Data health.
 - The 9 rectangular openings in the model are not included yet.
 
+## Coordination (structure and MEP)
+
+The **Coordination** tab, next to **4D timeline**, shows the structure in concrete grey with the MEP models in their Revit system colours, like a Revit 3D view. MEP has no programme yet, so this view has no dates or progress.
+
+- **Press a floor** (Basement, Ground, First, Second, Roof) to see that floor and everything below it, like a Revit section box. MEP above the top of that floor is cut off, so risers do not stick out.
+- **The chips on the model** turn each MEP model on or off. **Structure** switches the structure between solid and see-through, to follow pipes in walls and slabs.
+- **Tap a pipe, fitting or fixture** for its discipline, system, size, length, level and Revit ID. **Show this system only** hides the rest.
+- **The Summary tab** lists each model with the date its file was saved, and a table of elements per floor; tap a floor there to go to it.
+- **Copy link** and **Share** keep the floor and the models that are on.
+
+In the 4D now: drainage (MDR) and water supply (MWS), from the models saved on 1 Dec 2026. HVAC (MHV), power and lighting (ELP) and low current (ELC) show as "soon" until they are exported.
+
+The MEP comes from the Revit models through `mep.json`, made by a script run in Revit on the office PC. The script reads a detached copy of each model and never saves or syncs anything. It is run again when the MEP models change (they are updated every Monday). The structure in this view is the same export as the rest of the 4D.
+
 ## Sharing a view and weekly reports
 
 - **Last week** shows what was built since the previous weekly dashboard update, numbered on the model.
@@ -142,7 +158,7 @@ date,sleeve,status,by,note
 ## What does not update by itself
 
 - **The 3D model.** It is an export of `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` taken on 25 Nov 2026. When the structural model changes (elements added, removed or moved), the export is run again and `model.json` and `sleeves.json` are replaced. Progress colours do not need this.
-- **Other models.** Only the structure is in the 4D today, as the programme covers the structure. The MEP models (drainage, HVAC, water supply, electrical) can be added later as extra layers once they have a programme.
+- **The MEP models** (`mep.json`, in the Coordination tab only). They are exported from Revit again when the models change. Once the MEP has a programme, it can be linked to dates like the structure.
 - **The programme's links** (`logic.json`, for the site order). Made again only when the planner changes the links in P6.
 - **The link between elements and activities.** It goes by the model's BOQ SUBSECTION code (for example 3.4.1 is ground floor columns). If structural activities in the dashboard are renamed, split or added, the link may need an update. The page's "How the model is linked to the dashboard" section shows the full table.
 
@@ -160,3 +176,5 @@ date,sleeve,status,by,note
 | `sleeves.json` | The round MEP sleeves read from the structural model: tag, size, pour and position |
 | `sleeves.csv` | The site register of sleeves provided, pending or not needed |
 | `logic.json` | The programme's links and calendar, read from the P6 file, used for the site order |
+| `mep.json` | The MEP models for the Coordination tab: centre lines, sizes and systems of pipes, fittings and fixtures, read from Revit |
+| `v8/` | A copy of version 8 (29 Nov 2026), kept as it was |

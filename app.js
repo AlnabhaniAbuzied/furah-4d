@@ -26,7 +26,7 @@ const PREV_KEY = 'fur4d.prev';          // the dashboard of the week before, for
 const REPO = 'engahmedkhodier-hash/ahb-dashboard'; // where the dashboard's weekly history lives
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v8';
+const VERSION = 'v9';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -294,6 +294,7 @@ const S = {
   focus: null, focusLabel: '', focusAct: null, focusItem: null, focusSite: null, focusCheck: null, hl: null,
   sel: -1, legendFilter: null, t: null, playing: false, weekFocus: false, delayFocus: false, changeFocus: false, sleeveFocus: false, selSleeve: -1, pins: null, pinMap: null,
   order: 'site', ptab: 'sum',
+  mepOff: new Set(), strSee: false, mepSel: -1, mepCol: null, mepSys: null, mepPct: null, mepErr: null, // coordination
 };
 let DATA = null;      // dashboard data, see prepData
 let SITE = [];        // site updates from the file
@@ -1361,6 +1362,8 @@ function applyTheme() {
   three.edgeMat.opacity = dark ? 0.22 : 0.32; three.edgeGhostMat.opacity = dark ? 0.08 : 0.09;
   three.ghostMat.opacity = dark ? 0.12 : 0.14;
   three.selMesh.material.color.set(dark ? 0xffffff : 0x111316); three.selMesh.material.opacity = dark ? 0.5 : 0.42;
+  three.dark = dark;
+  if (MEP) MEP.selMesh.material.color.copy(three.selMesh.material.color);
   if (DATA) paint();
   three.need = true;
 }
@@ -1420,6 +1423,8 @@ function floorVisible(pkgKey) {
 }
 function paint() {
   if (!three || !DATA) return;
+  if (coordOn()) { paintCoord(); return; }
+  three.ghostMat.opacity = three.dark ? 0.12 : 0.14;
   if (S.mode === 'status') { const w = curWin(); S.next = { t: w.to + DAY, ids: new Set(lookAhead(w).map(x => x.a.id)) }; }
   sleeveStatus();
   S.pins = sleeveOn() ? sleevePins() : weekOn() ? weekItems() : delayOn() ? delayItems() : changeOn() ? changeItems() : null;
@@ -1449,6 +1454,15 @@ function paint() {
       (vis === 1 ? solid : ghost).push(n);
     }
   }
+  drawStr(solid, ghost);
+  paintSleeves(counts, defs);
+  S.counts = counts;
+  renderLegend();
+  paintSelection();
+  paintMep();
+}
+// The structure's index buffer: solid elements first, then the see-through ones; the edges the same way.
+function drawStr(solid, ghost) {
   const idx = three.idx.array, own = three.triOwner; let p = 0;
   const pushEl = n => { const e = M.els[n]; for (let j = 0; j < e.in; j++) idx[p + j] = M.gidx[e.io + j]; own.fill(n, p / 3, (p + e.in) / 3); p += e.in; };
   solid.forEach(pushEl); const solidEnd = p; ghost.forEach(pushEl);
@@ -1463,10 +1477,6 @@ function paint() {
     three.eGeo.setDrawRange(0, q); three.eIdx.needsUpdate = true;
   }
   three.need = true;
-  paintSleeves(counts, defs);
-  S.counts = counts;
-  renderLegend();
-  paintSelection();
 }
 // Sleeves: one instanced cylinder each, shown only in the sleeve view, coloured by status.
 function placeSleeves() { // Revit (x, y, z) in metres -> the 3D view (x, z, -y), centred like the model
@@ -1519,6 +1529,285 @@ function paintSelection() {
   const e = M.els[n]; const a = new Uint32Array(e.in);
   for (let j = 0; j < e.in; j++) a[j] = M.gidx[e.io + j];
   three.selGeo.setIndex(new THREE.BufferAttribute(a, 1)); three.need = true;
+}
+
+/* ---------- Coordination: the structure in concrete grey with the MEP models in their Revit system colours ----------
+   mep.json is made from the Revit MEP models (build/mep: export_mep.py in Revit, then build_mep.py). MEP has no
+   programme yet, so it is shown as modelled. Pipes, ducts, conduits and trays come as centre lines with their size and
+   are drawn here as tubes and boxes; fittings as short pieces to each of their ends; fixtures and equipment as their
+   own triangles, or as a box when the family is heavy (lights, sockets and other small electrical items). */
+const MEP_FILE = './mep.json', MEP_BYTES = 2600000; // bytes: for the loading bar
+let MEP = null, mepLoad = null;
+const coordOn = () => S.mode === 'coord';
+const mstr = i => (MEP && i != null && i >= 0 ? MEP.strs[i] : '') || '';
+const discName = d => L(d.name, d.ar);
+const rgbCss = c => `rgb(${c[0]} ${c[1]} ${c[2]})`;
+function loadMep() {
+  if (MEP) return Promise.resolve(MEP);
+  if (!mepLoad) {
+    S.mepErr = null; S.mepPct = 0; let last = 0;
+    mepLoad = fetchJsonProgress(MEP_FILE, MEP_BYTES, f => {
+      S.mepPct = f; const now = performance.now();
+      if (coordOn() && now - last > 150) { last = now; renderStamp(); renderCoordSec(); }
+    }).then(j => { MEP = buildMep(j); S.mepPct = null; return MEP; })
+      .catch(err => { console.error(err); mepLoad = null; S.mepPct = null; S.mepErr = err.message || String(err); throw err; });
+  }
+  return mepLoad;
+}
+function buildMep(j) {
+  const raw = atob(j.bin); const u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+  const H = j.header, q = new Uint16Array(u8.buffer, 0, H.vertexCount * 3), li = new Uint16Array(u8.buffer, H.posBytes, H.indexCount);
+  const [ox, oy, oz] = j.origin, U = j.unit || 0.001;
+  const els = j.els, R = j.segR, B = j.segB, SIDES = 8;
+  const segsR = els.map(() => []), segsB = els.map(() => []);
+  for (let s = 0; s < R.length; s += 8) segsR[R[s]].push(s);
+  for (let s = 0; s < B.length; s += 12) segsB[B[s]].push(s);
+  let nv = 0, ni = 0;
+  els.forEach((e, n) => { nv += segsR[n].length * SIDES * 2 + segsB[n].length * 16 + (e.m ? e.m[1] : 0); ni += segsR[n].length * SIDES * 6 + segsB[n].length * 24 + (e.m ? e.m[3] : 0); });
+  const pos = new Float32Array(nv * 3), nor = new Float32Array(nv * 3), col = new Float32Array(nv * 3), idx = new Uint32Array(ni);
+  const cols = j.cols.map(c => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace));
+  // Revit (x, y, z) in mm from the file's origin -> the 3D view (x, z, -y), centred like the structure
+  const vx = x => ox + x * U - M.cx, vy = z => oz + z * U, vz = y => -(oy + y * U) - M.cz;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c3 = new THREE.Vector3(), d = new THREE.Vector3(), u1 = new THREE.Vector3(), u2 = new THREE.Vector3(),
+    w = new THREE.Vector3(), h = new THREE.Vector3(), nrm = new THREE.Vector3(), tmp = new THREE.Vector3();
+  const UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0);
+  let v = 0, t = 0;
+  const put = (p, n) => { pos[3 * v] = p.x; pos[3 * v + 1] = p.y; pos[3 * v + 2] = p.z; nor[3 * v] = n.x; nor[3 * v + 1] = n.y; nor[3 * v + 2] = n.z; v++; };
+  const perp = (dir, out) => out.crossVectors(dir, Math.abs(dir.y) < 0.9 ? UP : SIDE).normalize();
+  els.forEach((e, n) => {
+    e.vo = v; e.io = t; e.n = n;
+    for (const s of segsR[n]) { // a tube with 8 sides
+      a.set(vx(R[s + 1]), vy(R[s + 3]), vz(R[s + 2])); b.set(vx(R[s + 4]), vy(R[s + 6]), vz(R[s + 5]));
+      const r = Math.max(R[s + 7] / 10000, 0.004), base = v;
+      d.subVectors(b, a); if (d.lengthSq() < 1e-10) d.set(0, 1, 0); d.normalize(); perp(d, u1); u2.crossVectors(d, u1).normalize();
+      for (let k = 0; k < SIDES; k++) {
+        const ang = k / SIDES * Math.PI * 2;
+        nrm.copy(u1).multiplyScalar(Math.cos(ang)).addScaledVector(u2, Math.sin(ang));
+        put(tmp.copy(a).addScaledVector(nrm, r), nrm); put(tmp.copy(b).addScaledVector(nrm, r), nrm);
+      }
+      for (let k = 0; k < SIDES; k++) {
+        const i0 = base + 2 * k, i1 = i0 + 1, i2 = base + 2 * ((k + 1) % SIDES), i3 = i2 + 1;
+        idx[t++] = i0; idx[t++] = i2; idx[t++] = i1; idx[t++] = i1; idx[t++] = i2; idx[t++] = i3;
+      }
+    }
+    for (const s of segsB[n]) { // a box: width along the connector's x direction, height across
+      a.set(vx(B[s + 1]), vy(B[s + 3]), vz(B[s + 2])); b.set(vx(B[s + 4]), vy(B[s + 6]), vz(B[s + 5]));
+      const hw = Math.max(B[s + 7] / 2000, 0.004), hh = Math.max(B[s + 8] / 2000, 0.004);
+      d.subVectors(b, a); if (d.lengthSq() < 1e-10) d.set(0, 1, 0); d.normalize();
+      w.set(B[s + 9] / 1000, B[s + 11] / 1000, -B[s + 10] / 1000); w.addScaledVector(d, -w.dot(d));
+      if (w.lengthSq() < 1e-6) perp(d, w); w.normalize(); h.crossVectors(d, w).normalize();
+      for (const [N, hn, T, ht, sg] of [[w, hw, h, hh, 1], [w, hw, h, hh, -1], [h, hh, w, hw, 1], [h, hh, w, hw, -1]]) {
+        nrm.copy(N).multiplyScalar(sg); const base = v;
+        put(tmp.copy(a).addScaledVector(N, sg * hn).addScaledVector(T, -ht), nrm); put(tmp.copy(a).addScaledVector(N, sg * hn).addScaledVector(T, ht), nrm);
+        put(tmp.copy(b).addScaledVector(N, sg * hn).addScaledVector(T, -ht), nrm); put(tmp.copy(b).addScaledVector(N, sg * hn).addScaledVector(T, ht), nrm);
+        idx[t++] = base; idx[t++] = base + 2; idx[t++] = base + 1; idx[t++] = base + 1; idx[t++] = base + 2; idx[t++] = base + 3;
+      }
+    }
+    if (e.m) { // the family's own triangles
+      const [mvo, mvn, mio, min] = e.m, base = v;
+      for (let k = 0; k < mvn; k++) { const qi = 3 * (mvo + k); pos[3 * v] = vx(q[qi]); pos[3 * v + 1] = vy(q[qi + 2]); pos[3 * v + 2] = vz(q[qi + 1]); v++; }
+      for (let k = 0; k < min; k += 3) {
+        const i0 = base + li[mio + k], i1 = base + li[mio + k + 1], i2 = base + li[mio + k + 2];
+        idx[t++] = i0; idx[t++] = i1; idx[t++] = i2;
+        a.fromArray(pos, 3 * i0); b.fromArray(pos, 3 * i1); c3.fromArray(pos, 3 * i2);
+        nrm.crossVectors(d.subVectors(b, a), tmp.subVectors(c3, a));
+        for (const ii of [i0, i1, i2]) { nor[3 * ii] += nrm.x; nor[3 * ii + 1] += nrm.y; nor[3 * ii + 2] += nrm.z; }
+      }
+      for (let k = base; k < v; k++) { const l = Math.hypot(nor[3 * k], nor[3 * k + 1], nor[3 * k + 2]) || 1; nor[3 * k] /= l; nor[3 * k + 1] /= l; nor[3 * k + 2] /= l; }
+    }
+    e.vn = v - e.vo; e.in = t - e.io;
+    const c = cols[e.k], mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+    for (let k = e.vo; k < v; k++) {
+      col[3 * k] = c.r; col[3 * k + 1] = c.g; col[3 * k + 2] = c.b;
+      for (let x = 0; x < 3; x++) { const p = pos[3 * k + x]; if (p < mn[x]) mn[x] = p; if (p > mx[x]) mx[x] = p; }
+    }
+    e.min = mn; e.max = mx;
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const draw = new THREE.BufferAttribute(new Uint32Array(ni), 1); draw.setUsage(THREE.DynamicDrawUsage); g.setIndex(draw);
+  g.setDrawRange(0, 0); g.computeBoundingSphere();
+  const mesh = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  mesh.visible = false; three.scene.add(mesh);
+  const selGeo = new THREE.BufferGeometry(); selGeo.setAttribute('position', g.getAttribute('position')); selGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(0), 1));
+  const selMesh = new THREE.Mesh(selGeo, new THREE.MeshBasicMaterial({ color: three.selMesh.material.color.clone(), transparent: true, opacity: 0.55, depthTest: false, side: THREE.DoubleSide }));
+  selMesh.renderOrder = 11; selMesh.visible = false; three.scene.add(selMesh);
+  // colour key: one row per colour in each discipline, named by its most common system type (or category)
+  const sv = i => i != null && i >= 0 ? j.strs[i] : '';
+  const rows = new Map();
+  for (const e of els) {
+    const key = e.d + ':' + e.k; let x = rows.get(key);
+    if (!x) { x = { d: e.d, k: e.k, n: 0, names: new Map() }; rows.set(key, x); }
+    x.n++; const nm = sv(e.st) || sv(e.c); x.names.set(nm, (x.names.get(nm) || 0) + 1);
+  }
+  const legend = [...rows.values()].map(x => ({ d: x.d, k: x.k, n: x.n, label: [...x.names.entries()].sort((p, r) => r[1] - p[1])[0][0] })).sort((p, r) => p.d - r.d || r.n - p.n);
+  const discCols = j.discs.map((_, i) => legend.filter(x => x.d === i).slice(0, 4).map(x => j.cols[x.k]));
+  three.renderer.localClippingEnabled = true;
+  return { j, els, discs: j.discs, strs: j.strs, cols: j.cols, g, mesh, full: idx, draw, own: new Int32Array(ni / 3), selGeo, selMesh, legend, discCols, shown: j.discs.map(() => 0), clip: new THREE.Plane(new THREE.Vector3(0, -1, 0), 0) };
+}
+// With a floor chosen, MEP is cut just above the next level, like a section box: risers stop at the floor's top.
+const FLOOR_TOP = { SB: 'B00', B1: 'L00', GF: 'L01', '1ST': 'L02', '2ND': 'TRL' };
+function coordTop() {
+  if (S.floor === 'ALL' || !M?.info?.levels) return null;
+  const lv = M.info.levels.find(l => l.name === FLOOR_TOP[S.floor]);
+  return lv ? lv.elev + 0.05 : null;
+}
+function paintMep() {
+  if (!MEP || !three) return;
+  const on = coordOn(); MEP.mesh.visible = on;
+  const shown = MEP.discs.map(() => 0);
+  if (on) {
+    const out = MEP.draw.array, own = MEP.own; let p = 0;
+    for (const e of MEP.els) {
+      if (S.mepOff.has(MEP.discs[e.d].k) || !floorVisible(e.fl)) continue;
+      if (S.mepCol != null && e.k !== S.mepCol) continue;
+      if (S.mepSys != null && e.s !== S.mepSys) continue;
+      shown[e.d]++;
+      out.set(MEP.full.subarray(e.io, e.io + e.in), p); own.fill(e.n, p / 3, (p + e.in) / 3); p += e.in;
+    }
+    MEP.g.setDrawRange(0, p); MEP.draw.needsUpdate = true;
+    const top = coordTop(), planes = top == null ? [] : [MEP.clip.set(MEP.clip.normal, top)];
+    MEP.mesh.material.clippingPlanes = planes; MEP.selMesh.material.clippingPlanes = planes;
+  }
+  MEP.shown = shown;
+  paintMepSel();
+}
+function paintMepSel() {
+  if (!MEP || !three) return;
+  const e = coordOn() && S.mepSel >= 0 ? MEP.els[S.mepSel] : null;
+  MEP.selMesh.visible = !!e;
+  MEP.selGeo.setIndex(new THREE.BufferAttribute(e ? MEP.full.slice(e.io, e.io + e.in) : new Uint32Array(0), 1));
+  three.need = true;
+}
+function selectMep(n) {
+  S.mepSel = n;
+  if (S.sel >= 0) { S.sel = -1; paintSelection(); }
+  paintMepSel(); renderCard();
+  if (n >= 0 && guideStep === GUIDE.length - 1) closeGuide();
+}
+// The structure in coordination: every element in concrete grey (or see-through), by floor like the other views.
+function paintCoord() {
+  const solid = [], ghost = [];
+  const { colors } = three, grey = colorFor('hl--concrete');
+  for (const w of Object.values(WORK)) {
+    if (!w.els.length || (w.wp && !S.wp) || !floorVisible(w.pkg)) continue;
+    for (const n of w.els) {
+      const e = M.els[n];
+      for (let v = e.vo; v < e.vo + e.vn; v++) { colors[3 * v] = grey.r; colors[3 * v + 1] = grey.g; colors[3 * v + 2] = grey.b; }
+      (S.strSee ? ghost : solid).push(n);
+    }
+  }
+  three.ghostMat.opacity = S.strSee ? (three.dark ? 0.2 : 0.26) : (three.dark ? 0.12 : 0.14);
+  drawStr(solid, ghost);
+  S.elKey = new Map(); S.counts = {}; S.pins = null; S.pinMap = null;
+  paintSleeves({}, new Map());
+  paintMep();
+  renderLegend();
+  paintSelection();
+}
+// Fly to the chosen floor, looking down at it from a corner like the Revit 3D views.
+function coordFly() { // frame the chosen floor, seen from above at an angle, like a Revit 3D view with a section box
+  if (!three) return;
+  if (S.floor === 'ALL') { fitView('3d'); return; }
+  const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9];
+  const add = (e, plan) => { for (let k = 0; k < 3; k++) if (!plan || k !== 1) { a[k] = Math.min(a[k], e.min[k]); b[k] = Math.max(b[k], e.max[k]); } };
+  for (const w of Object.values(WORK)) if (w.pkg === S.floor) w.els.forEach(n => add(M.els[n]));
+  const strY = a[1] <= b[1];
+  if (MEP) for (const e of MEP.els) if (e.fl === S.floor && !S.mepOff.has(MEP.discs[e.d].k)) add(e, strY); // height from the structure: MEP stacks run down to the floors below
+  if (a[0] > b[0] || a[1] > b[1]) return;
+  const c = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
+  const dir = new THREE.Vector3(0.95, 1.15, 1.05).normalize(), fwd = dir.clone().negate();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, fwd);
+  let w = 3, h = 3, d = 0; const v = new THREE.Vector3();
+  for (let i = 0; i < 8; i++) {
+    v.set(i & 1 ? b[0] : a[0], i & 2 ? b[1] : a[1], i & 4 ? b[2] : a[2]).sub(c);
+    w = Math.max(w, Math.abs(v.dot(right))); h = Math.max(h, Math.abs(v.dot(up))); d = Math.max(d, Math.abs(v.dot(fwd)));
+  }
+  const t = Math.tan(THREE.MathUtils.degToRad(three.camera.fov / 2));
+  const dist = Math.max(h / t, w / (t * three.camera.aspect)) * 1.08 + d; // the whole floor in view, with a little room for the key and the floor list
+  moveCamera(c.clone().add(dir.multiplyScalar(dist)), c);
+}
+function mepDates() { return MEP ? listJoin(uniq(MEP.discs.map(d => fmtD(parseIso(d.fileDate), true)))) : ''; }
+function coordStampKey() {
+  if (!MEP) return '';
+  const sw = cs => `<i style="background:${cs.length > 1 ? `linear-gradient(90deg,${cs.map((c, i) => `${rgbCss(c)} ${Math.round(i * 100 / cs.length)}% ${Math.round((i + 1) * 100 / cs.length)}%`).join(',')})` : rgbCss(cs[0] || [128, 128, 128])}"></i>`;
+  const str = `<button type="button" data-strsee aria-pressed="${!S.strSee}" title="${esc(S.strSee ? L('The structure is see-through. Tap to make it solid again.', 'الهيكل شفاف. اضغط لجعله مصمتاً من جديد.') : L('Tap to make the structure see-through, to see the MEP inside walls and slabs.', 'اضغط لجعل الهيكل شفافاً لرؤية الأعمال داخل الجدران والبلاطات.'))}"><i style="background:var(--concrete)"></i>${S.strSee ? L('Structure, see-through', 'الإنشائي، شفاف') : L('Structure', 'الإنشائي')}</button>`;
+  return str + MEP.discs.map((d, i) => {
+    const on = !S.mepOff.has(d.k);
+    const tip = `${discName(d)} (${d.k}): ${on ? L(`${MEP.shown[i] || 0} elements shown. Tap to hide.`, `${MEP.shown[i] || 0} عنصر معروض. اضغط للإخفاء.`) : L('hidden. Tap to show.', 'مخفي. اضغط للإظهار.')}`;
+    return `<button type="button" data-disc="${d.k}" aria-pressed="${on}" title="${esc(tip)}">${sw(MEP.discCols[i])}${esc(discName(d))}${on ? `<span class="kn">${MEP.shown[i] || 0}</span>` : ''}</button>`;
+  }).join('') + (MEP.j.pending || []).map(d => `<span class="pend" title="${esc(L(`${d.name} (${d.k}): not in the 4D yet`, `${d.ar} (${d.k}): لم يُضف إلى النموذج بعد`))}"><i style="background:${rgbCss(d.col)}"></i>${esc(discName(d))}<span class="kn">${L('soon', 'قريباً')}</span></span>`).join('');
+}
+function coordStampHead(head) {
+  const pc = Math.round((S.mepPct || 0) * 100);
+  const sub = MEP ? L(`Revit models saved ${esc(mepDates())}. MEP has no programme yet, so it shows in its Revit system colours.`, `نماذج Revit المحفوظة ${esc(mepDates())}. لا يوجد برنامج زمني لأعمال MEP بعد، لذا تظهر بألوان أنظمتها في Revit.`)
+    : S.mepErr ? L(`The MEP models could not be loaded: ${esc(S.mepErr)}`, `تعذّر تحميل نماذج MEP: ${esc(S.mepErr)}`)
+      : L(`Loading the MEP models… ${pc}%`, `جارٍ تحميل نماذج MEP… ${pc}%`);
+  let t = `${head(L('Coordination', 'التنسيق'), L('Structure and MEP', 'الإنشائي و MEP'))}<small>${sub}</small>`;
+  if (MEP && S.mepSys != null) t += `<small>${L('Showing one system:', 'المعروض نظام واحد:')} <bdi>${esc(mstr(S.mepSys))}</bdi></small>`;
+  else if (MEP && S.mepCol != null) t += `<small>${L('Showing one colour:', 'المعروض لون واحد:')} <bdi>${esc(MEP.legend.find(x => x.k === S.mepCol)?.label || '')}</bdi></small>`;
+  return t;
+}
+function renderCoordLegend() {
+  $('#legTitle').textContent = L('Coordination colours', 'ألوان التنسيق');
+  $('#legNote').textContent = MEP ? (S.mepCol != null ? L('tap again to show all', 'اضغط مرة أخرى لإظهار الكل') : L('tap a colour to show only those', 'اضغط على لون لإظهار عناصره فقط')) : '';
+  let last = -1;
+  $('#legend').innerHTML = `<li aria-disabled="true"><span class="sw" style="background:var(--concrete)"></span><span>${L('Structure (concrete)', 'الهيكل الإنشائي (خرسانة)')}</span></li>` + (MEP ? MEP.legend.map(x => {
+    const hd = x.d !== last ? `<li class="lgrp" aria-disabled="true">${esc(discName(MEP.discs[x.d]))}</li>` : ''; last = x.d;
+    return hd + `<li role="button" tabindex="0" data-k="mc:${x.k}" aria-pressed="${S.mepCol === x.k}"><span class="sw" style="background:${rgbCss(MEP.cols[x.k])}"></span><span><bdi>${esc(x.label)}</bdi></span><span class="n">${x.n}</span></li>`;
+  }).join('') : '');
+  $('#legHint').textContent = L('The colours are the system colours set in the Revit MEP models. Pipes, ducts, conduits and cable trays are drawn from their centre lines and sizes, so fittings are simplified; lights, sockets and other small electrical items are drawn as boxes.', 'الألوان هي ألوان الأنظمة المحددة في نماذج Revit. تُرسم الأنابيب ومجاري الهواء والمواسير وحوامل الكابلات من خطوط مراكزها ومقاساتها، لذا تُبسّط القطع؛ وتُرسم الإنارة والمقابس والأجهزة الكهربائية الصغيرة كصناديق.');
+}
+function renderCoordSec() {
+  const box = $('#coordSec'); if (!box) return;
+  box.hidden = !coordOn(); if (!coordOn()) { box.innerHTML = ''; return; }
+  const h = `<h2><span>${L('Coordination', 'التنسيق')}</span><small>${L('structure with MEP, no programme', 'الإنشائي مع MEP، دون برنامج زمني')}</small></h2>`;
+  if (!MEP) {
+    box.innerHTML = h + `<p class="sum">${S.mepErr ? `${L('The MEP models could not be loaded:', 'تعذّر تحميل نماذج MEP:')} ${esc(S.mepErr)} <button class="btn" type="button" data-mepretry>${L('Try again', 'حاول مرة أخرى')}</button>` : L(`Loading the MEP models… ${Math.round((S.mepPct || 0) * 100)}%`, `جارٍ تحميل نماذج MEP… ${Math.round((S.mepPct || 0) * 100)}%`)}</p>`;
+    return;
+  }
+  const n = {}; for (const e of MEP.els) { const k = e.fl + ':' + e.d; n[k] = (n[k] || 0) + 1; }
+  const rows = [...PKGS].reverse().map(p => {
+    const tip = L(`Show the ${p.long.toLowerCase()} with its MEP`, `إظهار ${p.longAr} مع أعمال MEP`);
+    return `<tr aria-current="${S.floor === p.k}"><td><button type="button" data-pfloor="${p.k}" title="${esc(tip)}">${esc(pLong(p))}</button></td>${MEP.discs.map((d, i) => `<td><button type="button" data-pfloor="${p.k}" tabindex="-1" title="${esc(tip)}">${n[p.k + ':' + i] || '·'}</button></td>`).join('')}</tr>`;
+  }).join('');
+  const fd = s => s ? esc(fmtD(parseIso(s), true)) : '—';
+  const strRow = `<tr><td><i style="background:var(--concrete)"></i>${L('Structure', 'الإنشائي')} · STR<span class="f">${esc(M.info?.source || '')}</span></td><td class="r">${fd(M.info?.exported)}</td></tr>`;
+  const mods = MEP.discs.map((d, i) => `<tr><td><i style="background:${rgbCss(MEP.discCols[i][0] || d.col)}"></i>${esc(discName(d))} · ${esc(d.k)}<span class="f">${esc(d.file)}</span></td><td class="r">${fd(d.fileDate)}</td></tr>`).join('');
+  const pend = MEP.j.pending || [];
+  const pendRows = pend.map(d => `<tr class="pend"><td><i style="background:${rgbCss(d.col)}"></i>${esc(discName(d))} · ${esc(d.k)}<span class="f">${L('not in the 4D yet', 'لم يُضف إلى النموذج بعد')}</span></td><td class="r">—</td></tr>`).join('');
+  box.innerHTML = h + `<p class="sum">${L('Tap a floor to see its structure with its MEP, as in the Revit coordination views. MEP elements count on the level they are modelled on.', 'اضغط على دور لرؤية هيكله الإنشائي مع أعمال MEP، كما في عروض التنسيق في Revit. تُحتسب عناصر MEP على المنسوب المرسومة عليه.')}${pend.length ? ' ' + L(`${listJoin(pend.map(d => d.name))} are not in the 4D yet.`, `${listJoin(pend.map(d => d.ar))} لم تُضف إلى النموذج بعد.`) : ''}</p>
+    <table class="cfl"><thead><tr><th>${L('Floor', 'الدور')}</th>${MEP.discs.map(d => `<th title="${esc(discName(d))}">${esc(d.k)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>
+    <div class="acts-row">${S.floor !== 'ALL' ? `<button class="btn" type="button" data-pfloor="${S.floor}">${L('Show all floors', 'إظهار كل الأدوار')}</button>` : ''}${S.mepSys != null || S.mepCol != null ? `<button class="btn" type="button" data-mepall>${L('Show all MEP', 'إظهار كل MEP')}</button>` : ''}</div>
+    <table class="cmods"><thead><tr><th>${L('Model', 'النموذج')}</th><th class="r">${L('Saved', 'الحفظ')}</th></tr></thead><tbody>${strRow}${mods}${pendRows}</tbody></table>`;
+}
+function renderMepCard(card) {
+  const e = MEP.els[S.mepSel], d = MEP.discs[e.d], c = MEP.cols[e.k];
+  const fmtLen = x => (Math.round(x * 100) / 100).toLocaleString('en-GB') + L(' m', ' م');
+  const rows = [
+    [L('Discipline', 'التخصص'), `${discName(d)} · ${d.k}`],
+    [L('System type', 'نوع النظام'), mstr(e.st)],
+    [L('System', 'النظام'), mstr(e.s)],
+    [L('Category', 'الفئة'), mstr(e.c)],
+    [L('Family and type', 'العائلة والنوع'), uniq([mstr(e.f), mstr(e.t)].filter(Boolean)).join(': ')],
+    [L('Size', 'المقاس'), mstr(e.sz)],
+    [L('Length', 'الطول'), e.ln ? fmtLen(e.ln) : ''],
+    [L('Level in the MEP model', 'المنسوب في نموذج MEP'), mstr(e.lv)],
+    [L('Mark', 'العلامة'), mstr(e.mk)],
+    [L('Comments', 'ملاحظات'), mstr(e.cm)],
+    [L('Revit element ID', 'رقم العنصر في Revit'), String(e.i)],
+  ].filter(r => r[1]);
+  card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>
+    <h3>${esc(pLong(PKG[e.fl]))} · ${esc(discName(d))}</h3>
+    <div class="k"><bdi>${esc(mstr(e.t) || mstr(e.c))}</bdi></div>
+    <div class="st"><i style="background:${rgbCss(c)}"></i><bdi>${esc(mstr(e.st) || mstr(e.c))}</bdi>${e.bx ? ` <span class="k" style="font-weight:500">· ${L('drawn as a box', 'مرسوم كصندوق')}</span>` : ''}</div>
+    <table class="acts"><tbody>${rows.map(r => `<tr><td>${esc(r[0])}</td><td><bdi>${esc(r[1])}</bdi></td></tr>`).join('')}</tbody></table>
+    <p class="note">${L(`From ${esc(d.file)}, saved ${esc(fmtD(parseIso(d.fileDate), true))}. MEP has no programme yet, so it shows as modelled.`, `من ${esc(d.file)}، المحفوظ ${esc(fmtD(parseIso(d.fileDate), true))}. لا يوجد برنامج زمني لأعمال MEP بعد، لذا تظهر كما هي في النموذج.`)}</p>
+    <div class="row">${e.s != null && e.s >= 0 ? `<button type="button" data-mepsys="${e.s}">${S.mepSys === e.s ? L('Show all MEP', 'إظهار كل MEP') : L('Show this system only', 'إظهار هذا النظام فقط')}</button>` : ''}</div>`;
+  card.classList.add('on');
+  $('#stage').classList.add('carded');
 }
 
 /* ---------- Level tags ---------- */
@@ -1636,13 +1925,17 @@ function setupPicking(canvas) {
     if (three.sleeves?.visible) { const i = pickSleeve(e.clientX - r.left, e.clientY - r.top, r.width, r.height); if (i >= 0) { selectSleeve(i); return; } }
     ray.setFromCamera(ndc, three.camera);
     const hits = ray.intersectObject(three.mesh, false);
+    const solidEnd = three.g.groups.length ? three.g.groups[0].count / 3 : 0;
+    if (coordOn() && MEP && MEP.mesh.visible) {
+      const mh = ray.intersectObject(MEP.mesh, false)[0], sh = hits.find(x => x.faceIndex < solidEnd);
+      if (mh && (!sh || mh.distance <= sh.distance + 0.03)) { selectMep(MEP.own[mh.faceIndex]); return; }
+    }
     if (!hits.length) { select(-1); return; }
-    const solidEnd = three.g.groups[0].count / 3;
     const h = hits.find(x => x.faceIndex < solidEnd) || hits[0];
     select(three.triOwner[h.faceIndex]);
   });
 }
-function select(n) { const had = S.selSleeve >= 0; S.sel = n; S.selSleeve = -1; if (had) paint(); paintSelection(); renderCard(); saveHash(); if (n >= 0 && guideStep === GUIDE.length - 1) closeGuide(); }
+function select(n) { const had = S.selSleeve >= 0; S.sel = n; S.selSleeve = -1; if (S.mepSel >= 0) { S.mepSel = -1; paintMepSel(); } if (had) paint(); paintSelection(); renderCard(); saveHash(); if (n >= 0 && guideStep === GUIDE.length - 1) closeGuide(); }
 function selectSleeve(i) { S.selSleeve = i; S.sel = -1; paintSelection(); paint(); renderCard(); saveHash(); if (guideStep === GUIDE.length - 1) closeGuide(); }
 
 /* ---------- Panel rendering ---------- */
@@ -1880,6 +2173,7 @@ function setOrder(k) {
 }
 // The colour key on the model: the colours on screen now, each one a button that shows only those elements.
 function stampKey() {
+  if (coordOn() && !S.hl) return coordStampKey();
   if (S.hl) return S.hl.legend.map(([c, l]) => `<span><i style="background:var(${c})"></i>${esc(l)}</span>`).join('') + `<span><i class="ghost"></i>${esc(T_ELSE())}</span>`;
   const c = S.counts || {};
   return legendDefs().filter(d => (c[d.k] || 0) > 0 || S.legendFilter === d.k).map(d => {
@@ -1895,6 +2189,7 @@ function renderStamp() {
   const head = (ey, b) => `<span class="ey">${ey}</span><b>${b}</b>`;
   const so = orderOn() ? L(', in site order', '، بترتيب الموقع') : '';
   if (S.hl) t = head(L('Programme check', 'تدقيق البرنامج الزمني'), esc(S.hl.label));
+  else if (coordOn()) t = coordStampHead(head);
   else if (S.mode === 'time') t = `${head(L('4D timeline', 'الخط الزمني 4D'), `<span class="mono">${esc(fmtDW(S.t))}</span>`)}<small>${L(`Dashboard dates${so}: recorded to ${esc(fmtD(DATA.dataDate))}, forecast after`, `تواريخ لوحة المتابعة${so}: مسجّلة حتى ${esc(fmtD(DATA.dataDate))}، ومتوقعة بعده`)}</small>`;
   else if (sleeveOn()) {
     const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [];
@@ -1911,13 +2206,17 @@ function renderStamp() {
     const w = curWin();
     t = `${head(esc(w.label), `<span class="mono">${esc(fmtRange(w.from, w.to, true))}</span>`)}<small>${L(`Structural work${so}, from the dashboard of ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` and site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `الأعمال الإنشائية${so}، من لوحة المتابعة بتاريخ ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   }
-  else t = `${head(L('Site status', 'حالة الموقع'), D(DATA.asOf, true))}<small>${DATA.siteUsed.length ? L(`Dashboard ${esc(fmtD(DATA.dataDate))} plus site updates`, `لوحة المتابعة ${esc(fmtD(DATA.dataDate))} مع تحديثات الموقع`) : L('From the dashboard', 'من لوحة المتابعة')}</small>`;
+  else {
+    const ord = orderOn() ? L('; next weeks in site order', '؛ والأسابيع القادمة بترتيب الموقع') : S.order === 'prog' && DATA.order?.moved.length ? L('; P6 programme dates', '؛ بتواريخ برنامج P6') : '';
+    t = `${head(L('Site status', 'حالة الموقع'), D(DATA.asOf, true))}<small>${DATA.siteUsed.length ? L(`Dashboard ${esc(fmtD(DATA.dataDate))} plus site updates`, `لوحة المتابعة ${esc(fmtD(DATA.dataDate))} مع تحديثات الموقع`) : L('From the dashboard', 'من لوحة المتابعة')}${ord}</small>`;
+  }
   if (S.focus) t += `<small>${L('Showing:', 'المعروض:')} ${esc(S.focusLabel)}</small>`;
   else if (floorText() && !S.hl) t += `<small>${esc(floorText())}</small>`;
   const k = stampKey();
-  $('#stamp').innerHTML = t + (k ? `<span class="k${S.legendFilter ? ' on' : ''}" role="group" aria-label="${L('Colour key', 'مفتاح الألوان')}">${k}</span>` : '');
+  $('#stamp').innerHTML = t + (k ? `<span class="k${S.legendFilter || coordOn() ? ' on' : ''}" role="group" aria-label="${L('Colour key', 'مفتاح الألوان')}">${k}</span>` : '');
 }
 function toggleLegend(k) {
+  if (k.startsWith('mc:')) { const c = +k.slice(3); S.mepCol = S.mepCol === c ? null : c; S.mepSys = null; paint(); renderCoordSec(); saveHash(); return; }
   S.legendFilter = S.legendFilter === k ? null : k; S.focus = null; S.focusAct = null; S.focusItem = null; paint(); renderModeBody();
 }
 function renderLegend() {
@@ -1929,6 +2228,7 @@ function renderLegend() {
     $('#legHint').innerHTML = `<button class="btn" type="button" data-clear>${L('Back to the full model', 'العودة إلى النموذج كاملاً')}</button>`;
     renderStamp(); return;
   }
+  if (coordOn()) { renderCoordLegend(); renderStamp(); return; }
   const defs = legendDefs();
   $('#legTitle').textContent = sleeveOn() ? L('Focus: MEP sleeves', 'التركيز: جلب MEP') : weekOn() ? L(`Focus: ${curWin().name}`, `التركيز: ${curWin().name}`) : delayOn() ? L('Focus: top delays', 'التركيز: أكبر التأخيرات') : changeOn() ? L(`Focus: done since ${prevDate()}`, `التركيز: المنجز منذ ${prevDate()}`)
     : { status: L('Site status colours', 'ألوان حالة الموقع'), pva: L('Plan vs actual colours', 'ألوان المخطط مقابل الفعلي'), time: L('Status on the chosen date', 'الحالة في التاريخ المختار') }[S.mode];
@@ -2094,6 +2394,7 @@ function threeBody(W) {
 const T_FULL = () => L('Show the full model', 'إظهار النموذج كاملاً');
 function renderModeBody() {
   const box = $('#modeBody');
+  if (coordOn()) { box.innerHTML = `<h2><span>${L('Coordination', 'التنسيق')}</span></h2><p class="sum">${L('The Coordination view shows the structure with the MEP models and has no programme. The models and the floor by floor counts are in the Summary tab; Site status and 4D timeline show the programme.', 'عرض التنسيق يُظهر الهيكل الإنشائي مع نماذج MEP ولا يرتبط بالبرنامج الزمني. النماذج وعدد العناصر لكل دور في قسم «الملخص»؛ ويُظهر «حالة الموقع» و«الخط الزمني» البرنامج.')}</p>`; return; }
   if (S.mode === 'status') {
     const W = windows(); const w = W[S.win];
     if (S.win === 'three') { box.innerHTML = lookHead(W) + threeBody(w); return; }
@@ -2343,6 +2644,7 @@ function renderSleeveCard(card) {
 function renderCard() {
   const card = $('#card');
   if (S.selSleeve >= 0 && sleeveOn() && SLV.status[S.selSleeve]) { renderSleeveCard(card); return; }
+  if (coordOn() && S.mepSel >= 0 && MEP) { renderMepCard(card); return; }
   if (S.sel < 0) { card.classList.remove('on'); card.innerHTML = ''; $('#stage').classList.remove('carded'); return; }
   const e = M.els[S.sel]; const w = WORK[e.w];
   const st = stateText(w, S.sel); const pv = pva(w);
@@ -2433,7 +2735,9 @@ function renderAll() {
   if (!sleeveOn()) S.selSleeve = -1;
   sleeveStatus();
   if (S.mode !== 'pva') S.delayFocus = false;
-  renderKpis(); renderChanges(); renderFloorProgress(); renderSource(); renderWarn(); renderOrder(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderChecks(); renderHealth(); paint(); renderGlance();
+  if (!coordOn()) { S.mepSel = -1; S.mepCol = null; S.mepSys = null; }
+  else if (!MEP && !mepLoad) loadMep().then(() => { if (coordOn()) { renderAll(); if (S.floor !== 'ALL') coordFly(); } }).catch(() => { if (coordOn()) { renderStamp(); renderCoordSec(); } });
+  renderKpis(); renderChanges(); renderFloorProgress(); renderSource(); renderWarn(); renderOrder(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderChecks(); renderHealth(); paint(); renderGlance(); renderCoordSec();
   $('#pt-slv').hidden = !SLV.list.length; if (S.ptab === 'slv' && !SLV.list.length) setPanelTab('sum', { keepScroll: true });
   $('#bWeek').setAttribute('aria-pressed', String(weekOn() && S.win !== 'three')); $('#bLook').setAttribute('aria-pressed', String(weekOn() && S.win === 'three'));
   $('#bDone').setAttribute('aria-pressed', String(changeOn())); $('#bSleeve').setAttribute('aria-pressed', String(sleeveOn())); $('#bSleeve').hidden = !SLV.list.length; $('#lens').hidden = S.mode !== 'status';
@@ -2522,6 +2826,7 @@ function viewTitle() {
   if (changeOn()) return `${L('Done since', 'المنجز منذ')} ${fmtD(PREV.dataDate, true)}`;
   if (S.mode === 'pva') return `${L('Plan vs actual at', 'المخطط مقابل الفعلي في')} ${fmtD(DATA.dataDate, true)}`;
   if (S.mode === 'time') return `${L('4D timeline', 'الخط الزمني 4D')}: ${fmtDW(S.t)}`;
+  if (coordOn()) return `${L('Coordination: structure and MEP', 'التنسيق: الإنشائي و MEP')}${S.floor !== 'ALL' ? ` · ${pLong(PKG[S.floor])}` : ''}`;
   return `${L('Site status at', 'حالة الموقع في')} ${fmtD(DATA.asOf, true)}`;
 }
 // Render the model at the given size in print colours (light, white background) and note where pins and level labels go.
@@ -2535,7 +2840,7 @@ function render3D(wPx, hPx) {
   const prevBg = scene.background, prevPR = renderer.getPixelRatio();
   scene.background = new THREE.Color(0xffffff);
   three.edgeMat.color.set(0x1b1d1f); three.edgeMat.opacity = 0.34; three.edgeGhostMat.color.set(0x1b1d1f); three.edgeGhostMat.opacity = 0.1; three.ghostMat.opacity = 0.15;
-  three.selMesh.visible = false;
+  three.selMesh.visible = false; if (MEP) MEP.selMesh.visible = false;
   renderer.setPixelRatio(1); renderer.setSize(wPx, hPx, false);
   camera.clearViewOffset(); camera.aspect = wPx / hPx; camera.updateProjectionMatrix();
   renderer.render(scene, camera);
@@ -2550,7 +2855,7 @@ function render3D(wPx, hPx) {
   });
   // back to the screen
   if (prevTheme == null) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', prevTheme);
-  scene.background = prevBg; three.selMesh.visible = true;
+  scene.background = prevBg; three.selMesh.visible = true; paintMepSel();
   renderer.setPixelRatio(prevPR); resize(); applyTheme();
   return { img, pins, levels, cols };
 }
@@ -2568,6 +2873,7 @@ function sheetList() { // the list beside the picture: what this view is about
     const items = shownPins().map(o => ({ n: o.n, g: o.group, name: itemLabel(o.w), text: calloutText(o) }));
     return { head: weekOn() ? `${curWin().title} · ${fmtRange(curWin().from, curWin().to, true)}` : sleeveOn() ? `Sleeves to provide · ${fmtD(localToday(), true)}` : delayOn() ? `Top delays · data date ${fmtD(DATA.dataDate, true)}` : `Done since ${fmtD(PREV.dataDate, true)}`, items, pins: true };
   }
+  if (coordOn()) return { head: `MEP models · saved ${mepDates()}`, items: MEP ? MEP.discs.map((d, i) => ({ rgb: rgbCss(MEP.discCols[i][0] || d.col), name: `${d.name} (${d.k})`, text: `${S.mepOff.has(d.k) ? 'Hidden in this view' : `${MEP.shown[i] || 0} elements shown`} · ${d.file}` })) : [] };
   if (S.mode === 'status') { const w = curWin(); return { head: `Planned: ${w.name} · ${fmtRange(w.from, w.to, true)}`, items: weekItems().map(o => ({ g: o.group, name: itemLabel(o.w), text: calloutText(o) })) }; }
   if (S.mode === 'pva') return { head: `Top delays · data date ${fmtD(DATA.dataDate, true)}`, items: delayItems().map(o => ({ g: o.group, name: itemLabel(o.w), text: calloutText(o) })) };
   const t = S.t; const act = [...DATA.acts.values()].filter(a => isStruct(a) && a.start != null && a.start <= t && a.finish + DAY > t).sort((a, b) => a.start - b.start);
@@ -2619,6 +2925,7 @@ function drawSheet(lg1, lg2) {
   headRow('Colours', S.hl ? '' : sleeveOn() ? 'count' : 'elements');
   const hlc = S.hl ? computeChecks().find(x => x.id === S.focusCheck) : null;
   const defs = S.hl ? [...(hlc ? hlc.legend : S.hl.legend).map(([c, l]) => ({ label: l, col: css(c) })), { label: T_ELSE(), col: null }]
+    : coordOn() ? [{ label: 'Structure (concrete)', col: css('--concrete') }, ...(MEP ? MEP.legend.filter(x => !S.mepOff.has(MEP.discs[x.d].k)).slice(0, 14).map(x => ({ label: `${MEP.discs[x.d].k}: ${x.label}`, col: rgbCss(MEP.cols[x.k]), n: x.n })) : [])]
     : legendDefs().filter(d => (S.counts?.[d.k] || 0) > 0).map(d => ({ label: d.label, col: d.c === 'ghost' ? null : r.cols[d.k], n: S.counts[d.k] }));
   for (const d of defs) {
     g.font = F(2.45); const lines = wrapText(g, d.label, cw - 20 * m, 2); const rh = (2.2 + lines.length * 3.3) * m;
@@ -2641,7 +2948,7 @@ function drawSheet(lg1, lg2) {
     if (y + rh > bottom - (i < lrows.length - 1 ? 6 * m : 0)) { g.font = F(2.3, 700); g.fillStyle = '#333'; g.textAlign = 'left'; g.fillText(`+ ${lrows.length - i} more in the 4D view`, cx0 + 2 * m, y + 4.4 * m); break; }
     const cyy = y + [3.9, 3.4, 2.9][mode] * m;
     if (SL.pins) pinAt(cx0 + 3.8 * m, cyy, it.n, it.g, mode ? 1.9 * m : 2.1 * m);
-    else { g.beginPath(); g.arc(cx0 + 3.8 * m, mode ? cyy : y + 3.6 * m, 1.2 * m, 0, Math.PI * 2); g.fillStyle = it.g ? r.cols['g:' + it.g] : css(it.c); g.fill(); }
+    else { g.beginPath(); g.arc(cx0 + 3.8 * m, mode ? cyy : y + 3.6 * m, 1.2 * m, 0, Math.PI * 2); g.fillStyle = it.rgb || (it.g ? r.cols['g:' + it.g] : css(it.c)); g.fill(); }
     g.textAlign = 'left';
     if (mode === 2) {
       g.fillStyle = '#111'; g.font = F(2.35, 700); const nm = fitText(g, it.name, tw * 0.62); g.fillText(nm, cx0 + ind, y + 3.8 * m);
@@ -2894,6 +3201,8 @@ function viewHash() {
   if (sleeveOn()) p.set('focus', 'sleeves');
   if (sleeveOn() && S.selSleeve >= 0) p.set('sv', SLV.list[S.selSleeve].id);
   if (S.mode === 'time' && S.t != null) p.set('date', isoDay(S.t));
+  if (coordOn() && S.strSee) p.set('see', '1');
+  if (coordOn() && S.mepOff.size) p.set('off', [...S.mepOff].join('.'));
   if (S.sel >= 0) p.set('el', String(M.els[S.sel].id));
   if (AR()) p.set('lang', 'ar');
   if (three) { const c = three.camera.position, t = three.controls.target; p.set('cam', [c.x, c.y, c.z, t.x, t.y, t.z].map(x => x.toFixed(1)).join(',')); }
@@ -2907,7 +3216,8 @@ function saveHash() {
 }
 function readHash() { // returns the camera to restore, if any
   let p; try { p = new URLSearchParams(location.hash.replace(/^#/, '')); } catch (e) { return null; }
-  if (['status', 'pva', 'time'].includes(p.get('view'))) S.mode = p.get('view');
+  if (['status', 'pva', 'time', 'coord'].includes(p.get('view'))) S.mode = p.get('view');
+  S.strSee = p.get('see') === '1'; S.mepOff = new Set((p.get('off') || '').split('.').filter(k => /^(MDR|MWS|MHV|ELP|ELC)$/.test(k)));
   if (PKG[p.get('floor')]) S.floor = p.get('floor');
   S.only = p.get('only') === '1'; $('#tOnly').checked = S.only;
   if (['this', 'next', 'three'].includes(p.get('week'))) S.win = p.get('week');
@@ -2928,9 +3238,16 @@ function bind() {
     S.mode = b.dataset.mode; S.legendFilter = null; S.hl = null; S.focusCheck = null; play(false);
     if (S.mode === 'time' && S.t == null) S.t = DATA.asOf;
     renderAll();
+    if (coordOn()) { setPanelTab('sum', { keepScroll: true }); if (S.floor !== 'ALL' && MEP) coordFly(); }
+    const tb = b.parentElement; if (tb.scrollWidth > tb.clientWidth + 1) b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); // phones: the tab row scrolls
   });
   $('#legend').addEventListener('click', e => { const li = e.target.closest('li[data-k]'); if (li) toggleLegend(li.dataset.k); });
-  $('#stamp').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) toggleLegend(b.dataset.k); });
+  $('#stamp').addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]'); if (b) { toggleLegend(b.dataset.k); return; }
+    const dz = e.target.closest('button[data-disc]');
+    if (dz && MEP) { const k = dz.dataset.disc; if (S.mepOff.has(k)) S.mepOff.delete(k); else S.mepOff.add(k); if (S.mepSel >= 0 && MEP.discs[MEP.els[S.mepSel].d].k === k) select(-1); paint(); renderCoordSec(); saveHash(); return; }
+    if (e.target.closest('button[data-strsee]')) { S.strSee = !S.strSee; paint(); saveHash(); }
+  });
   $('#legend').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('li[data-k]')) { e.preventDefault(); e.target.click(); } });
   $('#warn').addEventListener('click', () => { const d = $('#checksBox'); setPanelTab(tabOf(d)); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); d.querySelector('#checksSec button')?.focus({ preventScroll: true }); });
   $('#pbar').addEventListener('click', e => { const b = e.target.closest('button[data-ptab]'); if (b) setPanelTab(b.dataset.ptab); });
@@ -2965,7 +3282,9 @@ function bind() {
     const os = t.closest('[data-open-sec]');
     if (os) { e.preventDefault(); const sec = document.getElementById(os.dataset.openSec); setPanelTab(tabOf(sec) || S.ptab); sec.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const pf = t.closest('button[data-pfloor]');
-    if (pf) { const k = pf.dataset.pfloor; S.floor = S.floor === k ? 'ALL' : k; renderFloors(); renderFloorProgress(); paint(); saveHash(); showStage(); return; }
+    if (pf) { const k = pf.dataset.pfloor; S.floor = S.floor === k ? 'ALL' : k; renderFloors(); renderFloorProgress(); paint(); saveHash(); if (coordOn()) { renderCoordSec(); coordFly(); } showStage(); return; }
+    if (t.closest('[data-mepall]')) { S.mepSys = null; S.mepCol = null; paint(); renderCoordSec(); renderCard(); return; }
+    if (t.closest('[data-mepretry]')) { renderAll(); return; }
     const zc = t.closest('button[data-zoomcheck]');
     if (zc) { const c = CHECKS.find(x => x.id === zc.dataset.zoomcheck); if (c) { showCheck(c); showStage(); } return; }
     if (t.closest('button[data-draft-copy]')) { const ok = await copyText(draftLines().join('\n')); toast(ok ? L('Copied. Paste at the end of site-updates.csv on GitHub.', 'تم النسخ. الصقه في نهاية site-updates.csv على GitHub.') : T_NOCOPY()); return; }
@@ -3010,12 +3329,13 @@ function bind() {
   });
   $('#floors').addEventListener('click', e => {
     const fl = e.target.closest('button[data-floor]'); if (!fl) return;
-    S.floor = fl.dataset.floor; renderFloors(); renderFloorProgress(); paint(); saveHash();
+    S.floor = fl.dataset.floor; renderFloors(); renderFloorProgress(); paint(); saveHash(); if (coordOn()) { renderCoordSec(); coordFly(); }
   });
   $('#tOnly').addEventListener('change', e => { S.only = e.target.checked; renderFloors(); paint(); saveHash(); });
   $('#tPlan').addEventListener('change', e => { fitView(e.target.checked ? 'top' : '3d'); });
   $('#card').addEventListener('click', e => {
     if (e.target.closest('[data-close]')) { select(-1); return; }
+    const ms = e.target.closest('[data-mepsys]'); if (ms) { const v = +ms.dataset.mepsys; S.mepSys = S.mepSys === v ? null : v; S.mepCol = null; paint(); renderCard(); renderCoordSec(); return; }
     const cl = e.target.closest('[data-copy-svline]'); if (cl) { copyText(cl.dataset.copySvline).then(ok => toast(ok ? L('Line copied. Paste it at the end of sleeves.csv.', 'نُسخ السطر. الصقه في نهاية sleeves.csv.') : T_NOCOPY())); return; }
     const iso = e.target.closest('[data-isolate]'); if (iso) { const k = iso.dataset.isolate; focusItems([k], itemLabel(WORK[k]), { item: k }); return; }
     const up = e.target.closest('[data-update]'); if (up) { openSiteForm(up.dataset.update); return; }
@@ -3187,8 +3507,9 @@ function placeGuide() {
 
 /* ---------- Live refresh ---------- */
 async function refresh(asked = false) {
-  const [r, site, docs, sreg] = await Promise.all([loadLive(), loadSiteFile(), loadDocsFile(), loadSleeveReg()]);
-  const siteChanged = site.text !== SITEINFO.text || docs.text !== DOCS.text || sreg.text !== SLV.text;
+  const [r, site, docs, sreg, logic] = await Promise.all([loadLive(), loadSiteFile(), loadDocsFile(), loadSleeveReg(), LOGIC ? null : loadLogic()]);
+  if (logic) LOGIC = logic; // logic.json did not load when the page opened: site order comes in now
+  const siteChanged = site.text !== SITEINFO.text || docs.text !== DOCS.text || sreg.text !== SLV.text || !!logic;
   DOCS = docs; Object.assign(SLV, sreg); parseSleeveReg();
   let next = null;
   if (r.D) { saveLastGood(r.D, r.source); next = prepData(r.D, true, r.source); }
@@ -3238,7 +3559,7 @@ async function main() {
     const cam = readHash();
     if (S.changeFocus) await loadPrev();
     bind(); renderMapping(); renderFoot(); renderAll();
-    setPanelTab(lensTab() || (S.mode !== 'status' ? 'plan' : 'sum'), { keepScroll: true });
+    setPanelTab(lensTab() || (S.mode !== 'status' && S.mode !== 'coord' ? 'plan' : 'sum'), { keepScroll: true });
     if (cam) moveCamera(new THREE.Vector3(cam[0], cam[1], cam[2]), new THREE.Vector3(cam[3], cam[4], cam[5]), false);
     else if (pinsOn() && S.pins?.length) flyToElements(S.pins.flatMap(o => o.w.els));
     msg.hidden = true; T.ready = performance.now();
@@ -3264,6 +3585,6 @@ $('#top').addEventListener('click', e => {
   if (t.closest('#bTheme')) { setTheme(THEME === 'dark' ? 'light' : 'dark'); return; }
   if (t.closest('#bRefresh')) refreshNow();
 });
-window.__4d = { S, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get LOGIC() { return LOGIC; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, setOrder };
+window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get LOGIC() { return LOGIC; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, setOrder };
 applyLang();
 main();
