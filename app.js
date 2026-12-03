@@ -26,7 +26,7 @@ const PREV_KEY = 'fur4d.prev';          // the dashboard of the week before, for
 const REPO = 'engahmedkhodier-hash/ahb-dashboard'; // where the dashboard's weekly history lives
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v10.1';
+const VERSION = 'v11';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -38,7 +38,7 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + 's')}`;
 let _probe = null;
 const css = name => {
   if (!_probe) { _probe = document.createElement('i'); _probe.style.display = 'none'; document.body.appendChild(_probe); }
-  _probe.style.color = ''; _probe.style.color = `var(${name})`;
+  _probe.style.color = ''; _probe.style.color = name.startsWith('--') ? `var(${name})` : name;
   return getComputedStyle(_probe).color || '#999';
 };
 let topLevel = true;
@@ -290,10 +290,10 @@ const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().replace(/\.$/
 
 /* ---------- State ---------- */
 const S = {
-  mode: 'status', floor: 'ALL', only: false, ghost: true, wp: false, win: 'next', useSite: true,
+  mode: 'status', floor: 'ALL', only: false, ghost: true, wp: false, win: 'three', useSite: true,
   focus: null, focusLabel: '', focusAct: null, focusItem: null, focusSite: null, focusCheck: null, hl: null,
-  sel: -1, legendFilter: null, t: null, playing: false, weekFocus: false, delayFocus: false, changeFocus: false, sleeveFocus: false, selSleeve: -1, pins: null, pinMap: null,
-  order: 'site', ptab: 'sum',
+  sel: -1, legendFilter: null, t: null, playing: false, weekFocus: true, delayFocus: false, changeFocus: false, sleeveFocus: false, selSleeve: -1, pins: null, pinMap: null,
+  ptab: 'sum',
   mepOff: new Set(), strSee: false, cSlvOff: false, cSlvN: 0, mepSel: -1, mepCol: null, mepSys: null, mepPct: null, mepErr: null, // coordination
 };
 let DATA = null;      // dashboard data, see prepData
@@ -594,10 +594,6 @@ function sleevesFromCsv(text) {
   }
   return { marks, problems };
 }
-async function loadLogic() { // the programme's links, from the P6 file (see build/build_logic.py)
-  try { const r = await fetchWithTimeout('./logic.json', 15000); if (r.ok) { const j = await r.json(); if (Array.isArray(j?.links)) return j; } } catch (e) { /* no links file */ }
-  return null;
-}
 async function loadSleeves() {
   let j = null;
   try { const r = await fetchWithTimeout('./sleeves.json', 15000); if (r.ok) j = await r.json(); } catch (e) { /* no sleeves file */ }
@@ -664,7 +660,6 @@ async function fallbackData(fail) {
 // Site updates newer than the dashboard's data date replace the dashboard's actual %.
 // Drafts (typed into this page, not yet in the file) count the same way, marked as drafts.
 function applySite() {
-  applyOrder(DATA);
   for (const a of DATA.acts.values()) { a.act = a.dashAct; a.site = null; }
   const today = localToday();
   const all = [...SITE, ...DRAFTS].sort((a, b) => a.t - b.t);
@@ -682,105 +677,9 @@ function applySite() {
   DATA.asOf = Math.max(DATA.dataDate, ...DATA.siteUsed.map(u => u.t));
 }
 
-/* ---------- Site order ----------
-   The programme (P6, update of 26 Nov 2026) starts each floor with its columns and walls, then its beams, slabs and hordi.
-   But a floor's columns stand on that floor's slab: the BOQ and the Revit model both put the L00 beams and slab with the
-   columns from L00 to L01 under "ground floor". So the 4D re-plans the structure in site order: each floor's beams, slab
-   and hordi first, then the columns and walls on it, then the next floor's slab. The links come from the P6 file
-   (logic.json); durations, progress and every other date come from the dashboard, so the 4D follows it each week. */
-let LOGIC = null;
-const ORDER_FLOORS = [['GF', 'B1'], ['1ST', 'GF'], ['2ND', '1ST'], ['RF', '2ND']];
-const PS = a => a.pStart !== undefined ? a.pStart : a.start, PF = a => a.pFinish !== undefined ? a.pFinish : a.finish; // the programme's own dates
-let HOLS = new Set(), OFFDAYS = [5];
-const isWork = t => !OFFDAYS.includes(new Date(t).getUTCDay()) && !HOLS.has(t);
-function nextWork(t) { while (!isWork(t)) t += DAY; return t; }
-function addWork(t, n) { // the working day n working days after t (n > 0), or on or before it (n <= 0)
-  if (n > 0) { while (n > 0) { t += DAY; if (isWork(t)) n--; } return t; }
-  t = nextWork(t);
-  while (n < 0) { t -= DAY; if (isWork(t)) n++; }
-  return t;
-}
-function workDays(a, b) { let n = 0; for (let t = a; t <= b; t += DAY) if (isWork(t)) n++; return n; }
-function siteOrderLinks(D) { // the programme's links with each floor's slab put before the columns that stand on it
-  const SP = k => 'FUR.M.C.SP.' + k, A = id => D.acts.get(id);
-  let links = LOGIC.links.map(([p, s, ty, lag]) => ({ p, s, ty, lag: Math.round(+lag || 0) }));
-  const into = id => links.filter(l => l.s === id);
-  const old01 = Object.fromEntries(ORDER_FLOORS.map(([F]) => [F, into(SP(F + '.01'))]));
-  const slabCasts = F => [...D.acts.values()].filter(a => a.id.startsWith(SP(F + '.')) && a.stage === 'cast' && /^casting/i.test(a.name) && !/column|parapet/i.test(a.name));
-  const floors = [];
-  ORDER_FLOORS.forEach(([F, P]) => {
-    const c01 = A(SP(F + '.01')), c05 = A(SP(F + '.05')), p04 = A(SP(P + '.04')), casts = slabCasts(F);
-    if (!c01 || !c05 || !p04 || !casts.length || PS(c01) == null) return;
-    if (Math.max(...casts.map(a => PF(a) ?? -Infinity)) < PS(c01)) return; // the programme already casts this slab first
-    const by = casts; // the columns start once the floor's beams, solid slabs and hordi are all cast
-    links = links.filter(l => l.s !== c01.id && !(l.s === c05.id && l.p === SP(F + '.04')));
-    links.push({ p: p04.id, s: c05.id, ty: 'SS', lag: 0 }, // the beams start as the columns under them are struck
-      ...old01[F].filter(l => !slabCasts(P).some(a => a.id === l.p)).map(l => ({ ...l, s: c05.id })), // and keep the floor's other start links
-      ...by.map(a => ({ p: a.id, s: c01.id, ty: 'FS', lag: 0 })));
-    floors.push({ F, by: by.map(a => a.short) });
-  });
-  return { links, floors };
-}
-// The site-order dates are worked out once for each copy of the dashboard; the toggle only swaps them in or out.
-function planSiteOrder(D) {
-  OFFDAYS = Array.isArray(LOGIC.calendar?.off) ? LOGIC.calendar.off : [5];
-  HOLS = new Set((LOGIC.calendar?.holidays || []).map(parseIso).filter(x => x != null));
-  const { links, floors } = siteOrderLinks(D);
-  const O = { floors, dates: new Map(), moved: [], links: LOGIC.links.length, source: LOGIC.source || '', logicDate: parseIso(LOGIC.dataDate) };
-  if (!floors.length) return O;
-  const key = l => `${l.p}>${l.s}:${l.ty}:${l.lag}`;
-  const before = new Map(), after = new Map();
-  for (const l of LOGIC.links) { const k = l[1]; before.set(k, [...(before.get(k) || []), key({ p: l[0], s: l[1], ty: l[2], lag: Math.round(+l[3] || 0) })]); }
-  for (const l of links) after.set(l.s, [...(after.get(l.s) || []), l]);
-  // the activities whose links changed, and everything after them, are moved; the rest keep the dashboard's dates
-  const succ = new Map(); for (const l of links) succ.set(l.p, [...(succ.get(l.p) || []), l.s]);
-  const moved = new Set([...after.keys()].filter(id => (before.get(id) || []).sort().join() !== (after.get(id) || []).map(key).sort().join()));
-  for (const st = [...moved]; st.length;) for (const n of succ.get(st.pop()) || []) if (!moved.has(n)) { moved.add(n); st.push(n); }
-  const ES = new Map(), EF = new Map(), seen = new Set(), from = nextWork(D.dataDate + DAY);
-  const plan = id => {
-    const a = D.acts.get(id); if (!a || seen.has(id)) return; seen.add(id);
-    if (!moved.has(id) || a.dashAct >= 100 || PS(a) == null) return;
-    for (const l of after.get(id) || []) plan(l.p);
-    const going = a.dashAct > 0; // started: the part still to do starts from the data date
-    const dur = Math.max(1, going ? workDays(Math.max(PS(a), from), PF(a)) : workDays(PS(a), PF(a)));
-    let t = from;
-    for (const l of after.get(id) || []) {
-      const q = D.acts.get(l.p); if (!q) continue;
-      const qs = ES.get(l.p) ?? PS(q), qf = EF.get(l.p) ?? PF(q); if (qs == null || qf == null) continue;
-      if (l.ty === 'FS') t = Math.max(t, addWork(qf, 1 + l.lag));
-      else if (l.ty === 'SS') t = Math.max(t, addWork(qs, l.lag));
-      else if (l.ty === 'FF') t = Math.max(t, addWork(qf, l.lag - dur + 1));
-      else if (l.ty === 'SF') t = Math.max(t, addWork(qs, l.lag - dur + 1));
-    }
-    ES.set(id, going ? PS(a) : t); EF.set(id, addWork(t, dur - 1));
-  };
-  for (const id of moved) plan(id);
-  for (const [id, t] of ES) {
-    const a = D.acts.get(id), f = EF.get(id);
-    if (t === PS(a) && f === PF(a)) continue;
-    O.dates.set(id, [t, f]); O.moved.push(a);
-  }
-  O.moved.sort((x, y) => PS(x) - PS(y));
-  const st = [...D.acts.values()].filter(a => isStruct(a) && PF(a) != null);
-  O.finProg = Math.max(...st.map(PF)); O.finSite = Math.max(...st.map(a => O.dates.get(a.id)?.[1] ?? PF(a)));
-  const F0 = floors[0]?.F, cols = F0 ? [1, 2, 3, 4].map(n => D.acts.get(`FUR.M.C.SP.${F0}.${two(n)}`)).filter(Boolean) : [];
-  if (cols.length) O.cols = { F: F0, p: [Math.min(...cols.map(PS)), Math.max(...cols.map(PF))],
-    s: [Math.min(...cols.map(a => O.dates.get(a.id)?.[0] ?? PS(a))), Math.max(...cols.map(a => O.dates.get(a.id)?.[1] ?? PF(a)))] };
-  return O;
-}
-function applyOrder(D) {
-  if (D.end0 === undefined) D.end0 = D.end; D.end = D.end0;
-  for (const a of D.acts.values()) {
-    if (a.pStart === undefined) { a.pStart = a.start; a.pFinish = a.finish; }
-    a.start = a.pStart; a.finish = a.pFinish; a.moved = false;
-  }
-  if (!LOGIC) { D.order = null; return; }
-  if (!D.order) D.order = planSiteOrder(D);
-  if (S.order !== 'site') return;
-  for (const [id, [t, f]] of D.order.dates) { const a = D.acts.get(id); a.start = t; a.finish = f; a.moved = true; D.end = Math.max(D.end, f); } // the timeline runs to the last date
-}
-const orderOn = () => S.order === 'site' && !!DATA?.order?.moved.length;
-const orderFloors = () => orderOn() ? DATA.order.floors.map(f => f.F) : [];
+// The 4D follows the dashboard's own dates: the site order (each floor's slab before its columns) was taken out on
+// 3 Dec 2026, so the planner's programme is the one plan. PS and PF name the programme's dates where that matters.
+const PS = a => a.start, PF = a => a.finish;
 
 /* ---------- Progress logic ---------- */
 const isStruct = a => /^FUR\.M\.C\.(SB|SP)\./.test(a.id);
@@ -857,7 +756,7 @@ function windows() {
   return {
     this: { ...tw, label: L('This week', 'هذا الأسبوع'), name: L('this week', 'هذا الأسبوع'), title: L('This week', 'هذا الأسبوع') },
     next: { ...nw, label: L('Next week', 'الأسبوع القادم'), name: L('next week', 'الأسبوع القادم'), title: L('Next week', 'الأسبوع القادم') },
-    three: { from: tw.from, to: w3.to, label: L('3 weeks', '3 أسابيع'), name: L('the next 3 weeks', 'الأسابيع الثلاثة القادمة'), title: L('3-week look-ahead', 'نظرة على 3 أسابيع'), weeks: [tw, nw, w3] },
+    three: { from: tw.from, to: w3.to, label: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), name: L('the next 3 weeks', 'الأسابيع الثلاثة القادمة'), title: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), weeks: [tw, nw, w3] },
   };
 }
 const curWin = () => windows()[S.win];
@@ -899,7 +798,7 @@ function pva(w) { // plan vs actual uses the dashboard's own figures at its data
 // at the data date (plan) and the current forecast dates, not the baseline dates. If the baseline had it finished by
 // the data date, it is at least (forecast finish - data date) late. If the baseline had it part done, the baseline
 // finish is about the data date plus the part still to come, at the same duration.
-function lateDays(a) { // against the programme's own dates, also when the 4D shows the site order
+function lateDays(a) { // against the programme's dates
   const s0 = PS(a), f0 = PF(a);
   if (a.dashAct >= 99.5 || s0 == null || a.plan <= 0 || a.plan - a.dashAct < 0.5) return null;
   const dur = (f0 - s0) / DAY + 1, end = DATA.dataDate + DAY;
@@ -954,24 +853,6 @@ function floorProgress() {
   return { rows, all };
 }
 function concreteCast() { const { all } = floorProgress(); return all; }
-// Earned schedule: the day on which the baseline S-curve reached the % done now. The days between that day and the
-// data date are how far the work is behind (or ahead of) the plan, in time.
-function earnedSchedule(v = DATA.kpi.actCum) {
-  const C = DATA.curve; if (!C || v == null || isNaN(v)) return null;
-  const pts = [];
-  C.t.forEach((t, i) => { if (t == null) return; const p = C.plan[i]; if (p != null) pts.push([t, p]); else if (!pts.length) pts.push([t, 0]); });
-  if (pts.length < 2) return null;
-  if (v <= pts[0][1]) return pts[0][0];
-  for (let i = 1; i < pts.length; i++) {
-    const [t0, p0] = pts[i - 1], [t1, p1] = pts[i];
-    if (v <= p1 && p1 > p0) return Math.round(t0 + (v - p0) / (p1 - p0) * (t1 - t0));
-  }
-  return pts[pts.length - 1][0];
-}
-function scheduleDays() { // negative: behind the plan by that many days
-  const es = earnedSchedule(); if (es == null) return null;
-  return { es, d: Math.round((es - DATA.dataDate) / DAY) };
-}
 // Next-week focus: each work item in the look-ahead, with the group it falls in and its activities.
 function weekItems() {
   if (S.win === 'three') return threeWeekItems();
@@ -1072,7 +953,7 @@ function seqFix(r, X, first, yEnd, siteFirst) {
   if (r.y.some(k => /SLAB|HRD/.test(k))) out.push({ k: 'Split the pour', t: `Cast ${r.on.replace(/ (they|it) (stand|stands|sit|sits) on$/, '')} in zones. The ${what} on the first zone can start once that zone is cast, which keeps the dates closer to the programme.` });
   return out;
 }
-// The checks read the programme's own dates: they are for the planner, also when the 4D shows the site order.
+// The checks read the programme's dates: they are for the planner, who fixes them in P6.
 function clashOf(r, st, fi) {
   const xa = linked(WORK[r.x]).filter(a => st(a) != null);
   if (!xa.length || xa.every(a => a.act >= 100)) return null;
@@ -1087,8 +968,6 @@ function computeChecks() {
   for (const r of RESTS_ON) {
     const X = WORK[r.x]; const cl = clashOf(r, PS, PF); if (!cl) continue;
     const { xa, ya, first, yEnd, yStart } = cl;
-    const fixed = orderOn() && !clashOf(r, a => a.start, a => a.finish); // the 4D's site order already has it after the slab
-    const xs = Math.min(...xa.map(a => a.start));
     const yAll = r.y.flatMap(k => linked(WORK[k]));
     const siteFirst = yAll.some(a => a.act > 0) && xa.every(a => a.act <= 0);
     const ySite = yAll.filter(a => a.site && a.act > 0);
@@ -1096,13 +975,10 @@ function computeChecks() {
     const siteAt = ySite.length ? fmtD(Math.max(...ySite.map(a => a.site.t))) : null;
     out.push({
       kind: 'seq', id: 'seq:' + r.x, fl: r.fl, x: [r.x], y: r.y, title: L(r.title, r.titleAr),
-      fixed,
       text: AR() ? `في البرنامج تبدأ ${wName(X)} ${fmtD(PS(first))} (${first.short})، بينما يُصب ${r.onAr} في ${fmtRange(yStart, yEnd)} (${uniq(ya.map(a => a.short)).join('، ')}).` +
-          (siteFirst ? ` في الموقع نُفّذ ${listJoin(wentFirst.map(wName))} أولاً${siteAt ? ` (تحديث الموقع ${siteAt})` : ''}.` : '') +
-          (fixed ? ` يعرضها النموذج بترتيب الموقع، من ${fmtD(xs)}.` : '')
+          (siteFirst ? ` في الموقع نُفّذ ${listJoin(wentFirst.map(wName))} أولاً${siteAt ? ` (تحديث الموقع ${siteAt})` : ''}.` : '')
         : `In the programme the ${X.name.replace(/^./, c => c.toLowerCase())} start ${fmtD(PS(first))} (${first.short}), but ${r.on} ${r.be} cast ${fmtRange(yStart, yEnd)} (${uniq(ya.map(a => a.short)).join(', ')}).` +
-          (siteFirst ? ` On site the ${wentFirst.map(w => w.name.replace(/^./, c => c.toLowerCase())).join(' and ')} went first${siteAt ? ` (site update ${siteAt})` : ''}.` : '') +
-          (fixed ? ` The 4D shows ${/parapet/i.test(X.name) ? 'it' : 'them'} in site order, from ${fmtD(xs)}.` : ''),
+          (siteFirst ? ` On site the ${wentFirst.map(w => w.name.replace(/^./, c => c.toLowerCase())).join(' and ')} went first${siteAt ? ` (site update ${siteAt})` : ''}.` : ''),
       legend: [['--late', L('Planned too early', 'مخطط مبكراً جداً')], ['--next', L('What it stands on', 'ما يقوم عليه')]],
       fix: seqFix(r, X, first, yEnd, siteFirst),
     });
@@ -1165,12 +1041,15 @@ function legendDefs() {
     { k: 'behind', label: T_BEHIND(), s: L('Behind plan', 'خلف الخطة'), c: '--rebar' },
     { k: 'dim', label: T_ELSE(), c: 'ghost' },
   ];
+  const T_BUILT = { k: 'wkbuilt', label: L('Built: concrete cast', 'منفّذ: تم صب الخرسانة'), s: L('Built', 'منفّذ'), c: '--built' };
   if (weekOn() && S.win === 'three') { const W = windows().three; return [
+    T_BUILT,
     { k: 'wkod', label: L(`Overdue: due before ${fmtD(W.from)}`, `متأخر: كان مستحقاً قبل ${fmtD(W.from)}`), s: L('Overdue', 'متأخر'), c: '--late' },
     ...W.weeks.map((wk, i) => ({ k: 'wkw' + (i + 1), label: `${L('Week', 'الأسبوع')} ${i + 1} · ${fmtRange(wk.from, wk.to)}`, s: `${L('Week', 'الأسبوع')} ${i + 1} · ${fmtRange(wk.from, wk.to)}`, c: '--wk' + (i + 1) })),
     { k: 'dim', label: T_ELSE(), c: 'ghost' },
   ]; }
   if (weekOn()) { const w = curWin(); return [
+    T_BUILT,
     { k: 'wkcarried', label: carriedHead(w), s: carriedHead(w, true), c: '--late' },
     { k: 'wkprogress', label: L('In progress', 'قيد التنفيذ'), s: L('In progress', 'قيد التنفيذ'), c: '--rebar' },
     { k: 'wkstarting', label: L(`Starting by ${fmtD(w.to)}`, `يبدأ حتى ${fmtD(w.to)}`), s: L(`Starting by ${fmtD(w.to)}`, `يبدأ حتى ${fmtD(w.to)}`), c: '--next' },
@@ -1202,7 +1081,10 @@ function legendDefs() {
 function classOf(w) { // the legend key of a work item for the current view: one key, or one for each element
   if (S.hl) return S.hl.map.has(w.key) ? 'hl' + S.hl.map.get(w.key) : 'dim';
   if (sleeveOn()) return 'dim';
-  if (weekOn()) { const o = S.pinMap?.get(w.key); return o ? 'wk' + o.group : 'dim'; }
+  if (weekOn()) { // the coming work in its week's colour, with what is already cast in green around it
+    const o = S.pinMap?.get(w.key), k = o ? 'wk' + o.group : 'dim', sts = elemStates(w, a => a.act);
+    return sts ? sts.map(st => st.s === 'built' ? 'wkbuilt' : k) : k;
+  }
   if (delayOn()) { const o = S.pinMap?.get(w.key); return o ? o.group : 'dim'; }
   if (changeOn()) { const o = S.pinMap?.get(w.key); return o ? o.group : itemState(w, a => a.act).s === 'built' ? 'chbefore' : 'dim'; }
   if (S.mode === 'pva') return pva(w).s;
@@ -1922,7 +1804,7 @@ function anchorOf(w) { // the top of the element nearest the middle of the work 
 const GROUP_COLOR = { carried: '--late', progress: '--rebar', starting: '--next', late: '--late', behind: '--rebar', chcast: '--built', chprog: '--rebar',
   od: '--late', w1: '--wk1', w2: '--wk2', w3: '--wk3', svpend: '--rebar', svprov: '--built', svcast: '--before', svmiss: '--late' };
 const GROUP_INK = { carried: '#fff', progress: '#1b1d1f', starting: '#fff', late: '#fff', behind: '#1b1d1f', chcast: '#fff', chprog: '#1b1d1f',
-  od: '#fff', w1: '#fff', w2: '#0b0b0b', w3: '#0b0b0b', svpend: '#1b1d1f', svprov: '#fff', svcast: '#1b1d1f', svmiss: '#fff' }; // number on the pin: white or near-black by the fill
+  od: '#fff', w1: 'light-dark(#fff,#0b0b0b)', w2: '#0b0b0b', w3: 'light-dark(#0b0b0b,#fff)', svpend: '#1b1d1f', svprov: '#fff', svcast: '#1b1d1f', svmiss: '#fff' }; // number on the pin: white or near-black by the fill
 const pinStyle = g => `--c:var(${GROUP_COLOR[g]});--t:${GROUP_INK[g]}`;
 const T_MORE = n => L(`+${n} more`, `+${n} أخرى`);
 function calloutText(o) {
@@ -2013,7 +1895,7 @@ function selectSleeve(i) { S.selSleeve = i; S.sel = -1; paintSelection(); paint(
 
 /* ---------- Panel rendering ---------- */
 function renderKpis() {
-  const k = DATA.kpi; const cc = concreteCast(); const sd = scheduleDays();
+  const k = DATA.kpi; const cc = concreteCast();
   const cp = cc.tot ? cc.cast / cc.tot * 100 : null, pp = cc.tot ? cc.plan / cc.tot * 100 : null;
   const gap = (k.actCum ?? 0) - (k.planCum ?? 0);
   const fin = DATA.fcFinish ?? parseDash(k.finish), bl = DATA.blFinish ?? parseDash(k.blFinish);
@@ -2028,11 +1910,6 @@ function renderKpis() {
     { bad: cp != null && cp < pp - 5, label: L('Structure cast', 'صب الهيكل'), tag: behind, value: cp != null ? Math.round(cp) + '%' : '—',
       sub: `${L('Plan', 'المخطط')} ${mono(pp != null ? Math.round(pp) + '%' : '—')} · ${mono(Math.round(cc.cast))}/${mono(fmtM3(cc.tot))}`,
       tip: L('Concrete cast in the structural model, by volume, with the site updates.', 'الخرسانة المصبوبة في النموذج الإنشائي حسب الحجم، مع تحديثات الموقع.') },
-    sd ? { bad: sd.d < -3, good: sd.d > 3, label: L('Schedule', 'الجدول الزمني'), tag: sd.d < 0 ? behind : L('Ahead', 'متقدم'),
-      value: sd.d === 0 ? L('On plan', 'حسب الخطة') : cnt(Math.abs(sd.d), 'day'),
-      sub: L(`Done = plan at ${mono(fmtD(sd.es))}`, `المنجز = خطة ${mono(fmtD(sd.es))}`),
-      tip: L(`The plan reached ${p2(k.actCum)} on ${fmtD(sd.es, true)}. The data date is ${fmtD(DATA.dataDate, true)}, so the work is about ${plural(Math.abs(sd.d), 'day')} ${sd.d < 0 ? 'behind' : 'ahead of'} the plan.`,
-        `بلغت الخطة ${p2(k.actCum)} في ${fmtD(sd.es, true)}، وتاريخ البيانات ${fmtD(DATA.dataDate, true)}، أي أن العمل ${sd.d < 0 ? 'متأخر عن' : 'متقدم على'} الخطة بحوالي ${cnt(Math.abs(sd.d), 'day', true)}.`) } : null,
     { bad: late > 0, label: L('Forecast finish', 'الانتهاء المتوقع'), tag: late > 0 ? L(`+${late} days`, `+${late} يوماً`) : '', value: fmtD(fin),
       sub: `${fin != null ? `${mono(new Date(fin).getUTCFullYear())} · ` : ''}${L('baseline', 'الأساسية')} ${mono(fmtD(bl))}`,
       tip: L(`The dashboard forecasts the finish on ${fmtD(fin, true)}; the baseline finish is ${fmtD(bl, true)}.`, `تتوقع لوحة المتابعة الانتهاء في ${fmtD(fin, true)}؛ والانتهاء حسب الخطة الأساسية ${fmtD(bl, true)}.`) },
@@ -2071,12 +1948,7 @@ function renderCurve() {
   const xd = X(DATA.dataDate), right = xd > W - 70;
   g += `<line class="dd" x1="${xd}" x2="${xd}" y1="${m.t - 6}" y2="${H - m.b}"/><text class="ddl" x="${xd + (right ? -4 : 4)}" y="${m.t - 6}" text-anchor="${right ? 'end' : 'start'}">${esc(fmtD(DATA.dataDate))}</text>`;
   g += `<path class="pl" d="${path(P, 'p')}"/><path class="al" d="${path(A, 'a')}"/>`;
-  const sd = scheduleDays(), ac = DATA.kpi.actCum, pc = DATA.kpi.planCum;
-  if (sd && Math.abs(sd.d) >= 1 && ac != null) {
-    const xa = X(sd.es), y = Y(ac);
-    g += `<line class="es ${sd.d < 0 ? 'bad' : 'good'}" x1="${xa}" x2="${xd}" y1="${y}" y2="${y}"/><circle class="esd" cx="${xa}" cy="${y}" r="3"/>
-      <text class="esl" x="${Math.min(xa, xd) - 6}" y="${y - 6}">${esc(sd.d < 0 ? L(`${plural(-sd.d, 'day')} behind`, `متأخر ${cnt(-sd.d, 'day', true)}`) : L(`${plural(sd.d, 'day')} ahead`, `متقدم ${cnt(sd.d, 'day', true)}`))}</text>`;
-  }
+  const ac = DATA.kpi.actCum, pc = DATA.kpi.planCum;
   const lastP = P[P.length - 1];
   g += `<text class="lab mute" x="${X(lastP.t) - 4}" y="${Y(lastP.p) + 15}" text-anchor="end">${L('Plan', 'المخطط')}</text>`;
   if (A.length) { const la = A[A.length - 1]; g += `<circle class="dot al" cx="${X(la.t)}" cy="${Y(la.a)}" r="3.5"/><text class="lab" x="${X(la.t) + 6}" y="${Y(la.a) + 4}">${L('Actual', 'الفعلي')} ${esc(pct(la.a))}</text>`; }
@@ -2107,8 +1979,10 @@ function renderFloorProgress() {
     return `<li><button type="button" data-pfloor="${r.p.k}" aria-pressed="${on}" title="${esc(tip)}" aria-label="${esc(tip)}">
       <span class="nm">${esc(pLong(r.p))}</span><span class="mt"><i style="width:${a.toFixed(1)}%"></i><u style="inset-inline-start:${Math.min(99.4, p).toFixed(1)}%"></u></span><span class="fig${behind ? ' late' : ''}">${Math.round(a)}%</span><span class="pl">${L('plan', 'المخطط')} ${Math.round(p)}%</span></button></li>`;
   };
-  $('#floorProg').innerHTML = `<h2><span>${L('Concrete cast by floor', 'الخرسانة المصبوبة حسب الدور')}</span><small><span class="key"><i></i>${L('cast', 'مصبوب')}</span><span class="key"><u></u>${L('plan at', 'المخطط في')} ${esc(fmtD(DATA.dataDate))}</span></small></h2>
+  const h = `<h2><span>${L('Concrete cast by floor', 'الخرسانة المصبوبة حسب الدور')}</span><small><span class="key"><i></i>${L('cast', 'مصبوب')}</span><span class="key"><u></u>${L('plan at', 'المخطط في')} ${esc(fmtD(DATA.dataDate))}</span></small></h2>
     <ul class="meters">${rows.map(row).join('')}</ul>`;
+  $('#floorProg').innerHTML = h;
+  const sm = $('#siteMeters'); if (sm) sm.innerHTML = h;
 }
 const srcState = () => DATA.fail ? 'fallback' : DATA.live ? 'live' : 'snapshot';
 function shownCopy() { // which data is on screen when the dashboard is not being read live
@@ -2128,8 +2002,6 @@ function renderSource() {
   ban.className = 'banner' + (st === 'fallback' ? ' bad' : '');
   b.title = st === 'live' ? L(`Read from ${DATA.source}. Checked again every ${REFRESH_MINUTES} minutes while the page is open.`, `مقروءة من ${DATA.source}. يُعاد التحقق كل ${REFRESH_MINUTES} دقيقة ما دامت الصفحة مفتوحة.`)
     : st === 'fallback' ? L(`The dashboard could not be read, so this shows ${shownCopy()}.`, `تعذّرت قراءة لوحة المتابعة، لذا تُعرض ${shownCopy()}.`) : L('This copy cannot reach the dashboard, so it shows the dashboard data saved with it.', 'هذه النسخة لا تصل إلى لوحة المتابعة، لذا تعرض بياناتها المحفوظة معها.');
-  const hc = healthRows().filter(r => r[0] === 'warn' || r[0] === 'bad').length; // the same count as the Data health box
-  $('#healthLink').hidden = !hc; $('#healthLink').textContent = L(`Data health: ${plural(hc, 'thing', 'things')} to check`, `سلامة البيانات: ${cnt(hc, 'thing')} للتحقق`);
   if (st === 'live') { ban.hidden = true; return; }
   const age = Math.round((localToday() - DATA.dataDate) / DAY);
   const ago = age > 0 ? L(` (${plural(age, 'day')} ago)`, ` (قبل ${cnt(age, 'day', true)})`) : '';
@@ -2139,124 +2011,145 @@ function renderSource() {
     const f = DATA.fail;
     const why = f.fail === 'format' ? L(`The dashboard was reached, but its data could not be read: ${f.why}. The 4D may need a small update to follow the new format.`, `تم الوصول إلى لوحة المتابعة لكن تعذّرت قراءة بياناتها: ${f.why}. قد يحتاج النموذج إلى تحديث بسيط ليتوافق مع الصيغة الجديدة.`)
       : L(`The dashboard could not be reached at ${fmtTime(f.last || f.at)}.`, `تعذّر الوصول إلى لوحة المتابعة الساعة ${fmtTime(f.last || f.at)}.`);
-    ban.innerHTML = AR() ? `<b>تُعرض بيانات ${esc(dd)}${esc(ago)}</b>${esc(why)} يستخدم هذا العرض ${esc(shownCopy())}${esc(su)}، ويعيد محاولة قراءة لوحة المتابعة كل ${REFRESH_MINUTES} دقيقة. <a href="#" data-retry>حاول الآن</a> · <a href="#healthBox" data-open="healthBox">سلامة البيانات</a>`
-      : `<b>Showing data from ${esc(dd)}${esc(ago)}</b>${esc(why)} This view uses ${esc(shownCopy())}${esc(su)}, and tries the dashboard again every ${REFRESH_MINUTES} minutes. <a href="#" data-retry>Try now</a> · <a href="#healthBox" data-open="healthBox">Data health</a>`;
+    ban.innerHTML = AR() ? `<b>تُعرض بيانات ${esc(dd)}${esc(ago)}</b>${esc(why)} يستخدم هذا العرض ${esc(shownCopy())}${esc(su)}، ويعيد محاولة قراءة لوحة المتابعة كل ${REFRESH_MINUTES} دقيقة. <a href="#" data-retry>حاول الآن</a>`
+      : `<b>Showing data from ${esc(dd)}${esc(ago)}</b>${esc(why)} This view uses ${esc(shownCopy())}${esc(su)}, and tries the dashboard again every ${REFRESH_MINUTES} minutes. <a href="#" data-retry>Try now</a>`;
     return;
   }
   ban.innerHTML = AR() ? `<b>هذا الرابط غير مباشر</b>يعرض لوحة المتابعة كما كانت في ${esc(dd)}${esc(ago)}${esc(su)}. لا تصل تغييرات لوحة المتابعة إلى هذا الرابط إلا عند تحديثه. <a href="#healthBox" data-open="healthBox">كيف يصبح مباشراً</a>`
     : `<b>Not live on this link</b>It shows the dashboard as of ${esc(dd)}${esc(ago)}${esc(su)}. Dashboard changes reach this link only when it is updated. <a href="#healthBox" data-open="healthBox">How to make it live</a>`;
 }
-// Data health: is the 4D reading what it should, and does every part line up?
+// The data checks, fine or not, each { lv: ok, info, warn or bad, title, html: the detail in the list of checks that are
+// fine, text: the detail when it is a problem, keys: the work items to show on the model, go: a section to open }.
 function healthRows() {
   const R = []; const st = srcState(); const sh = id => id.replace('FUR.M.C.', '');
-  if (st === 'live') R.push(['ok', L('Dashboard read live', 'لوحة المتابعة مقروءة مباشرة'), L(`From ${esc(DATA.source)} at ${esc(fmtTime(DATA.checked))}, and again every ${REFRESH_MINUTES} minutes while the page is open.`, `من ${esc(DATA.source)} الساعة ${esc(fmtTime(DATA.checked))}، ويُعاد كل ${REFRESH_MINUTES} دقيقة ما دامت الصفحة مفتوحة.`)]);
-  else if (st === 'fallback') R.push(['bad', DATA.fail.fail === 'format' ? L('Dashboard data could not be read', 'تعذّرت قراءة بيانات لوحة المتابعة') : L('Dashboard not reached', 'تعذّر الوصول إلى لوحة المتابعة'),
-    `${DATA.fail.fail === 'format' ? esc(DATA.fail.why.replace(/^./, c => c.toUpperCase())) + '. ' : ''}${L(`Showing ${esc(shownCopy())} instead. The page tries again every ${REFRESH_MINUTES} minutes.`, `تُعرض ${esc(shownCopy())} بدلاً منها. تعيد الصفحة المحاولة كل ${REFRESH_MINUTES} دقيقة.`)}`]);
-  else R.push(['info', L('Saved copy of the dashboard', 'نسخة محفوظة من لوحة المتابعة'), L('This link cannot read the dashboard, so it shows the copy saved with the 4D. The GitHub link reads it live.', 'هذا الرابط لا يقرأ لوحة المتابعة، لذا يعرض النسخة المحفوظة مع النموذج. رابط GitHub يقرؤها مباشرة.')]);
+  if (st === 'live') R.push({ lv: 'ok', title: L('Dashboard read live', 'لوحة المتابعة مقروءة مباشرة'), html: L(`From ${esc(DATA.source)} at ${esc(fmtTime(DATA.checked))}, and again every ${REFRESH_MINUTES} minutes while the page is open.`, `من ${esc(DATA.source)} الساعة ${esc(fmtTime(DATA.checked))}، ويُعاد كل ${REFRESH_MINUTES} دقيقة ما دامت الصفحة مفتوحة.`) });
+  else if (st === 'fallback') R.push({ lv: 'bad', id: 'pb:src', retry: true, title: DATA.fail.fail === 'format' ? L('The dashboard data could not be read', 'تعذّرت قراءة بيانات لوحة المتابعة') : L('The dashboard could not be reached', 'تعذّر الوصول إلى لوحة المتابعة'),
+    text: `${DATA.fail.fail === 'format' ? DATA.fail.why.replace(/^./, c => c.toUpperCase()) + '. ' : ''}${L(`Showing ${shownCopy()} instead. The page tries again every ${REFRESH_MINUTES} minutes.`, `تُعرض ${shownCopy()} بدلاً منها. تعيد الصفحة المحاولة كل ${REFRESH_MINUTES} دقيقة.`)}` });
+  else R.push({ lv: 'info', title: L('Saved copy of the dashboard', 'نسخة محفوظة من لوحة المتابعة'), html: L('This link cannot read the dashboard, so it shows the copy saved with the 4D. The GitHub link reads it live.', 'هذا الرابط لا يقرأ لوحة المتابعة، لذا يعرض النسخة المحفوظة مع النموذج. رابط GitHub يقرؤها مباشرة.') });
   const age = Math.round((localToday() - DATA.dataDate) / DAY);
-  R.push([age > 13 ? 'warn' : 'ok', L(`Data date ${esc(fmtD(DATA.dataDate, true))}, ${age <= 0 ? 'today' : plural(age, 'day') + ' ago'}`, `تاريخ البيانات ${esc(fmtD(DATA.dataDate, true))}، ${age <= 0 ? 'اليوم' : 'قبل ' + cnt(age, 'day', true)}`),
-    age > 13 ? L('More than two weeks old. The dashboard is normally updated every week.', 'أقدم من أسبوعين. تُحدَّث لوحة المتابعة عادة كل أسبوع.') : L('Within the weekly update cycle.', 'ضمن دورة التحديث الأسبوعية.')]);
+  if (age > 13) R.push({ lv: 'warn', id: 'pb:age', title: L(`The dashboard is ${plural(age, 'day')} old`, `بيانات لوحة المتابعة عمرها ${cnt(age, 'day')}`),
+    text: L(`Its data date is ${fmtD(DATA.dataDate, true)}, and it is normally updated every week.`, `تاريخ بياناتها ${fmtD(DATA.dataDate, true)}، وتُحدَّث عادة كل أسبوع.`) });
+  else R.push({ lv: 'ok', title: L(`Data date ${fmtD(DATA.dataDate, true)}, ${age <= 0 ? 'today' : plural(age, 'day') + ' ago'}`, `تاريخ البيانات ${fmtD(DATA.dataDate, true)}، ${age <= 0 ? 'اليوم' : 'قبل ' + cnt(age, 'day', true)}`),
+    html: L('Within the weekly update cycle.', 'ضمن دورة التحديث الأسبوعية.') });
   const want = uniq(Object.values(WORK).filter(w => w.els.length).flatMap(w => w.acts));
   const missing = want.filter(id => !DATA.acts.has(id));
-  R.push([missing.length ? 'warn' : 'ok', L(`${want.length - missing.length} of ${want.length} linked activities found in the dashboard`, `وُجد ${want.length - missing.length} من ${want.length} نشاطاً مرتبطاً في لوحة المتابعة`),
-    missing.length ? L(`Not found: ${esc(missing.slice(0, 12).map(sh).join(', '))}${missing.length > 12 ? ` and ${missing.length - 12} more` : ''}. If they were renamed in the dashboard, the 4D's links need the new IDs; until then their elements show as "not in the programme".`,
-      `غير موجودة: ${esc(missing.slice(0, 12).map(sh).join('، '))}${missing.length > 12 ? ` و${missing.length - 12} أخرى` : ''}. إذا تغيّرت رموزها في لوحة المتابعة فيجب تحديث روابط النموذج بالرموز الجديدة؛ وحتى ذلك الحين تظهر عناصرها بلون "غير موجود في البرنامج الزمني".`)
-      : L('Every activity the model is linked to is in the dashboard.', 'كل الأنشطة المرتبطة بالنموذج موجودة في لوحة المتابعة.')]);
+  if (missing.length) R.push({ lv: 'warn', id: 'pb:missing', title: L(`${plural(missing.length, 'linked activity', 'linked activities')} not in the dashboard`, `أنشطة مرتبطة غير موجودة في لوحة المتابعة: ${missing.length}`),
+    text: L(`${missing.slice(0, 8).map(sh).join(', ')}${missing.length > 8 ? ` and ${missing.length - 8} more` : ''}. If they were renamed in the dashboard, the 4D needs the new IDs; until then their elements show as not in the programme.`,
+      `${missing.slice(0, 8).map(sh).join('، ')}${missing.length > 8 ? ` و${missing.length - 8} أخرى` : ''}. إذا تغيّرت رموزها في لوحة المتابعة فيحتاج النموذج الرموز الجديدة؛ وحتى ذلك الحين تظهر عناصرها كأنها خارج البرنامج.`),
+    keys: Object.values(WORK).filter(w => w.els.length && w.acts.some(id => missing.includes(id))).map(w => w.key), legend: [['--late', L('Linked to a missing activity', 'مرتبط بنشاط غير موجود')]] });
+  else R.push({ lv: 'ok', title: L(`All ${want.length} linked activities are in the dashboard`, `كل الأنشطة المرتبطة موجودة في لوحة المتابعة (${want.length})`), html: L('Every activity the model is linked to is in the dashboard.', 'كل الأنشطة المرتبطة بالنموذج موجودة في لوحة المتابعة.') });
   const linkedIds = new Set(want);
   const unl = [...DATA.acts.values()].filter(a => isStruct(a) && !linkedIds.has(a.id));
-  R.push([unl.length ? 'info' : 'ok', unl.length ? L(`${plural(unl.length, 'structural activity', 'structural activities')} in the dashboard with no model elements`, `أنشطة إنشائية في لوحة المتابعة بلا عناصر في النموذج: ${unl.length}`) : L('Every structural activity has model elements', 'لكل نشاط إنشائي عناصر في النموذج'),
-    unl.length ? `${AR() ? `أعمال غير مرسومة كعناصر مستقلة في نموذج Revit، مثل ${esc(listJoin(uniq(unl.map(aName)).slice(0, 3)))}. تبقى محسوبة في إنجاز لوحة المتابعة.` : `Work not drawn as separate elements in the Revit model, for example ${esc(listJoin(uniq(unl.map(a => a.name.toLowerCase().replace(/ for .*/, ''))).slice(0, 3)))}. It still counts in the dashboard's progress.`}
-      <details class="more"><summary>${L('Show the list', 'عرض القائمة')}</summary><ul>${unl.map(a => `<li>${esc(a.short)} ${esc(aName(a))}</li>`).join('')}</ul></details>` : '']);
+  R.push(unl.length ? { lv: 'info', title: L(`${plural(unl.length, 'structural activity', 'structural activities')} with no model elements`, `أنشطة إنشائية بلا عناصر في النموذج: ${unl.length}`),
+    html: `${AR() ? `أعمال غير مرسومة كعناصر مستقلة في نموذج Revit، مثل ${esc(listJoin(uniq(unl.map(aName)).slice(0, 3)))}. تبقى محسوبة في إنجاز لوحة المتابعة.` : `Work not drawn as separate elements in the Revit model, for example ${esc(listJoin(uniq(unl.map(a => a.name.toLowerCase().replace(/ for .*/, ''))).slice(0, 3)))}. It still counts in the dashboard's progress.`}
+      <details class="more"><summary>${L('Show the list', 'عرض القائمة')}</summary><ul>${unl.map(a => `<li>${esc(a.short)} ${esc(aName(a))}</li>`).join('')}</ul></details>` }
+    : { lv: 'ok', title: L('Every structural activity has model elements', 'لكل نشاط إنشائي عناصر في النموذج') });
   const noAct = Object.values(WORK).filter(w => w.els.length && !linked(w).length);
-  R.push([noAct.length ? 'info' : 'ok', noAct.length ? L(`${plural(noAct.length, 'model work item')} with no dashboard activity`, `بنود في النموذج بلا نشاط في لوحة المتابعة: ${noAct.length}`) : L('Every model work item has an activity', 'لكل بند في النموذج نشاط'),
-    noAct.length ? `${esc(noAct.map(w => `${itemLabel(w)} (${cnt(w.els.length, 'element')})`).join(L('; ', '؛ ')))}${L('. Shown as "not in the programme".', '. تظهر بلون "غير موجود في البرنامج الزمني".')}` : '']);
+  R.push(noAct.length ? { lv: 'info', title: L(`${plural(noAct.length, 'model work item')} with no dashboard activity`, `بنود في النموذج بلا نشاط في لوحة المتابعة: ${noAct.length}`),
+    html: `${esc(noAct.map(w => `${itemLabel(w)} (${cnt(w.els.length, 'element')})`).join(L('; ', '؛ ')))}${L('. Shown as "not in the programme".', '. تظهر بلون "غير موجود في البرنامج الزمني".')}` }
+    : { lv: 'ok', title: L('Every model work item has an activity', 'لكل بند في النموذج نشاط') });
   const sp = siteProblems(); const nLines = sum(SITE, u => Object.keys(u.progress).length);
-  R.push([sp.length ? 'warn' : 'ok', SITEINFO.file ? `${esc(SITEINFO.file)}: ${cnt(nLines, 'line')}${sp.length ? L(`, ${sp.length} to fix`, `، ${sp.length} للتصحيح`) : L(', no problems', '، بلا مشاكل')}` : L('No site updates file found', 'لا يوجد ملف تحديثات الموقع'),
-    sp.length ? `<a href="#siteSec" data-open-sec="siteSec">${L('See the lines to fix', 'عرض الأسطر المطلوب تصحيحها')}</a>` : SITEINFO.file ? `${DATA.siteActive.length ? L(`${plural(DATA.siteActive.length, 'update')} newer than the dashboard ${DATA.siteActive.length === 1 ? 'is' : 'are'} in use.`, `تحديثات أحدث من لوحة المتابعة مستخدمة: ${DATA.siteActive.length}.`) : L('None newer than the dashboard.', 'لا يوجد ما هو أحدث من لوحة المتابعة.')}` : L('Add site-updates.csv next to the 4D page to record progress seen on site.', 'أضف ملف site-updates.csv بجانب صفحة النموذج لتسجيل الإنجاز المشاهد في الموقع.')]);
+  if (sp.length) R.push({ lv: 'warn', id: 'pb:sitefile', go: 'siteSec', title: L(`${SITEINFO.file || 'Site updates'}: ${plural(sp.length, 'line')} to fix`, `${SITEINFO.file || 'تحديثات الموقع'}: ${cnt(sp.length, 'line')} للتصحيح`),
+    text: sp[0] + (sp.length > 1 ? L(` And ${sp.length - 1} more.`, ` و${sp.length - 1} أخرى.`) : '') });
+  else R.push(SITEINFO.file ? { lv: 'ok', title: `${SITEINFO.file}: ${cnt(nLines, 'line')}${L(', no problems', '، بلا مشاكل')}`,
+    html: DATA.siteActive.length ? L(`${plural(DATA.siteActive.length, 'update')} newer than the dashboard ${DATA.siteActive.length === 1 ? 'is' : 'are'} in use.`, `تحديثات أحدث من لوحة المتابعة مستخدمة: ${DATA.siteActive.length}.`) : L('None newer than the dashboard.', 'لا يوجد ما هو أحدث من لوحة المتابعة.') }
+    : { lv: 'info', title: L('No site updates file found', 'لا يوجد ملف تحديثات الموقع'), html: L('Add site-updates.csv next to the 4D page to record progress seen on site.', 'أضف ملف site-updates.csv بجانب صفحة النموذج لتسجيل الإنجاز المشاهد في الموقع.') });
   const nDocs = DOCS.docs.length; const unkDocs = DOCS.docs.filter(d => d.ids.some(id => !DATA.acts.has(id)));
   const docProbs = [...DOCS.problems, ...unkDocs.map(d => L(`Line ${d.line}: ${d.ids.filter(id => !DATA.acts.has(id)).map(id => id.replace('FUR.M.C.', '')).join(', ')} is not an activity in the dashboard.`, `السطر ${d.line}: ${d.ids.filter(id => !DATA.acts.has(id)).map(id => id.replace('FUR.M.C.', '')).join('، ')} ليس نشاطاً في لوحة المتابعة.`))]
     .sort((a, b) => lineNo(a) - lineNo(b));
-  R.push([docProbs.length ? 'warn' : DOCS.file ? 'ok' : 'info', DOCS.file ? `documents.csv: ${cnt(nDocs, 'link')}${docProbs.length ? L(`, ${docProbs.length} to fix`, `، ${docProbs.length} للتصحيح`) : ''}` : L('No documents file yet', 'لا يوجد ملف مستندات بعد'),
-    docProbs.length ? `<ul class="plain">${docProbs.slice(0, 5).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : DOCS.file ? L('WIR, MIR, photos and other links show on the element cards.', 'تظهر طلبات الفحص WIR وMIR والصور والروابط الأخرى في بطاقات العناصر.') : L('Add documents.csv next to the 4D page to show WIR, MIR, photos and SharePoint links on the element cards.', 'أضف ملف documents.csv بجانب صفحة النموذج لعرض طلبات WIR وMIR والصور وروابط SharePoint في بطاقات العناصر.')]);
+  if (docProbs.length) R.push({ lv: 'warn', id: 'pb:docs', title: L(`documents.csv: ${plural(docProbs.length, 'line')} to fix`, `documents.csv: ${cnt(docProbs.length, 'line')} للتصحيح`), text: docProbs[0] + (docProbs.length > 1 ? L(` And ${docProbs.length - 1} more.`, ` و${docProbs.length - 1} أخرى.`) : '') });
+  else R.push(DOCS.file ? { lv: 'ok', title: `documents.csv: ${cnt(nDocs, 'link')}`, html: L('WIR, MIR, photos and other links show on the element cards.', 'تظهر طلبات الفحص WIR وMIR والصور والروابط الأخرى في بطاقات العناصر.') }
+    : { lv: 'info', title: L('No documents file yet', 'لا يوجد ملف مستندات بعد'), html: L('Add documents.csv next to the 4D page to show WIR, MIR, photos and SharePoint links on the element cards.', 'أضف ملف documents.csv بجانب صفحة النموذج لعرض طلبات WIR وMIR والصور وروابط SharePoint في بطاقات العناصر.') });
   if (SLV.info) {
     const nl = SLV.marks.length;
-    R.push([SLV.problems.length ? 'warn' : SLV.file ? 'ok' : 'info', SLV.file ? `sleeves.csv: ${cnt(nl, 'line')}${SLV.problems.length ? L(`, ${SLV.problems.length} to fix`, `، ${SLV.problems.length} للتصحيح`) : ''}` : L('No sleeve register yet', 'لا يوجد سجل للجلب بعد'),
-      SLV.problems.length ? `<ul class="plain">${SLV.problems.slice(0, 5).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : L(`${SLV.list.length} round sleeves from ${esc(String(SLV.info.source || 'the model').replace(/\.rvt$/i, ''))}${parseIso(SLV.info.exported) != null ? `, exported ${esc(fmtD(parseIso(SLV.info.exported), true))}` : ''}. Without a register line, a sleeve shows as cast in once its pour is cast, and as still to provide before that.`,
-        `${SLV.list.length} جلبة دائرية من ${esc(String(SLV.info.source || 'النموذج').replace(/\.rvt$/i, ''))}${parseIso(SLV.info.exported) != null ? `، مُصدَّرة في ${esc(fmtD(parseIso(SLV.info.exported), true))}` : ''}. بدون سطر في السجل تظهر الجلبة مصبوبة بعد صب صبتها، وبانتظار التركيب قبل ذلك.`)]);
+    if (SLV.problems.length) R.push({ lv: 'warn', id: 'pb:slvfile', title: L(`sleeves.csv: ${plural(SLV.problems.length, 'line')} to fix`, `sleeves.csv: ${cnt(SLV.problems.length, 'line')} للتصحيح`), text: SLV.problems[0] + (SLV.problems.length > 1 ? L(` And ${SLV.problems.length - 1} more.`, ` و${SLV.problems.length - 1} أخرى.`) : '') });
+    else R.push({ lv: SLV.file ? 'ok' : 'info', title: SLV.file ? `sleeves.csv: ${cnt(nl, 'line')}` : L('No sleeve register yet', 'لا يوجد سجل للجلب بعد'),
+      html: L(`${SLV.list.length} round sleeves from ${esc(String(SLV.info.source || 'the model').replace(/\.rvt$/i, ''))}${parseIso(SLV.info.exported) != null ? `, exported ${esc(fmtD(parseIso(SLV.info.exported), true))}` : ''}. Without a register line, a sleeve shows as cast in once its pour is cast, and as still to provide before that.`,
+        `${SLV.list.length} جلبة دائرية من ${esc(String(SLV.info.source || 'النموذج').replace(/\.rvt$/i, ''))}${parseIso(SLV.info.exported) != null ? `، مُصدَّرة في ${esc(fmtD(parseIso(SLV.info.exported), true))}` : ''}. بدون سطر في السجل تظهر الجلبة مصبوبة بعد صب صبتها، وبانتظار التركيب قبل ذلك.`) });
   }
-  const O = DATA.order;
-  if (O) R.push(['ok', L(`Work order from the programme's links: ${esc(O.source || 'P6')}`, `ترتيب العمل من روابط البرنامج: ${esc(O.source || 'P6')}`),
-    O.moved.length ? L(`logic.json has ${O.links} links${O.logicDate != null ? `, from the programme of ${esc(fmtD(O.logicDate, true))}` : ''}. Site order moves ${plural(O.moved.length, 'activity', 'activities')} on the ${esc(listJoin(O.floors.map(f => PKG[f.F].long.toLowerCase())))}; ${S.order === 'site' ? 'shown now' : 'not shown now: the programme dates are on'}.`,
-      `في logic.json ${O.links} رابطاً${O.logicDate != null ? `، من برنامج ${esc(fmtD(O.logicDate, true))}` : ''}. ترتيب الموقع ينقل ${cnt(O.moved.length, 'activity')} في ${esc(listJoin(O.floors.map(f => PKG[f.F].longAr)))}؛ ${S.order === 'site' ? 'وهو المعروض الآن' : 'وغير معروض الآن: تواريخ البرنامج هي المعروضة'}.`)
-      : L(`logic.json has ${O.links} links. The dashboard already has each floor's slab before its columns, so nothing is moved.`, `في logic.json ${O.links} رابطاً. لوحة المتابعة تضع بلاطة كل دور قبل أعمدته، لذا لا يُنقل شيء.`)]);
-  else R.push(['info', L('No programme links file', 'لا يوجد ملف روابط البرنامج'), L("logic.json was not found, so the 4D shows the programme's dates as they are.", 'لم يُعثر على logic.json، لذا يعرض النموذج تواريخ البرنامج كما هي.')]);
   const behind = siteBehind();
-  if (behind.length) R.push(['warn', L(`The dashboard shows less than ${plural(behind.length, 'older site update line', 'older site update lines')}`, `لوحة المتابعة تُظهر أقل من أسطر أقدم في تحديثات الموقع: ${behind.length}`),
-    `${esc(behind.slice(0, 4).map(siteBehindText).join(L('; ', '؛ ')))}. <a href="#siteSec" data-open-sec="siteSec">${L('See site updates', 'عرض تحديثات الموقع')}</a>`]);
-  const dc = CHECKS.filter(c => c.kind === 'data');
-  R.push([dc.length ? 'warn' : 'ok', dc.length ? L(`${plural(dc.length, 'activity has', 'activities have')} dates to check in the dashboard`, `أنشطة بتواريخ تحتاج مراجعة في لوحة المتابعة: ${dc.length}`) : L('Activity dates read cleanly', 'تواريخ الأنشطة سليمة'),
-    dc.length ? `${esc(dc.map(c => c.act.replace('FUR.M.C.', '')).join(L(', ', '، ')))}. <a href="#checksBox" data-open="checksBox">${L('See programme checks', 'عرض تدقيق البرنامج الزمني')}</a>` : '']); // also listed in the programme checks
+  if (behind.length) { // one short line when the site record is the same for all of them
+    const b0 = behind[0], same = behind.every(x => x.v === b0.v && x.u.t === b0.u.t && x.a.dashAct === b0.a.dashAct);
+    const names = listJoin(behind.slice(0, 3).map(x => `${x.a.short} ${sLow(x.a.stage)}`)) + (behind.length > 3 ? L(` and ${behind.length - 3} more`, ` و${behind.length - 3} أخرى`) : '');
+    R.push({ lv: 'warn', id: 'pb:behind', go: 'siteSec', title: L(`Dashboard behind the site on ${plural(behind.length, 'activity', 'activities')}`, `لوحة المتابعة خلف الموقع في ${cnt(behind.length, 'activity', true)}`),
+    text: `${same ? L(`${names}: ${pct(b0.v)} on site on ${fmtD(b0.u.t)}, ${pct(b0.a.dashAct)} in the dashboard`, `${names}: ${pct(b0.v)} في الموقع بتاريخ ${fmtD(b0.u.t)}، و${pct(b0.a.dashAct)} في لوحة المتابعة`) : behind.slice(0, 3).map(siteBehindText).join(L('; ', '؛ '))}. ${L('If the site is right, ask for the dashboard to be updated.', 'إذا كان الموقع هو الصحيح فاطلب تحديث لوحة المتابعة.')}`,
+    keys: uniq(behind.flatMap(x => itemsOfAct(x.a.id)).filter(w => w.els.length).map(w => w.key)), legend: [['--late', L('Dashboard below the site record', 'لوحة المتابعة أقل من سجل الموقع')]] }); }
+  if (!CHECKS.some(c => c.kind === 'data')) R.push({ lv: 'ok', title: L('Activity dates read cleanly', 'تواريخ الأنشطة سليمة') }); // otherwise they are in the planner's list
   return R;
 }
 const lineNo = t => +(/^(?:Line|Entry|السطر|المدخل) (\d+)/.exec(t)?.[1]) || 0;
+// Details tab: how this link stays up to date
 function renderHealth() {
-  const R = healthRows(); const n = R.filter(r => r[0] === 'warn' || r[0] === 'bad').length;
-  const bad = R.some(r => r[0] === 'bad');
-  $('#healthSum').textContent = n ? L(`${n} to check`, `${n} للتحقق`) : L('all good', 'كل شيء سليم');
-  $('#healthSum').className = bad ? 'hs hs-bad' : n ? 'hs hs-warn' : 'hs hs-ok';
-  const ic = { ok: ['✓', L('OK', 'سليم')], warn: ['!', L('Check', 'للتحقق')], bad: ['!', L('Problem', 'مشكلة')], info: ['i', L('Note', 'ملاحظة')] };
-  $('#health').innerHTML = `<ul class="health">${R.map(([lv, t, d]) => `<li class="${lv}"><span class="ic" aria-label="${ic[lv][1]}">${ic[lv][0]}</span><span><b>${t}</b>${d ? `<span class="m">${d}</span>` : ''}</span></li>`).join('')}</ul>
-    <p class="hint">${L('Checked each time the dashboard or the site file is read.', 'يُفحص في كل مرة تُقرأ فيها لوحة المتابعة أو ملف الموقع.')} <a href="#" data-howto>${L('Weekly routine', 'الخطوات الأسبوعية')}</a></p>
-    <h3 class="hh">${L('How this link stays up to date', 'كيف يبقى هذا الرابط محدّثاً')}</h3>${liveHowHtml()}`;
+  $('#health').innerHTML = `${liveHowHtml()}<p class="hint">${L('Problems in the Summary are checked each time the dashboard or the site files are read.', 'تُفحص «المشكلات» في الملخص في كل مرة تُقرأ فيها لوحة المتابعة أو ملفات الموقع.')} <a href="#" data-howto>${L('Weekly routine', 'الخطوات الأسبوعية')}</a></p>`;
 }
-function renderWarn() {
-  const seq = CHECKS.filter(c => c.kind === 'seq'); const el = $('#warn');
-  if (!seq.length) { el.hidden = true; return; }
-  el.hidden = false;
-  const fixed = seq.every(c => c.fixed);
-  el.innerHTML = AR() ? `<span class="ic">!</span><span><b>${cnt(seq.length, 'clash')} في البرنامج الزمني</b>أعمدة مخططة قبل البلاطة التي تقوم عليها (${esc(listJoin(uniq(seq.map(c => PKG[c.fl].longAr))))}).${fixed ? ' يعرضها النموذج بترتيب الموقع.' : ''} <u>مراجعة</u></span>`
-    : `<span class="ic">!</span><span><b>${plural(seq.length, 'sequence clash', 'sequence clashes')} in the programme</b>Columns are planned before the slab they stand on (${esc(listJoin(uniq(seq.map(c => PKG[c.fl].long.toLowerCase()))))}).${fixed ? ' The 4D shows them in site order.' : ''} <u>Review</u></span>`;
-}
-// Work order: site order (each floor's slab before the columns on it) or the programme's dates as they are.
-function renderOrder() {
-  const box = $('#orderSec'); if (!box) return;
-  const O = DATA.order;
-  if (!O || !O.floors.length || !O.moved.length) { box.hidden = true; box.innerHTML = ''; return; }
-  box.hidden = false;
-  const site = S.order === 'site';
-  const R = (a, b) => `<span class="mono">${esc(fmtRange(a, b))}</span>`, D = t => `<span class="mono">${esc(fmtD(t))}</span>`;
-  const c = O.cols, F = c ? PKG[c.F] : null;
-  const colTxt = c ? L(` The ${F.long.toLowerCase()} columns go from ${R(...c.p)} to ${R(...c.s)}`, ` تنتقل أعمدة ${F.longAr} من ${R(...c.p)} إلى ${R(...c.s)}`) : '';
-  const fin = O.finSite !== O.finProg ? L(`${c ? ', and the' : ' The'} structure finishes ${D(O.finSite)} instead of ${D(O.finProg)}`, `${c ? '، و' : ' و'}ينتهي الهيكل في ${D(O.finSite)} بدلاً من ${D(O.finProg)}`) : '';
-  const fl = listJoin(O.floors.map(f => AR() ? PKG[f.F].longAr : PKG[f.F].long.toLowerCase()));
-  box.innerHTML = `<h2><span>${L('Work order', 'ترتيب العمل')}</span><small>${L("the programme's links", 'روابط البرنامج')}</small></h2>
-    <div class="seg two" role="group" aria-label="${L('Work order', 'ترتيب العمل')}">
-      <button type="button" data-order="site" aria-pressed="${site}">${L('Site order', 'ترتيب الموقع')}<small>${L('slab, then columns', 'البلاطة ثم الأعمدة')}</small></button>
-      <button type="button" data-order="prog" aria-pressed="${!site}">${L('Programme dates', 'تواريخ البرنامج')}<small>${L('as in P6', 'كما في P6')}</small></button></div>
-    <p class="sum">${L(`The programme starts each floor with its columns, before the slab they stand on. In site order the 4D puts each floor's beams, slab and hordi first, then the columns on it, using the programme's own links and durations. This moves ${plural(O.moved.length, 'activity', 'activities')}.${colTxt}${fin}${colTxt || fin ? '.' : ''}`,
-      `يبدأ البرنامج كل دور بأعمدته قبل البلاطة التي تقوم عليها. بترتيب الموقع يضع النموذج كمرات كل دور وبلاطته والهوردي أولاً، ثم الأعمدة القائمة عليها، بروابط البرنامج ومدده نفسها. ينقل ذلك ${cnt(O.moved.length, 'activity')}.${colTxt}${fin}${colTxt || fin ? '.' : ''}`)}</p>
-    <p class="hint">${site ? L(`Floors re-ordered: ${esc(fl)}.`, `الأدوار المعاد ترتيبها: ${esc(fl)}.`) : L("Showing the programme's dates as they are, with each floor's columns before its slab.", 'تُعرض تواريخ البرنامج كما هي، وأعمدة كل دور قبل بلاطته.')}
-      ${L('The order moves the planned work in Next week, 3 weeks, the 4D timeline and the Summary. Site status shows only what is built, so it looks the same either way: pressing a button here opens the 3-week look-ahead to show the change. Delays, "What changed this week" and the programme checks always keep the programme\'s dates.', 'يغيّر الترتيب مواعيد الأعمال المخططة في «الأسبوع القادم» و«3 أسابيع» والخط الزمني 4D والملخص. أما «حالة الموقع» فتعرض المنفّذ فقط، فلا تتغير بأي من الترتيبين: الضغط على أحد الزرين هنا يفتح النظرة على 3 أسابيع ليظهر التغيير. التأخيرات و«ما تغيّر هذا الأسبوع» وتدقيق البرنامج تبقى دائماً بتواريخ البرنامج.')}${site ? ` ${L('The planner should make the same change in P6.', 'ينبغي أن يُجري المخطِّط التغيير نفسه في P6.')}` : ''}</p>`;
-}
-// Views that colour the model by planned dates, so a new work order shows on the model at once
-const orderShows = () => weekOn() || (S.mode === 'time' && !S.hl);
-function setOrder(k) {
-  if (S.order === k || !['site', 'prog'].includes(k)) return;
-  S.order = k; applySite(); CHECKS = computeChecks();
-  // Site status, Plan vs actual, Last week, Sleeves and Coordination do not colour the model by planned dates, so nothing
-  // would move there: show the 3-week look-ahead instead, where each piece of work takes the colour of the week it is cast.
-  const jump = !orderShows();
-  if (jump) { S.win = 'three'; S.weekFocus = true; S.mode = 'status'; S.changeFocus = false; S.sleeveFocus = false; S.delayFocus = false; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; S.sel = -1; play(false); }
-  const sec = $('#orderSec'), y0 = sec && !sec.hidden ? sec.getBoundingClientRect().top : null;
-  renderAll();
-  if (y0 != null) { // keep the switch where it was, so it can be pressed again to compare
-    const y1 = $('#orderSec').getBoundingClientRect().top;
-    let sc = $('#orderSec').parentElement; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
-    if (Math.abs(y1 - y0) > 1) { if (sc && sc !== document.body) sc.scrollTop += y1 - y0; else window.scrollBy(0, y1 - y0); }
+/* ---------- Problems: what needs looking at, in plain words, most urgent first, each one shown on the model ----------
+   act: red, act now. check: amber, to check. plan: for the planner (the programme's own points). note: for information. */
+function problemList() {
+  const P = [], k = DATA.kpi, W3 = windows().three;
+  const p2 = v => v == null || isNaN(v) ? '—' : `${(+v).toFixed(2)}%`;
+  // the red ones in Next 3 weeks: work the programme had finished before this week, not reported done
+  const od = threeWeekItems().filter(o => o.group === 'od');
+  if (od.length) {
+    const names = listJoin(od.slice(0, 4).map(o => itemLabel(o.w))) + (od.length > 4 ? L(` and ${od.length - 4} more`, ` و${od.length - 4} أخرى`) : '');
+    P.push({ sev: 'act', id: 'pb:od', title: AR() ? `أعمال متأخرة: ${cnt(od.length, 'item')}` : `${plural(od.length, 'work item')} overdue`,
+      text: L(`Due before ${fmtD(W3.from)}, not reported done: ${names}.`, `كانت مستحقة قبل ${fmtD(W3.from)} ولم يُبلَّغ عن إنجازها: ${names}.`),
+      keys: od.map(o => o.w.key), legend: [['--late', L('Overdue', 'متأخر')]] });
   }
-  if (jump && S.pins?.length) flyToElements(S.pins.flatMap(o => o.w.els));
-  const msg = k === 'site' ? L('Site order: each floor\'s slab before the columns on it.', 'ترتيب الموقع: بلاطة كل دور قبل الأعمدة القائمة عليها.') : L('Programme dates, as in P6.', 'تواريخ البرنامج كما في P6.');
-  toast(jump ? `${msg} ${L('The 3-week look-ahead shows the change on the model.', 'تظهر النظرة على 3 أسابيع التغيير على النموذج.')}` : msg);
+  const fin = DATA.fcFinish ?? parseDash(k.finish), bl = DATA.blFinish ?? parseDash(k.blFinish), late = fin != null && bl != null ? Math.round((fin - bl) / DAY) : 0;
+  if (late > 0) P.push({ sev: 'act', id: 'pb:late', view: 'delays', title: L(`Finish forecast ${plural(late, 'day')} late`, `الانتهاء المتوقع متأخر ${cnt(late, 'day', true)}`),
+    text: L(`${fmtD(fin, true)} against the baseline ${fmtD(bl, true)}. Done ${p2(k.actCum)} against ${p2(k.planCum)} planned.`, `${fmtD(fin, true)} مقابل ${fmtD(bl, true)} في الخطة الأساسية. المنجز ${p2(k.actCum)} مقابل ${p2(k.planCum)} مخطط.`) });
+  if (SLV.list.length) {
+    const pins = sleevePins(), miss = pins.filter(o => o.group === 'svmiss'), soon = pins.filter(o => o.group === 'svpend' && o.due != null && o.due <= W3.to);
+    if (miss.length) { const n = sum(miss, o => o.idx.length); P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`,
+      text: L(`${listJoin(miss.map(o => itemLabel(o.w)))}: the concrete is cast, but sleeves.csv still says pending.`, `${listJoin(miss.map(o => itemLabel(o.w)))}: صُبّت الخرسانة وما زال sleeves.csv يقول بانتظار التركيب.`) }); }
+    if (soon.length) { const n = sum(soon, o => o.idx.length); P.push({ sev: 'check', id: 'pb:svsoon', view: 'sleeves', title: AR() ? `جلب للتركيب قبل الصب: ${n}` : `${plural(n, 'sleeve')} to fix before the ${soon.length === 1 ? 'pour' : 'pours'}`,
+      text: soon.slice(0, 3).map(o => L(`${itemLabel(o.w)}: ${plural(o.idx.length, 'sleeve')} before ${fmtD(o.due)}`, `${itemLabel(o.w)}: ${cnt(o.idx.length, 'sleeve')} قبل ${fmtD(o.due)}`)).join(L('; ', '؛ ')) + (soon.length > 3 ? L(`; and ${soon.length - 3} more pours`, `؛ و${soon.length - 3} صبات أخرى`) : '') + L('. Not marked provided yet.', '. لم تُسجَّل كمركّبة بعد.') }); }
+  }
+  for (const r of healthRows()) if (r.lv === 'warn' || r.lv === 'bad') P.push({ ...r, sev: r.lv === 'bad' ? 'act' : 'check' });
+  const rank = { act: 0, check: 1 };
+  return P.sort((a, b) => rank[a.sev] - rank[b.sev]);
+}
+// The programme's own points (columns before their slab, odd dates, model items without an activity): for the planner.
+const plannerList = () => CHECKS.map(c => ({ sev: c.kind === 'info' ? 'note' : 'plan', id: c.id, title: c.title, text: c.text, keys: c.x, ctx: c.y, legend: c.legend, fix: c.fix || null, ey: L('Programme check', 'تدقيق البرنامج الزمني') }));
+const SEV = { act: () => L('Act now', 'يتطلب إجراءً الآن'), check: () => L('To check', 'للتحقق'), plan: () => L('For the planner', 'للمخطِّط'), note: () => L('Note', 'ملاحظة') };
+function pbOn(p) { return p.view === 'delays' ? delayOn() : p.view ? curView() === p.view : S.focusCheck === p.id; }
+function pbRow(p, open) {
+  const on = pbOn(p);
+  const btn = p.retry ? `<button class="btn sm" type="button" data-retry>${L('Try now', 'حاول الآن')}</button>`
+    : p.view || p.keys?.length ? `<button class="btn sm${on ? ' on' : ''}" type="button" data-pb="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc((on ? L('Back to the full model: ', 'العودة إلى النموذج كاملاً: ') : L('Show on the model: ', 'اعرض على النموذج: ')) + p.title)}">${on ? L('Showing ×', 'معروض ×') : L('Show', 'اعرض')}</button>`
+    : p.go ? `<button class="btn sm" type="button" data-open-sec="${p.go}">${L('Open', 'فتح')}</button>` : '';
+  const fix = p.fix ? `<details class="fix" data-k="fix:${esc(p.id)}"${open.has('fix:' + p.id) ? ' open' : ''}><summary>${L('Ways to fix it', 'طرق المعالجة')}</summary>${p.fix.map((f, i) => `<p><b>${i + 1}. ${esc(f.k)}.</b> ${esc(f.t)}</p>`).join('')}</details>` : '';
+  return `<li class="pb ${p.sev}${on ? ' on' : ''}"><span class="ic" aria-label="${esc(SEV[p.sev]())}">${p.sev === 'note' ? 'i' : '!'}</span><div class="pt"><b>${esc(p.title)}</b><span class="m">${esc(p.text)}</span>${fix}</div>${btn}</li>`;
+}
+function renderProblems() {
+  const box = $('#probSec'); if (!box || !DATA) return;
+  const open = new Set([...box.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k)); // keep what was opened
+  const P = problemList(), plan = plannerList(), fine = healthRows().filter(r => r.lv === 'ok' || r.lv === 'info');
+  const act = P.filter(p => p.sev === 'act'), chk = P.filter(p => p.sev === 'check'), n = P.length;
+  if (plan.some(p => p.id === S.focusCheck)) open.add('plan');
+  const grp = (k, xs) => xs.length ? `<li class="pbg ${k}">${SEV[k]()}</li>${xs.map(p => pbRow(p, open)).join('')}` : '';
+  const pn = plan.filter(p => p.sev === 'plan').length;
+  box.innerHTML = `<h2><span>${L('Problems', 'المشكلات')}</span><small class="pbn ${act.length ? 'bad' : n ? 'warn' : 'ok'}">${n ? L(`${n} to look at`, `${n} للمتابعة`) : L('none', 'لا توجد')}</small></h2>
+    ${n ? `<ul class="pbl">${grp('act', act)}${grp('check', chk)}</ul>` : `<p class="pbok"><span class="ic" aria-hidden="true">✓</span><span>${L('Nothing to look at in the dashboard, the site updates or the links to the model.', 'لا شيء يحتاج متابعة في لوحة المتابعة أو تحديثات الموقع أو روابط النموذج.')}</span></p>`}
+    ${plan.length ? `<details class="pbd" data-k="plan"${open.has('plan') ? ' open' : ''}><summary>${L('For the planner', 'للمخطِّط')}<span class="n">${pn ? L(`${pn} in the programme`, `${pn} في البرنامج`) : ''}${pn && plan.length > pn ? ' · ' : ''}${plan.length > pn ? (AR() ? cnt(plan.length - pn, 'note') : plural(plan.length - pn, 'note')) : ''}</span></summary><ul class="pbl">${plan.map(p => pbRow(p, open)).join('')}</ul></details>` : ''}
+    <details class="pbd" data-k="fine"${open.has('fine') ? ' open' : ''}><summary>${L('Other checks: all fine', 'باقي الفحوصات: سليمة')}<span class="n">${fine.length}</span></summary><ul class="health">${fine.map(r => `<li class="${r.lv}"><span class="ic" aria-label="${r.lv === 'ok' ? L('OK', 'سليم') : L('Note', 'ملاحظة')}">${r.lv === 'ok' ? '✓' : 'i'}</span><span><b>${esc(r.title)}</b>${r.html ? `<span class="m">${r.html}</span>` : ''}</span></li>`).join('')}</ul></details>`;
+}
+function hlOf(p) { // a problem or programme check, in red on the model (and what it stands on in blue)
+  return { map: new Map([...p.keys.map(k => [k, p.legend[0][0]]), ...(p.ctx || []).map(k => [k, p.legend[1]?.[0] || '--next'])]), label: p.title, legend: p.legend,
+    ey: p.ey || L('Problem', 'مشكلة'), text: p.text, fix: p.fix || null };
+}
+function showProblem(id) {
+  const p = [...problemList(), ...plannerList()].find(x => x.id === id); if (!p) return;
+  if (p.view === 'delays') { if (delayOn()) setView('three'); else toggleDelays(true); return; }
+  if (p.view) { setView(curView() === p.view ? 'three' : p.view); return; }
+  if (!p.keys?.length) return;
+  if (S.focusCheck === p.id) { clearFocus(); return; }
+  const wasCoord = coordOn(); if (wasCoord) S.mode = 'status'; // the coordination view has no programme colours
+  S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.legendFilter = null;
+  S.hl = hlOf(p); S.focusCheck = p.id;
+  if (wasCoord) renderAll(); else { paint(); rerenderLists(); saveHash(); }
+  flyToElements([...S.hl.map.keys()].flatMap(k => WORK[k].els));
+  showStage();
 }
 // The colour key on the model: the colours on screen now, each one a button that shows only those elements.
 function stampKey() {
@@ -2274,10 +2167,9 @@ function renderStamp() {
   let t;
   const D = (x, y) => `<span class="mono">${esc(fmtD(x, y))}</span>`;
   const head = (ey, b) => `<span class="ey">${ey}</span><b>${b}</b>`;
-  const so = orderOn() ? L(', in site order', '، بترتيب الموقع') : '';
-  if (S.hl) t = head(L('Programme check', 'تدقيق البرنامج الزمني'), esc(S.hl.label));
+  if (S.hl) t = head(esc(S.hl.ey || L('Programme check', 'تدقيق البرنامج الزمني')), esc(S.hl.label));
   else if (coordOn()) t = coordStampHead(head);
-  else if (S.mode === 'time') t = `${head(L('4D timeline', 'الخط الزمني 4D'), `<span class="mono">${esc(fmtDW(S.t))}</span>`)}<small>${L(`Dashboard dates${so}: recorded to ${esc(fmtD(DATA.dataDate))}, forecast after`, `تواريخ لوحة المتابعة${so}: مسجّلة حتى ${esc(fmtD(DATA.dataDate))}، ومتوقعة بعده`)}</small>`;
+  else if (S.mode === 'time') t = `${head(L('4D timeline', 'الخط الزمني 4D'), `<span class="mono">${esc(fmtDW(S.t))}</span>`)}<small>${L(`Dashboard dates: recorded to ${esc(fmtD(DATA.dataDate))}, forecast after`, `تواريخ لوحة المتابعة: مسجّلة حتى ${esc(fmtD(DATA.dataDate))}، ومتوقعة بعده`)}</small>`;
   else if (sleeveOn()) {
     const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [];
     t = `${head(L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية'), L(`${plural(n, 'sleeve')} to provide`, `${cnt(n, 'sleeve')} للتركيب`))}<small>${L(`${SLV.list.length} round sleeves from the structural model, drawn larger than real size${pins.length ? `. Next pour: ${esc(fmtD(pins[0].due))}` : ''}`, `${SLV.list.length} جلبة دائرية من النموذج الإنشائي، مرسومة أكبر من حجمها الحقيقي${pins.length ? `. الصبة التالية: ${esc(fmtD(pins[0].due))}` : ''}`)}</small>`;
@@ -2287,11 +2179,11 @@ function renderStamp() {
   else if (S.mode === 'pva') t = `${head(L('Plan vs actual', 'المخطط والفعلي'), D(DATA.dataDate, true))}<small>${L("Baseline plan % against the dashboard's actual %", 'نسبة الخطة الأساسية مقابل النسبة الفعلية في لوحة المتابعة')}</small>`;
   else if (weekOn() && S.win === 'three') {
     const W = windows().three;
-    t = `${head(esc(W.title), `<span class="mono">${esc(fmtRange(W.from, W.to, true))}</span>`)}<small>${L(`Coloured by the week the concrete is cast, or the week work starts${so}. Dashboard ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `اللون حسب أسبوع الصب، أو أسبوع بدء العمل${so}. لوحة المتابعة ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
+    t = `${head(esc(W.title), `<span class="mono">${esc(fmtRange(W.from, W.to, true))}</span>`)}<small>${L(`Coloured by the week the concrete is cast, or the week work starts. Dashboard ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `اللون حسب أسبوع الصب، أو أسبوع بدء العمل. لوحة المتابعة ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   }
   else if (weekOn()) {
     const w = curWin();
-    t = `${head(esc(w.label), `<span class="mono">${esc(fmtRange(w.from, w.to, true))}</span>`)}<small>${L(`Structural work${so}, from the dashboard of ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` and site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `الأعمال الإنشائية${so}، من لوحة المتابعة بتاريخ ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
+    t = `${head(esc(w.label), `<span class="mono">${esc(fmtRange(w.from, w.to, true))}</span>`)}<small>${L(`Structural work, from the dashboard of ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` and site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `الأعمال الإنشائية، من لوحة المتابعة بتاريخ ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   }
   else {
     t = `${head(L('Site status', 'حالة الموقع'), D(DATA.asOf, true))}<small>${DATA.siteUsed.length ? L(`Dashboard ${esc(fmtD(DATA.dataDate))} plus site updates`, `لوحة المتابعة ${esc(fmtD(DATA.dataDate))} مع تحديثات الموقع`) : L('From the dashboard', 'من لوحة المتابعة')}</small>`;
@@ -2308,7 +2200,7 @@ function toggleLegend(k) {
 }
 function renderLegend() {
   if (S.hl) {
-    $('#legTitle').textContent = L('Programme check', 'تدقيق البرنامج الزمني');
+    $('#legTitle').textContent = S.hl.ey || L('Programme check', 'تدقيق البرنامج الزمني');
     $('#legNote').textContent = '';
     $('#legend').innerHTML = S.hl.legend.map(([c, l]) => `<li aria-disabled="true"><span class="sw" style="background:var(${c})"></span><span>${esc(l)}</span></li>`).join('') +
       `<li aria-disabled="true"><span class="sw ghost"></span><span>${T_ELSE()}</span></li>`;
@@ -2325,14 +2217,14 @@ function renderLegend() {
     const sw = d.c === 'ghost' ? '<span class="sw ghost"></span>' : `<span class="sw" style="background:var(${d.c})"></span>`;
     return `<li role="button" tabindex="0" data-k="${d.k}" aria-pressed="${S.legendFilter === d.k}">${sw}<span>${esc(d.label)}</span></li>`;
   }).join('');
-  const tabName = changeOn() ? L('Progress', 'الإنجاز') : sleeveOn() ? L('Sleeves', 'الجلب') : L('Programme', 'البرنامج');
+  const tabName = L('Summary', 'الملخص');
   const across = L(" Each work item fills in across the floor in step with its activities' %, so a part-done floor shows part of its elements done; which elements are done on site may differ.", ' يمتلئ كل بند عبر الدور بحسب نسبة إنجاز أنشطته، فيظهر الدور المنفّذ جزئياً بجزء من عناصره؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع.');
   $('#legHint').textContent = weekOn() && S.win === 'three' ? L(`Each piece of work takes the colour of the week its concrete is cast in, or the week it starts if it is not cast within these 3 weeks. Numbers on the model match the list in the ${tabName} tab.`, `يأخذ كل عمل لون الأسبوع الذي تُصب فيه خرسانته، أو أسبوع بدئه إن لم يُصب خلال هذه الأسابيع الثلاثة. الأرقام على النموذج تطابق القائمة في قسم «${tabName}».`)
     : sleeveOn() ? L('Sleeves are drawn larger than real size so they can be seen. Numbers mark the pours that still have sleeves to confirm. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. الأرقام تشير إلى الصبات التي ما زالت فيها جلب بانتظار التأكيد. اضغط على جلبة لعرض تفاصيلها.')
     : pinsOn() ? L(`Numbers on the model match the list in the ${tabName} tab. Tap a number to see that work alone.`, `الأرقام على النموذج تطابق القائمة في قسم «${tabName}». اضغط على رقم لعرض ذلك العمل وحده.`) : {
     status: L(`From each activity's % complete in the dashboard${DATA.siteUsed.length ? ', updated with the site updates' : ''}.`, `من نسبة إنجاز كل نشاط في لوحة المتابعة${DATA.siteUsed.length ? '، مع تحديثات الموقع' : ''}.`) + across,
     pva: L('Compares the baseline plan % with the dashboard\'s actual % at its data date. Site updates are not included here.', 'يقارن نسبة الخطة الأساسية بالنسبة الفعلية في لوحة المتابعة بتاريخ البيانات. لا تُحتسب تحديثات الموقع هنا.'),
-    time: L(`Drag the date bar or press play. Each activity's progress is spread evenly over its dates${orderOn() ? ', in site order' : ''}.`, `اسحب شريط التاريخ أو اضغط تشغيل. يُوزَّع إنجاز كل نشاط بالتساوي على مدته${orderOn() ? '، بترتيب الموقع' : ''}.`) + across,
+    time: L(`Drag the date bar or press play. Each activity's progress is spread evenly over its dates.`, `اسحب شريط التاريخ أو اضغط تشغيل. يُوزَّع إنجاز كل نشاط بالتساوي على مدته.`) + across,
   }[S.mode];
   renderStamp();
 }
@@ -2344,7 +2236,6 @@ function actRow(a, x = {}) {
   if (x.group === 'carried') flags.push(isPast(a.finish) ? `<span class="late">${esc(dueText(a.finish))}</span>` : `<span>${esc(dueText(a.finish))}</span>`);
   else if (x.lateStart && isPast(a.start)) flags.push(`<span class="late">${L('was due to start', 'كان يجب أن يبدأ')} ${esc(fmtD(a.start))}</span>`);
   if (a.site) flags.push(`<span class="tag">${L('site update', 'تحديث الموقع')} ${esc(fmtD(a.site.t))}</span>`);
-  if (a.moved) flags.push(`<span class="was">${L('programme', 'البرنامج')} ${esc(fmtRange(a.pStart, a.pFinish))}</span>`);
   if (a.reversed) flags.push(`<span class="late">${L('dates reversed in the dashboard', 'التواريخ معكوسة في لوحة المتابعة')}</span>`);
   const m3 = castM3(a);
   const fl = a.float != null && a.float !== '' ? ` · ${L('float', 'الفائض')} ${esc(fmtFloat(a.float))}` : '';
@@ -2407,7 +2298,6 @@ function renderChanges() {
     return [...g].sort((p, q) => PKG[p[0]].i - PKG[q[0]].i).map(([k, xs]) => { const lo = Math.min(...xs.map(x => x.d)), hi = Math.max(...xs.map(x => x.d));
       return `<li>${esc(pLong(PKG[k]))}: ${AR() ? cnt(xs.length, 'activity') : plural(xs.length, 'activity', 'activities')}, ${lo === hi ? L(`+${lo} days`, `+${lo} يوم`) : L(`+${lo} to +${hi} days`, `من +${lo} إلى +${hi} يوم`)}</li>`; }).join(''); };
   const det = (open, sumTxt, body) => `<details class="chg"${open ? ' open' : ''}><summary>${sumTxt}</summary>${body}</details>`;
-  const CH = changeOn() ? changeItems() : [];
   const su = DATA.siteUsed;
   box.innerHTML = `<h2><span>${T_CHG()}</span><small>${L('dashboard', 'لوحة المتابعة')} ${esc(fmtD(PREV.dataDate))} ${L('→', '←')} ${esc(fmtD(DATA.dataDate))}</small></h2>
     <p class="sum">${s1}${s2}</p>
@@ -2418,17 +2308,16 @@ function renderChanges() {
     ${C.soon.length ? det(false, L(`Pushed back, due in the next 3 weeks (${C.soon.length})`, `تأجّل، ومستحق خلال 3 أسابيع (${C.soon.length})`), `<ul class="list">${C.soon.map(slipRow).join('')}</ul>`) : ''}
     ${C.later.length ? det(false, L(`Pushed back, later (${C.later.length})`, `تأجّل، لاحقاً (${C.later.length})`), `<ul class="plain">${laterTxt()}</ul>`) : ''}
     ${su.length ? `<p class="sum" style="margin-top:10px">${L(`Site updates since ${esc(fmtD(DATA.dataDate))}:`, `تحديثات الموقع منذ ${esc(fmtD(DATA.dataDate))}:`)} ${su.map(u => `${esc(siteWords(u))} (${esc(fmtD(u.t))})`).join(L('; ', '؛ '))}.</p>` : ''}
-    <div class="acts-row" style="margin-top:10px"><button class="btn${changeOn() ? ' on' : ''}" type="button" data-changes aria-pressed="${changeOn()}">${changeOn() ? T_FULL() : L('Show it in 3D', 'اعرضه في النموذج')}</button><button class="btn" type="button" data-copy-week>${L('Copy weekly summary', 'نسخ الملخص الأسبوعي')}</button></div>
-    ${changeOn() ? (CH.length ? `<ul class="list">${CH.map(o => `<li><button type="button" data-item="${esc(o.w.key)}" aria-pressed="${S.focusItem === o.w.key}"><span class="num" style="${pinStyle(o.group)}">${o.n}</span><span class="t">${esc(itemLabel(o.w))}</span><span class="p"></span><span class="m">${esc(calloutText(o))}</span></button></li>`).join('')}</ul>` : `<p class="empty">${L('Nothing in the model moved on since then.', 'لم يتقدّم أي عنصر في النموذج منذ ذلك الحين.')}</p>`) : ''}`;
+    <div class="acts-row" style="margin-top:10px">${changeOn() ? '' : `<button class="btn" type="button" data-changes>${L('Show it on the model', 'اعرضه على النموذج')}</button>`}<button class="btn" type="button" data-copy-week>${L('Copy weekly summary', 'نسخ الملخص الأسبوعي')}</button></div>`;
 }
 // A short weekly update to paste into an email or chat for management, the client and the designer.
 function weeklyText() {
-  const k = DATA.kpi, sd = scheduleDays(), cc = concreteCast(), C = weekChanges(), W = windows().three, P = pours(lookAhead(W));
+  const k = DATA.kpi, cc = concreteCast(), C = weekChanges(), W = windows().three, P = pours(lookAhead(W));
   const p2 = v => v == null ? '—' : `${(+v).toFixed(2)}%`;
   const items = as => listJoin(uniq(as.flatMap(a => itemsOfAct(a.id).filter(w => w.els.length)).map(w => AR() ? wName(w) : wLow(w))));
   const out = [L(`Al-Furaih Villa, structure: weekly update, data date ${fmtD(DATA.dataDate, true)}`, `فيلا الفريح، الهيكل الإنشائي: التحديث الأسبوعي، تاريخ البيانات ${fmtD(DATA.dataDate, true)}`), ''];
-  out.push(L(`Progress: ${p2(k.actCum)} done against ${p2(k.planCum)} planned${k.spi != null ? ` (SPI ${(+k.spi).toFixed(2)})` : ''}${sd ? `; ${sd.d < 0 ? `about ${plural(-sd.d, 'day')} behind` : sd.d > 0 ? `about ${plural(sd.d, 'day')} ahead of` : 'on'} the plan` : ''}.`,
-    `الإنجاز: ${p2(k.actCum)} منجز مقابل ${p2(k.planCum)} مخطط${k.spi != null ? ` (SPI ${(+k.spi).toFixed(2)})` : ''}${sd ? `؛ ${sd.d < 0 ? `متأخر عن الخطة بحوالي ${cnt(-sd.d, 'day', true)}` : sd.d > 0 ? `متقدم على الخطة بحوالي ${cnt(sd.d, 'day', true)}` : 'حسب الخطة'}` : ''}.`));
+  out.push(L(`Progress: ${p2(k.actCum)} done against ${p2(k.planCum)} planned${k.spi != null ? ` (SPI ${(+k.spi).toFixed(2)})` : ''}.`,
+    `الإنجاز: ${p2(k.actCum)} منجز مقابل ${p2(k.planCum)} مخطط${k.spi != null ? ` (SPI ${(+k.spi).toFixed(2)})` : ''}.`));
   if (C && C.act1 != null && C.act0 != null) out.push(L(`This week: ${signed(C.act1 - C.act0)} points${C.plan1 != null && C.plan0 != null ? ` against ${signed(C.plan1 - C.plan0)} planned` : ''}.${C.fin.length ? ` ${plural(C.fin.length, 'structural activity', 'structural activities')} finished${items(C.fin) ? `: ${items(C.fin)}` : ''}.` : ''}`,
     `هذا الأسبوع: ${signed(C.act1 - C.act0)} نقطة${C.plan1 != null && C.plan0 != null ? ` مقابل ${signed(C.plan1 - C.plan0)} مخطط` : ''}.${C.fin.length ? ` الأنشطة الإنشائية المنتهية: ${C.fin.length}${items(C.fin) ? ` (${items(C.fin)})` : ''}.` : ''}`));
   const fd = C && C.f1 != null && C.f0 != null ? Math.round((C.f1 - C.f0) / DAY) : null;
@@ -2436,7 +2325,7 @@ function weeklyText() {
     `الانتهاء المتوقع: ${fmtD(DATA.fcFinish, true)}${fd ? ` (${fd > 0 ? `بعد ${cnt(fd, 'day', true)}` : `قبل ${cnt(-fd, 'day', true)}`} مقارنة بالأسبوع الماضي)` : ''}${DATA.blFinish != null ? `؛ الخطة الأساسية ${fmtD(DATA.blFinish, true)}` : ''}.`));
   if (cc.tot) out.push(L(`Concrete cast: ${Math.round(cc.cast / cc.tot * 100)}% of ${fmtM3(cc.tot)} (plan ${Math.round(cc.plan / cc.tot * 100)}%).`, `الخرسانة المصبوبة: ${Math.round(cc.cast / cc.tot * 100)}% من ${fmtM3(cc.tot)} (المخطط ${Math.round(cc.plan / cc.tot * 100)}%).`));
   if (DATA.siteUsed.length) out.push(`${L('On site since the data date', 'في الموقع منذ تاريخ البيانات')}: ${DATA.siteUsed.map(u => `${siteWords(u)} (${fmtD(u.t)})`).join(L('; ', '؛ '))}.`);
-  out.push('', L(`Next 3 weeks (${fmtRange(W.from, W.to, true)})${orderOn() ? ', in site order: each floor\'s slab before the columns on it' : ''}:`, `الأسابيع الثلاثة القادمة (${fmtRange(W.from, W.to, true)})${orderOn() ? '، بترتيب الموقع: بلاطة كل دور قبل الأعمدة القائمة عليها' : ''}:`));
+  out.push('', L(`Next 3 weeks (${fmtRange(W.from, W.to, true)}):`, `الأسابيع الثلاثة القادمة (${fmtRange(W.from, W.to, true)}):`));
   if (P.length) for (const q of P) out.push(`- ${L('Pour', 'صب')} ${fmtD(q.t)}${q.carried ? L(' (overdue)', ' (متأخر)') : ''}: ${q.items.map(itemLabel).join(L(', ', '، '))}${L(', ', '، ')}${fmtM3(q.m3)}`);
   else out.push(L('- No pours planned.', '- لا توجد صبات مخططة.'));
   const pend = SLV.status.filter(x => x.s === 'pending').length, sp = sleevePins()[0];
@@ -2444,11 +2333,6 @@ function weeklyText() {
     `جلب MEP: ${pend} للتركيب قبل صباتها${sp && sp.due != null ? `؛ التالي ${itemLabel(sp.w)}، ${cnt(sp.idx.length, 'sleeve')} قبل ${fmtD(sp.due)}` : ''}.`));
   out.push('', L(`4D view: ${shareUrl()}`, `رابط النموذج: ${shareUrl()}`));
   return out.join('\n');
-}
-function lookHead(W) {
-  const seg = k => `<button type="button" data-win="${k}" aria-pressed="${S.win === k}">${W[k].label}<small>${esc(fmtRange(W[k].from, W[k].to))}</small></button>`;
-  return `<h2><span>${L('Planned structural work', 'الأعمال الإنشائية المخططة')}</span><small>${L('weeks run Friday to Thursday', 'الأسبوع من الجمعة إلى الخميس')}</small></h2>
-    <div class="seg" role="group" aria-label="${L('Look-ahead', 'الفترة القادمة')}">${['this', 'next', 'three'].map(seg).join('')}</div>`;
 }
 // The 3-week list: work items grouped by week, each with a strip of the three weeks (grey: work, colour: the pour).
 function threeBody(W) {
@@ -2469,7 +2353,7 @@ function threeBody(W) {
   const sumTxt = counts.map(([g, n]) => g === 'od' ? L(`${n} overdue`, `${n} متأخر`) : L(`${n} in week ${g[1]}`, `${n} في الأسبوع ${g[1]}`));
   const pourWeek = p => p.carried ? 'od' : WEEK_GROUPS[1 + weekIdx(p.t, W)];
   return `<p class="sum">${items.length + loose.length ? L(`${esc(listJoin(sumTxt))}. Tap one to see it in the model.`, `${esc(listJoin(sumTxt))}. اضغط على أي منها لرؤيته في النموذج.`) : L('Nothing is due in these 3 weeks.', 'لا يوجد عمل مستحق في هذه الأسابيع الثلاثة.')}</p>
-    <div class="acts-row"><button class="btn${S.weekFocus ? ' on' : ''}" type="button" data-week aria-pressed="${S.weekFocus}">${S.weekFocus ? T_FULL() : L('Show only this in 3D', 'اعرض هذه فقط في النموذج')}</button><button class="btn" type="button" data-copy>${L('Copy list', 'نسخ القائمة')}</button></div>
+    <div class="acts-row"><button class="btn" type="button" data-copy>${L('Copy list', 'نسخ القائمة')}</button></div>
     <p class="gkey"><span class="gw" aria-hidden="true"><s style="inset-inline-start:33.333%"></s><s style="inset-inline-start:66.667%"></s><i style="inset-inline-start:4%;width:22%;background:var(--faint)"></i><i style="inset-inline-start:45%;width:5%;background:var(--wk2)"></i></span>${L('The 3 weeks: grey bars are work, a coloured bar is the pour.', 'الأسابيع الثلاثة: الأشرطة الرمادية للأعمال، والشريط الملوّن للصب.')}</p>
     <ul class="list">${WEEK_GROUPS.map(g => {
       const xs = items.filter(o => o.group === g), ls = loose.filter(x => gOf(x) === g);
@@ -2479,27 +2363,48 @@ function threeBody(W) {
     ${P.length ? `<div class="pour"><b>${L('Concrete to pour: about', 'الخرسانة المطلوب صبها: حوالي')} ${esc(fmtM3(sum(P, p => p.m3)))}</b> ${L(`in ${plural(P.length, 'pour')}, from the model volumes:`, `في ${cnt(P.length, 'pour', true)}، من كميات النموذج:`)}<br>${P.map(p => `<span class="wkdot" style="background:var(${GROUP_COLOR[pourWeek(p)]})"></span>${esc(fmtD(p.t))}${p.carried ? ` <span class="late">${L('overdue', 'متأخر')}</span>` : ''}: ${esc(p.items.map(itemLabel).join(L(', ', '، ')))}, ${esc(fmtM3(p.m3))}`).join('<br>')}</div>` : ''}`;
 }
 const T_FULL = () => L('Show the full model', 'إظهار النموذج كاملاً');
+// The list for the view on the model, in the Summary: its numbers match the pins on the model.
 function renderModeBody() {
-  const box = $('#modeBody');
-  if (coordOn()) { box.innerHTML = `<h2><span>${L('Coordination', 'التنسيق')}</span></h2><p class="sum">${L('The Coordination view shows the structure with the MEP models and has no programme. The models and the floor by floor counts are in the Summary tab; Site status and 4D timeline show the programme.', 'عرض التنسيق يُظهر الهيكل الإنشائي مع نماذج MEP ولا يرتبط بالبرنامج الزمني. النماذج وعدد العناصر لكل دور في قسم «الملخص»؛ ويُظهر «حالة الموقع» و«الخط الزمني» البرنامج.')}</p>`; return; }
-  if (S.mode === 'status') {
-    const W = windows(); const w = W[S.win];
-    if (S.win === 'three') { box.innerHTML = lookHead(W) + threeBody(w); return; }
-    const la = lookAhead(w); const P = pours(la);
+  const box = $('#modeBody'); const v = curView();
+  box.hidden = v === 'coord' || v === 'sleeves';
+  if (box.hidden) { box.innerHTML = ''; return; }
+  const W = windows(), head = (t, s) => `<h2><span>${esc(t)}</span>${s ? `<small>${s}</small>` : ''}</h2>`;
+  if (v === 'three') { box.innerHTML = head(viewName('three'), esc(fmtRange(W.three.from, W.three.to, true))) + threeBody(W.three); return; }
+  if (v === 'site') {
+    const su = DATA.siteUsed;
+    box.innerHTML = `<div id="siteMeters"></div>${su.length ? `<p class="sum" style="margin-top:10px">${L(`Site updates since ${esc(fmtD(DATA.dataDate))}:`, `تحديثات الموقع منذ ${esc(fmtD(DATA.dataDate))}:`)} ${su.map(u => `${esc(siteWords(u))} (${esc(fmtD(u.t))})`).join(L('; ', '؛ '))}.</p>` : ''}`;
+    renderFloorProgress(); return;
+  }
+  if (v === 'done') {
+    const hd = head(viewName('done'), PREV && !PREV.none && PREV.forDate === DATA.dataDate ? `${L('dashboard', 'لوحة المتابعة')} ${esc(fmtD(PREV.dataDate))} ${L('→', '←')} ${esc(fmtD(DATA.dataDate))}` : '');
+    if (!PREV || PREV.forDate !== DATA.dataDate) { box.innerHTML = hd + `<p class="sum">${L("Reading last week's dashboard…", 'جارٍ قراءة لوحة متابعة الأسبوع الماضي…')}</p>`; return; }
+    if (PREV.none) { box.innerHTML = hd + `<p class="sum">${L("Last week's dashboard is not available on this link.", 'لوحة متابعة الأسبوع الماضي غير متاحة على هذا الرابط.')}</p>`; return; }
+    const C = weekChanges(), CH = changeItems(), mono = x => `<span class="mono">${esc(x)}</span>`;
+    const gain = C.act1 != null && C.act0 != null ? C.act1 - C.act0 : null, want = C.plan1 != null && C.plan0 != null ? C.plan1 - C.plan0 : null;
+    const tx = L(`<b>${C.fin.length} finished</b>, ${C.started.length} started, ${C.moved.length} moved on${C.slipped.length ? `, <span class="late">${C.slipped.length} pushed back</span>` : ''}.${gain != null ? ` Work done ${mono(signed(gain))} points${want != null ? ` against ${mono(signed(want))} planned` : ''}.` : ''}`,
+      `<b>انتهى ${C.fin.length}</b>، وبدأ ${C.started.length}، وتقدّم ${C.moved.length}${C.slipped.length ? `، و<span class="late">تأجّل ${C.slipped.length}</span>` : ''}.${gain != null ? ` المنجز ${mono(signed(gain))} نقطة${want != null ? ` مقابل ${mono(signed(want))} مخطط` : ''}.` : ''}`);
+    box.innerHTML = hd + `<p class="sum">${tx} ${L('Tap one to see it in the model.', 'اضغط على أي منها لرؤيته في النموذج.')}</p>
+      <div class="acts-row"><button class="btn" type="button" data-copy-week>${L('Copy weekly summary', 'نسخ الملخص الأسبوعي')}</button></div>
+      ${CH.length ? `<ul class="list">${CH.map(o => `<li><button type="button" data-item="${esc(o.w.key)}" aria-pressed="${S.focusItem === o.w.key}"><span class="num" style="${pinStyle(o.group)}">${o.n}</span><span class="t">${esc(itemLabel(o.w))}</span><span class="p"></span><span class="m">${esc(calloutText(o))}</span></button></li>`).join('')}</ul>` : `<p class="empty">${L('Nothing in the model moved on since then.', 'لم يتقدّم أي عنصر في النموذج منذ ذلك الحين.')}</p>`}`;
+    return;
+  }
+  if (v === 'next') {
+    const w = W.next, la = lookAhead(w); const P = pours(la);
     if (weekOn()) { const wm = new Map(weekItems().map(o => [o.w.key, o])); for (const x of la) { const o = itemsOfAct(x.a.id).map(it => wm.get(it.key)).find(Boolean); if (o) { x.num = o.n; x.numGroup = o.group; } } }
     const n = g => la.filter(x => x.group === g).length;
-    const seg = k => `<button type="button" data-win="${k}" aria-pressed="${S.win === k}">${W[k].label}<small>${esc(fmtRange(W[k].from, W[k].to))}</small></button>`;
     const past = w.from <= localToday();
     const parts = AR() ? [n('carried') && (past ? `${n('carried')} مرحّل` : `${n('carried')} مستحق قبل ${fmtD(w.from)}`), n('progress') && `${n('progress')} قيد التنفيذ`, n('starting') && `${n('starting')} تبدأ`].filter(Boolean)
       : [n('carried') && (past ? `${n('carried')} carried over` : `${n('carried')} due before ${fmtD(w.from)}`), n('progress') && `${n('progress')} in progress`, n('starting') && `${n('starting')} starting`].filter(Boolean);
-    box.innerHTML = lookHead(W) + `<p class="sum">${la.length ? L(`${esc(listJoin(parts))} by ${esc(fmtD(w.to, true))}. Tap one to see it in the model.`, `${esc(listJoin(parts))} حتى ${esc(fmtD(w.to, true))}. اضغط على أي منها لرؤيته في النموذج.`) : L('Nothing is due in this window.', 'لا يوجد عمل مستحق في هذه الفترة.')}</p>
-      <div class="acts-row"><button class="btn${S.weekFocus ? ' on' : ''}" type="button" data-week aria-pressed="${S.weekFocus}">${S.weekFocus ? T_FULL() : L('Show only this in 3D', 'اعرض هذه فقط في النموذج')}</button><button class="btn" type="button" data-copy>${L('Copy list', 'نسخ القائمة')}</button></div>
+    box.innerHTML = head(viewName('next'), esc(fmtRange(w.from, w.to, true))) + `<p class="sum">${la.length ? L(`${esc(listJoin(parts))} by ${esc(fmtD(w.to, true))}. Tap one to see it in the model.`, `${esc(listJoin(parts))} حتى ${esc(fmtD(w.to, true))}. اضغط على أي منها لرؤيته في النموذج.`) : L('Nothing is due in this window.', 'لا يوجد عمل مستحق في هذه الفترة.')}</p>
+      <div class="acts-row"><button class="btn" type="button" data-copy>${L('Copy list', 'نسخ القائمة')}</button></div>
       <ul class="list">${GROUPS.map(g => {
         const xs = la.filter(x => x.group === g); if (!xs.length) return '';
         return `<li class="grp">${esc(groupLabel(g, w))}</li>` + xs.map(x => actRow(x.a, x)).join('');
       }).join('')}</ul>
       ${P.length ? `<div class="pour"><b>${L('Concrete to pour: about', 'الخرسانة المطلوب صبها: حوالي')} ${esc(fmtM3(sum(P, p => p.m3)))}</b> ${L(`in ${plural(P.length, 'pour')}, from the model volumes:`, `في ${cnt(P.length, 'pour', true)}، من كميات النموذج:`)}<br>${P.map(p => `${esc(fmtD(p.t))}${pourTag(p) ? ` <span${isPast(p.a.finish) ? ' class="late"' : ''}>${esc(pourTag(p))}</span>` : ''}: ${esc(p.items.map(itemLabel).join(L(', ', '، ')))}, ${esc(fmtM3(p.m3))}`).join('<br>')}</div>` : ''}`;
-  } else if (S.mode === 'pva') {
+    return;
+  }
+  if (v === 'pva') {
     const DL = delayItems(); const late = DL.filter(o => o.group === 'late').length;
     const row = o => `<li><button type="button" data-item="${esc(o.w.key)}" aria-pressed="${S.focusItem === o.w.key}">${delayOn() ? `<span class="num" style="${pinStyle(o.group)}">${o.n}</span>` : `<span class="dot" style="background:var(${GROUP_COLOR[o.group]})"></span>`}
         <span class="t">${esc(itemLabel(o.w))}</span><span class="p${o.group === 'late' ? ' late' : ''}">${o.days ? AR() ? `${o.days} يوم` : `${o.atLeast ? '≥' : '~'}${o.days} d` : '—'}</span>
@@ -2509,7 +2414,9 @@ function renderModeBody() {
       <p class="sum">${DL.length ? L(`${late ? `${plural(late, 'work item')} late, ` : ''}most days late first. Days late compare the dashboard's forecast finish with the baseline.`, `${late ? `المتأخرة: ${late}. ` : ''}الأكثر تأخيراً أولاً. تقارن أيام التأخير الانتهاء المتوقع في لوحة المتابعة بالخطة الأساسية.`) : L('Everything is on plan.', 'كل شيء حسب الخطة.')}</p>
       ${DL.length ? `<div class="acts-row"><button class="btn${S.delayFocus ? ' on' : ''}" type="button" data-delays aria-pressed="${S.delayFocus}">${S.delayFocus ? T_FULL() : L('Show only these in 3D', 'اعرض هذه فقط في النموذج')}</button><button class="btn" type="button" data-copy-delays>${L('Copy list', 'نسخ القائمة')}</button></div>` : ''}
       <ul class="list">${DL.map(row).join('')}</ul>`;
-  } else {
+    return;
+  }
+  {
     const t = S.t;
     const active = [...DATA.acts.values()].filter(a => isStruct(a) && a.start != null && a.start <= t && a.finish + DAY > t).sort((a, b) => a.start - b.start);
     box.innerHTML = `<h2><span>${L('Working on', 'الأعمال الجارية في')} ${esc(fmtD(t, true))}</span><small>${cnt(active.length, 'activity')}</small></h2>
@@ -2519,7 +2426,7 @@ function renderModeBody() {
 // The sleeve register in the side panel: pours with sleeves still to provide, soonest first.
 function renderSleeves() {
   const box = $('#sleeveSec'); if (!box) return;
-  if (!SLV.list.length) { box.hidden = true; return; }
+  if (!SLV.list.length || !sleeveOn()) { box.hidden = true; box.innerHTML = ''; return; }
   box.hidden = false;
   const by = { pending: [], provided: [], cast: [], missed: [], notneeded: [] };
   SLV.status.forEach((st, i) => by[st.s].push(i));
@@ -2534,7 +2441,7 @@ function renderSleeves() {
   const done = k => n(k) ? `<details class="more"><summary>${{ provided: L('Provided', 'مركّبة'), cast: L('In concrete already cast', 'في خرسانة مصبوبة'), notneeded: L('Not needed', 'غير مطلوبة') }[k]} (${n(k)})</summary><ul class="plain">${byPour(k).map(([p, xs]) => `<li>${esc(WORK[p] ? itemLabel(WORK[p]) : p)}: ${esc(sleeveSizes(xs))} <span class="svtags">${xs.map(i => `<i>${esc(SLV.list[i].id)}</i>`).join(' ')}</span></li>`).join('')}</ul></details>` : '';
   box.innerHTML = `<h2><span>${L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية')}</span><small>${L('builder work, from the structural model', 'أعمال الفتحات، من النموذج الإنشائي')}</small></h2>
     <p class="sum">${L(`${SLV.list.length} round sleeves: ${esc(listJoin(parts))}.`, `${SLV.list.length} جلبة دائرية: ${esc(listJoin(parts))}.`)}${next ? ' ' + L(`Next: ${esc(itemLabel(next.w))}, ${plural(next.idx.length, 'sleeve')}${next.due != null ? ` before the pour on ${esc(fmtD(next.due, true))}` : ''}.`, `التالي: ${esc(itemLabel(next.w))}، ${cnt(next.idx.length, 'sleeve')}${next.due != null ? ` قبل الصب في ${esc(fmtD(next.due, true))}` : ''}.`) : ''}</p>
-    <div class="acts-row"><button class="btn${on ? ' on' : ''}" type="button" data-sleeves aria-pressed="${on}">${on ? T_FULL() : L('Show sleeves in 3D', 'اعرض الجلب في النموذج')}</button><button class="btn" type="button" data-copy-sleeves>${L('Copy list', 'نسخ القائمة')}</button></div>
+    <div class="acts-row"><button class="btn" type="button" data-copy-sleeves>${L('Copy list', 'نسخ القائمة')}</button></div>
     ${pins.length ? `<ul class="list">${pins.map(row).join('')}</ul>` : `<p class="empty">${L('No sleeves are waiting for a pour.', 'لا توجد جلب بانتظار الصب.')}</p>`}
     ${done('provided')}${done('cast')}${done('notneeded')}
     ${SLV.problems.length ? `<ul class="probs">${SLV.problems.slice(0, 6).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -2554,7 +2461,7 @@ function sleevesText() {
 function toggleSleeves(on = !S.sleeveFocus) {
   S.sleeveFocus = on; S.selSleeve = -1;
   if (on) { S.mode = 'status'; S.weekFocus = false; S.changeFocus = false; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; S.sel = -1; play(false); }
-  renderAll(); if (on) setPanelTab('slv');
+  renderAll(); if (on) setPanelTab('sum', { keepScroll: true });
   if (on) { const ps = SLV.list.filter((s, i) => SLV.shown[i]).map(s => s.p3); if (ps.length) flyToBox(ps); showStage(); }
 }
 function renderFloors() {
@@ -2617,17 +2524,6 @@ function renderDrafts() {
     <pre class="csv">${esc(lines.join('\n'))}</pre>
     <div class="acts-row"><button class="btn" type="button" data-draft-copy>${AR() ? (lines.length === 1 ? 'نسخ السطر' : 'نسخ الأسطر') : `Copy ${lines.length === 1 ? 'line' : 'lines'}`}</button><button class="btn" type="button" data-draft-dl>${L('Download the updated file', 'تنزيل الملف المحدّث')}</button><button class="btn" type="button" data-draft-clear>${L('Clear drafts', 'مسح المسودات')}</button></div>`;
 }
-function renderChecks() {
-  const seq = CHECKS.filter(c => c.kind === 'seq');
-  const n = CHECKS.filter(c => c.kind !== 'info').length;
-  $('#checksSum').textContent = CHECKS.length ? `${n ? L(`${n} to review`, `${n} للمراجعة`) : ''}${n && CHECKS.length > n ? L(', ', '، ') : ''}${CHECKS.length > n ? AR() ? `${CHECKS.length - n} ${CHECKS.length - n === 1 ? 'ملاحظة' : 'ملاحظات'}` : `${CHECKS.length - n} ${CHECKS.length - n === 1 ? 'note' : 'notes'}` : ''}` : L('nothing found', 'لا شيء');
-  $('#checksSum').className = 'hs ' + (n ? 'hs-warn' : 'hs-ok');
-  $('#checksSec').innerHTML = `
-    ${seq.length ? `<p class="hint" style="margin:0 0 6px">${L('The programme lists each floor\'s columns before its slab. In the model and the BOQ (3.4.1, 3.5.1, 3.6.1), a floor\'s columns rise from that floor\'s slab, so they can only start once it is cast.', 'يضع البرنامج الزمني أعمدة كل دور قبل بلاطته. أما في النموذج وجدول الكميات (3.4.1، 3.5.1، 3.6.1) فأعمدة الدور تقوم على بلاطة ذلك الدور، فلا تبدأ إلا بعد صبها.')} ${seq.some(c => c.fixed) ? L('The 4D shows them in site order (Work order, above); the planner should make the same change in P6.', 'يعرضها النموذج بترتيب الموقع («ترتيب العمل» أعلاه)؛ وينبغي أن يُجري المخطِّط التغيير نفسه في P6.') : DATA.order?.moved.length ? L('Choose Site order under Work order, above, to see them after their slab.', 'اختر «ترتيب الموقع» ضمن «ترتيب العمل» أعلاه لعرضها بعد بلاطتها.') : ''}</p>` : ''}
-    <ul class="chk">${CHECKS.map(c => `<li><button type="button" data-check="${esc(c.id)}" aria-pressed="${S.focusCheck === c.id}"><span class="ic ${c.kind === 'seq' ? '' : c.kind}">${c.kind === 'info' ? 'i' : '!'}</span><b>${esc(c.title)}</b><span class="m">${esc(c.text)}</span></button>
-      ${c.fix ? `<details class="fix"${c === seq[0] ? ' open' : ''}><summary>${L('Ways to fix it', 'طرق المعالجة')}</summary>${c.fix.map((f, i) => `<p><b>${i + 1}. ${esc(f.k)}.</b> ${esc(f.t)}</p>`).join('')}</details>` : ''}
-      ${c.x.length + c.y.length ? `<div class="fixrow"><button class="btn sm" type="button" data-zoomcheck="${esc(c.id)}">${L('Zoom to it in 3D', 'تكبير عليه في النموذج')}</button></div>` : ''}</li>`).join('')}</ul>`;
-}
 function renderMapping() {
   const rows = PKGS.flatMap(p => Object.values(WORK).filter(w => w.pkg === p.k).map(w => `<tr><td>${esc(pName(p))}</td><td>${esc(wName(w))}</td><td>${w.acts.length ? esc(w.acts.map(x => x.replace('FUR.M.C.', '')).join(', ')) : '—'}</td><td class="r">${w.els.length}</td><td class="r">${w.m3 ? esc(fmtM3(w.m3)) : '—'}</td></tr>`)).join('');
   const layers = LAYERS.filter(l => l.on).map(l => L(l.name, l.ar)).join(L(', ', '، '));
@@ -2638,7 +2534,7 @@ function renderMapping() {
     <p>Layers: ${esc(layers)}. The MEP models (drainage, HVAC, water supply, electrical) can be added later as extra layers with their own links to the dashboard.</p>
     <table class="map"><thead><tr><th>Floor</th><th>Work item</th><th>Dashboard activities</th><th class="r">Elements</th><th class="r">Concrete</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
-function liveHowHtml() { // how this link stays up to date, shown under Data health
+function liveHowHtml() { // how this link stays up to date, shown in Details
   const o = DATA.origin;
   if (AR()) return DATA.live
     ? `<p>تقرأ هذه الصفحة لوحة المتابعة في كل مرة تُفتح، ثم كل ${REFRESH_MINUTES} دقيقة ما دامت مفتوحة، لذا يظهر هنا كل "Publish to live link" في لوحة المتابعة دون أي خطوة إضافية. آخر قراءة الساعة ${esc(fmtTime(DATA.checked))} من <code>${esc(DATA.source)}</code>.</p>
@@ -2739,7 +2635,7 @@ function renderCard() {
   const dims = [AR() ? (CAT_AR[e.c] || e.c) : e.c, e.l ? L('level ', 'المنسوب ') + e.l : null, e.b && e.tp ? `${e.b} ${L('to', 'إلى')} ${e.tp}` : null, e.q ? 'BOQ ' + e.q : null, e.mk && e.mk !== 'PLANTED COLUMN' ? L('mark ', 'العلامة ') + e.mk : (e.mk ? L('planted column', 'عمود مزروع') : null)].filter(Boolean);
   const acts = linked(w);
   const rows = acts.map(a => `<tr><td>${esc(sLabel(a.stage))}<span class="id">${esc(a.short)}</span></td><td>${esc(fmtRange(a.start, a.finish))}</td><td class="r">${esc(pct(a.plan))}</td><td class="r">${esc(pct(a.act))}${a.site ? '*' : ''}</td></tr>`).join('');
-  const siteActs = acts.filter(a => a.site), movedActs = acts.filter(a => a.moved);
+  const siteActs = acts.filter(a => a.site);
   const note = S.mode === 'pva' ? ({ late: L('Should be finished by the data date.', 'كان يجب أن ينتهي بحلول تاريخ البيانات.'), behind: L('Behind the baseline plan.', 'خلف الخطة الأساسية.'), ontrack: L('On plan.', 'حسب الخطة.') }[pv.s] || '')
     : cardT() != null ? L(`on ${fmtD(cardT(), true)}`, `في ${fmtD(cardT(), true)}`) : '';
   card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>
@@ -2749,7 +2645,7 @@ function renderCard() {
     ${st.item ? `<div class="k" title="${esc(L("The 4D fills each work item across the floor in step with its activities' %. Which elements are done on site may differ.", 'يملأ النموذج كل بند عبر الدور بحسب نسبة إنجاز أنشطته. قد تختلف العناصر المنفّذة فعلاً في الموقع.'))}">${L('Work item:', 'البند:')} ${esc(st.item)}</div>` : ''}
     ${siteActs.length ? `<p class="note"><span class="tag">${L('site update', 'تحديث الموقع')}</span> ${uniq(siteActs.map(a => `${esc(fmtD(a.site.t))}${a.site.by ? `${L(', ', '، ')}<bdi>${esc(a.site.by)}</bdi>` : ''}${a.site.note ? `: <bdi>${esc(a.site.note)}</bdi>` : ''}`)).join(' ')}</p>` : ''}
     <h4>${L('Programme', 'البرنامج الزمني')}</h4>
-    ${acts.length ? `<table class="acts"><thead><tr><th>${L('Stage', 'المرحلة')}</th><th>${L('Dates', 'التواريخ')}</th><th class="r">${L('Plan', 'المخطط')}</th><th class="r">${L('Actual', 'الفعلي')}</th></tr></thead><tbody>${rows}</tbody></table>${siteActs.length ? `<p class="k" style="margin:4px 0 0">${L('* from a site update; the dashboard shows', '* من تحديث الموقع؛ لوحة المتابعة تُظهر')} ${esc(siteActs.map(a => `${a.short} ${pct(a.site.from)}`).join(L(', ', '، ')))}.</p>` : ''}${movedActs.length ? `<p class="k" style="margin:4px 0 0">${L('Dates in site order. The programme has', 'التواريخ بترتيب الموقع. في البرنامج:')} ${esc(movedActs.map(a => `${a.short} ${fmtRange(a.pStart, a.pFinish)}`).join(L('; ', '؛ ')))}.</p>` : ''}` : `<p class="k">${L('This element has no matching activity in the dashboard yet.', 'لا يوجد لهذا العنصر نشاط مطابق في لوحة المتابعة بعد.')}</p>`}
+    ${acts.length ? `<table class="acts"><thead><tr><th>${L('Stage', 'المرحلة')}</th><th>${L('Dates', 'التواريخ')}</th><th class="r">${L('Plan', 'المخطط')}</th><th class="r">${L('Actual', 'الفعلي')}</th></tr></thead><tbody>${rows}</tbody></table>${siteActs.length ? `<p class="k" style="margin:4px 0 0">${L('* from a site update; the dashboard shows', '* من تحديث الموقع؛ لوحة المتابعة تُظهر')} ${esc(siteActs.map(a => `${a.short} ${pct(a.site.from)}`).join(L(', ', '، ')))}.</p>` : ''}` : `<p class="k">${L('This element has no matching activity in the dashboard yet.', 'لا يوجد لهذا العنصر نشاط مطابق في لوحة المتابعة بعد.')}</p>`}
     <h4>${L('Quantities', 'الكميات')}</h4>
     <p class="note">${e.m3 ? L(`This element: ${esc(fmtM3(e.m3))} concrete. `, `هذا العنصر: ${esc(fmtM3(e.m3))} خرسانة. `) : (e.v ? L(`This element: ${esc(fmtM3(e.v))} (not concrete). `, `هذا العنصر: ${esc(fmtM3(e.v))} (ليست خرسانة). `) : '')}${L('Work item:', 'البند:')} ${cnt(w.els.length, 'element')}${w.m3 ? L(`, ${esc(fmtM3(w.m3))} concrete`, `، ${esc(fmtM3(w.m3))} خرسانة`) : ''}.</p>
     <h4>${L('Inspections, photos and documents', 'طلبات الفحص والصور والمستندات')}</h4>
@@ -2758,8 +2654,51 @@ function renderCard() {
   card.classList.add('on');
   $('#stage').classList.add('carded');
 }
+/* ---------- Views: Site now, Next week and Next 3 weeks at the top, the others under More views (v11, 3 Dec 2026) ---------- */
+const MORE_VIEWS = ['done', 'sleeves', 'pva', 'time', 'coord'];
+function curView() {
+  if (coordOn()) return 'coord';
+  if (S.mode === 'time') return 'time';
+  if (S.mode === 'pva') return 'pva';
+  if (sleeveOn()) return 'sleeves';
+  if (changeOn()) return 'done';
+  if (weekOn()) return S.win === 'three' ? 'three' : 'next';
+  return 'site';
+}
+const viewName = v => ({ site: L('Site now', 'الموقع الآن'), next: L('Next week', 'الأسبوع القادم'), three: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), done: L('Last week', 'الأسبوع الماضي'),
+  sleeves: L('MEP sleeves', 'جلب MEP'), pva: L('Plan vs actual', 'المخطط والفعلي'), time: L('4D timeline', 'الخط الزمني 4D'), coord: L('Coordination', 'التنسيق') }[v]);
+function setView(v) {
+  closeMore();
+  if (v === 'next' || v === 'three') { toggleWeek(true, v); return; }
+  if (v === 'done') { toggleChanges(true); return; }
+  if (v === 'sleeves') { toggleSleeves(true); return; }
+  S.mode = v === 'site' ? 'status' : v;
+  S.weekFocus = false; S.changeFocus = false; S.sleeveFocus = false; S.delayFocus = false;
+  S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; play(false);
+  if (S.mode === 'time' && S.t == null) S.t = DATA.asOf;
+  renderAll(); setPanelTab('sum', { keepScroll: true });
+  if (coordOn() && S.floor !== 'ALL' && MEP) coordFly();
+}
+function renderViewBar() {
+  const v = curView(), more = MORE_VIEWS.includes(v);
+  for (const b of document.querySelectorAll('.tabs [data-view]')) b.setAttribute('aria-selected', String(b.dataset.view === v));
+  const mb = $('#bMore'); mb.classList.toggle('on', more);
+  if (more) mb.setAttribute('aria-current', 'true'); else mb.removeAttribute('aria-current');
+  $('#moreLab').innerHTML = more ? esc(viewName(v)) : `<span class="l">${L('More views', 'عروض أخرى')}</span><span class="s">${L('More', 'المزيد')}</span>`;
+  for (const b of document.querySelectorAll('#moreMenu [data-view]')) { b.setAttribute('aria-checked', String(b.dataset.view === v)); b.hidden = b.dataset.view === 'sleeves' && !SLV.list.length; }
+}
+function openMore(open = $('#moreMenu').hidden) {
+  const m = $('#moreMenu'), b = $('#bMore');
+  m.hidden = !open; b.setAttribute('aria-expanded', String(open));
+  if (!open) return;
+  const r = b.getBoundingClientRect(), pr = m.offsetParent.getBoundingClientRect(), w = m.offsetWidth, vw = document.documentElement.clientWidth;
+  const x = Math.max(8, Math.min(vw - w - 8, AR() ? r.right - w : r.left));
+  m.style.left = (x - pr.left) + 'px'; m.style.top = (r.bottom - pr.top + 1) + 'px';
+  (m.querySelector('[aria-checked=true]:not([hidden])') || m.querySelector('button:not([hidden])')).focus({ preventScroll: true });
+}
+const closeMore = () => { if (!$('#moreMenu').hidden) openMore(false); };
 /* ---------- Side panel: Summary first, the rest one tap away ---------- */
-const PTABS = ['sum', 'prog', 'plan', 'slv', 'more'];
+const PTABS = ['sum', 'prog', 'more'];
 const tabOf = el => el?.closest?.('.ptab')?.id.replace('pp-', '') || null;
 function setPanelTab(k, opt = {}) {
   if (!PTABS.includes(k) || $('#pt-' + k).hidden) k = 'sum';
@@ -2776,47 +2715,6 @@ function keepTabInView() { // when the bar is stuck at the top, the new section 
   const top = own ? p.getBoundingClientRect().top : 0, hb = head.getBoundingClientRect().bottom;
   if (hb < top && bar.getBoundingClientRect().top <= top + 1) { if (own) p.scrollTop += hb - top; else window.scrollBy(0, hb - top); }
 }
-const lensTab = () => weekOn() || delayOn() ? 'plan' : changeOn() ? 'prog' : sleeveOn() ? 'slv' : null;
-// Summary: one line each for last week, next week, the 3 weeks and the sleeves. A tap shows it in 3D with its list.
-function renderGlance() {
-  const box = $('#glance'); if (!box || !DATA) return;
-  const W = windows(), mono = v => `<span class="mono">${esc(v)}</span>`;
-  const row = (k, on, label, c, dates, text) => `<button type="button" class="gl" data-glance="${k}" aria-pressed="${on}"><span class="gk"><i style="background:var(${c})"></i>${esc(label)}</span><span class="gd">${esc(dates)}</span><span class="ga" aria-hidden="true">→</span><span class="gv">${text}</span></button>`;
-  const names = (ws, n = 2) => { const l = uniq(ws.map(w => w.key)).map(k => WORK[k]).sort((p, q) => q.els.length - p.els.length); const shown = l.slice(0, n).map((w, i) => i ? wLow(w) : wName(w));
-    return l.length > n ? L(`${shown.join(', ')} and ${l.length - n} more`, `${shown.join('، ')} و${l.length - n} أخرى`) : listJoin(shown); };
-  const out = [];
-  // last week
-  let dt = '', tx;
-  if (!PREV || PREV.forDate !== DATA.dataDate) tx = L("Reading last week's dashboard…", 'جارٍ قراءة لوحة متابعة الأسبوع الماضي…');
-  else if (PREV.none) tx = L("Last week's dashboard is not available on this link.", 'لوحة متابعة الأسبوع الماضي غير متاحة على هذا الرابط.');
-  else {
-    const C = weekChanges(); dt = fmtRange(PREV.dataDate + DAY, DATA.dataDate);
-    const gain = C.act1 != null && C.act0 != null ? C.act1 - C.act0 : null, want = C.plan1 != null && C.plan0 != null ? C.plan1 - C.plan0 : null;
-    tx = L(`<b>${C.fin.length} finished</b>, ${C.started.length} started, ${C.moved.length} moved on${C.slipped.length ? `, <span class="late">${C.slipped.length} pushed back</span>` : ''}.${gain != null ? ` Work done ${mono(signed(gain))} points${want != null ? ` against ${mono(signed(want))} planned` : ''}.` : ''}`,
-      `<b>انتهى ${C.fin.length}</b>، وبدأ ${C.started.length}، وتقدّم ${C.moved.length}${C.slipped.length ? `، و<span class="late">تأجّل ${C.slipped.length}</span>` : ''}.${gain != null ? ` المنجز ${mono(signed(gain))} نقطة${want != null ? ` مقابل ${mono(signed(want))} مخطط` : ''}.` : ''}`);
-  }
-  out.push(row('done', changeOn(), L('Last week', 'الأسبوع الماضي'), '--built', dt, tx));
-  // next week
-  const la = lookAhead(W.next), P = pours(la), ws = la.filter(x => x.group !== 'carried').flatMap(x => itemsOfAct(x.a.id)).filter(w => w.els.length);
-  const car = la.filter(x => x.group === 'carried').length;
-  tx = ws.length ? `<b>${esc(names(ws))}</b>.` : L('No new structural work.', 'لا أعمال إنشائية جديدة.');
-  if (P.length) tx += ' ' + L(`${plural(P.length, 'pour')}, about ${mono(fmtM3(sum(P, q => q.m3)))}.`, `${cnt(P.length, 'pour')}، حوالي ${mono(fmtM3(sum(P, q => q.m3)))}.`);
-  if (car) tx += ' ' + (W.next.from <= localToday() ? `<span class="late">${L(`${car} carried over`, `${car} مرحّل`)}</span>.` : L(`Plus ${car} due before ${esc(fmtD(W.next.from))}.`, `ويُضاف ${car} مستحق قبل ${esc(fmtD(W.next.from))}.`));
-  out.push(row('next', weekOn() && S.win === 'next', L('Next week', 'الأسبوع القادم'), '--next', fmtRange(W.next.from, W.next.to), tx));
-  // 3 weeks
-  const P3 = pours(lookAhead(W.three)), first = P3.find(q => !q.carried) || P3[0];
-  tx = P3.length ? L(`<b>${plural(P3.length, 'pour')}</b>, about ${mono(fmtM3(sum(P3, q => q.m3)))}.${first ? ` First: ${esc(wLow(first.items[0]))}, ${mono(fmtD(first.t))}.` : ''}`,
-    `<b>${cnt(P3.length, 'pour')}</b>، حوالي ${mono(fmtM3(sum(P3, q => q.m3)))}.${first ? ` الأولى: ${esc(wName(first.items[0]))}، ${mono(fmtD(first.t))}.` : ''}`) : L('No pours planned.', 'لا توجد صبات مخططة.');
-  out.push(row('three', weekOn() && S.win === 'three', L('3 weeks', '3 أسابيع'), '--wk1', fmtRange(W.three.from, W.three.to), tx));
-  // sleeves
-  if (SLV.list.length) {
-    const pend = SLV.status.filter(x => x.s === 'pending').length, miss = SLV.status.filter(x => x.s === 'missed').length, sp = sleevePins()[0];
-    tx = L(`<b>${plural(pend, 'sleeve')} to provide</b> before their pours.${sp && sp.due != null ? ` Next: ${plural(sp.idx.length, 'sleeve')} in ${esc(wLow(sp.w))}, before ${mono(fmtD(sp.due))}.` : ''}${miss ? ` <span class="late">${miss} to check on site.</span>` : ''}`,
-      `<b>${cnt(pend, 'sleeve')} للتركيب</b> قبل صباتها.${sp && sp.due != null ? ` التالي: ${cnt(sp.idx.length, 'sleeve')} في ${esc(wName(sp.w))} قبل ${mono(fmtD(sp.due))}.` : ''}${miss ? ` <span class="late">${miss} للتحقق في الموقع.</span>` : ''}`);
-    out.push(row('sleeves', sleeveOn(), L('MEP sleeves', 'جلب MEP'), '--rebar', sp && sp.due != null ? fmtD(sp.due) : '', tx));
-  }
-  box.innerHTML = `<h2><span>${L('Week by week', 'أسبوعاً بأسبوع')}</span><small>${L('tap one to see it in 3D', 'اضغط على أي منها لرؤيته في النموذج')}</small></h2>${out.join('')}`;
-}
 function renderAll() {
   if (S.mode !== 'status') { S.weekFocus = false; S.changeFocus = false; S.sleeveFocus = false; }
   if (!sleeveOn() && !(coordSlvOn() && slvFloor(S.selSleeve) === S.floor)) S.selSleeve = -1;
@@ -2824,13 +2722,9 @@ function renderAll() {
   if (S.mode !== 'pva') S.delayFocus = false;
   if (!coordOn()) { S.mepSel = -1; S.mepCol = null; S.mepSys = null; }
   else if (!MEP && !mepLoad) loadMep().then(() => { if (coordOn()) { renderAll(); if (S.floor !== 'ALL') coordFly(); } }).catch(() => { if (coordOn()) { renderStamp(); renderCoordSec(); } });
-  renderKpis(); renderChanges(); renderFloorProgress(); renderSource(); renderWarn(); renderOrder(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderChecks(); renderHealth(); paint(); renderGlance(); renderCoordSec();
-  $('#pt-slv').hidden = !SLV.list.length; if (S.ptab === 'slv' && !SLV.list.length) setPanelTab('sum', { keepScroll: true });
-  $('#bWeek').setAttribute('aria-pressed', String(weekOn() && S.win !== 'three')); $('#bLook').setAttribute('aria-pressed', String(weekOn() && S.win === 'three'));
-  $('#bDone').setAttribute('aria-pressed', String(changeOn())); $('#bSleeve').setAttribute('aria-pressed', String(sleeveOn())); $('#bSleeve').hidden = !SLV.list.length; $('#lens').hidden = S.mode !== 'status';
+  renderKpis(); renderChanges(); renderFloorProgress(); renderSource(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderProblems(); renderHealth(); paint(); renderCoordSec(); renderViewBar();
   $('#tl').classList.toggle('on', S.mode === 'time');
   $('#stage').classList.toggle('timeline', S.mode === 'time');
-  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.mode === S.mode)));
   if (S.mode === 'time') renderTimeline();
   resize();
   renderCard();
@@ -2841,8 +2735,8 @@ function renderAll() {
 function threeListText() {
   const W = windows().three; const items = threeWeekItems(); const P = pours(lookAhead(W));
   const out = [L(`Al-Furaih Villa: 3-week look-ahead, ${fmtRange(W.from, W.to, true)}`, `فيلا الفريح: نظرة على 3 أسابيع، ${fmtRange(W.from, W.to, true)}`),
-    L(`Structural work from the dashboard of ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `, with site updates to ${fmtD(DATA.asOf, true)}` : ''}${orderOn() ? ', in site order (each floor\'s slab before the columns on it)' : ''}. Coloured by the week the concrete is cast, or the week work starts.`,
-      `الأعمال الإنشائية من لوحة المتابعة بتاريخ ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${fmtD(DATA.asOf, true)}` : ''}${orderOn() ? '، بترتيب الموقع (بلاطة كل دور قبل الأعمدة القائمة عليها)' : ''}. اللون حسب أسبوع الصب، أو أسبوع بدء العمل.`)];
+    L(`Structural work from the dashboard of ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `, with site updates to ${fmtD(DATA.asOf, true)}` : ''}. Coloured by the week the concrete is cast, or the week work starts.`,
+      `الأعمال الإنشائية من لوحة المتابعة بتاريخ ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${fmtD(DATA.asOf, true)}` : ''}. اللون حسب أسبوع الصب، أو أسبوع بدء العمل.`)];
   for (const g of WEEK_GROUPS) {
     const xs = items.filter(o => o.group === g); if (!xs.length) continue;
     out.push('', weekHead(g, W) + ':');
@@ -2857,7 +2751,7 @@ function listText() {
   if (AR()) return listTextAr();
   const w = curWin(); const la = lookAhead(w); const P = pours(la);
   const out = [`Al-Furaih Villa: structural work, ${w.name} (${fmtRange(w.from, w.to, true)})`,
-    `Dashboard data date ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `, with site updates to ${fmtD(DATA.asOf, true)}` : ''}${orderOn() ? '; dates in site order (each floor\'s slab before the columns on it)' : ''}.`];
+    `Dashboard data date ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `, with site updates to ${fmtD(DATA.asOf, true)}` : ''}.`];
   const cc = concreteCast();
   if (cc.tot) out.push(`Concrete cast: ${Math.round(cc.cast / cc.tot * 100)}% of ${fmtM3(cc.tot)} (plan ${Math.round(cc.plan / cc.tot * 100)}% at ${fmtD(DATA.dataDate)}).`);
   for (const g of GROUPS) {
@@ -2870,14 +2764,14 @@ function listText() {
   }
   if (P.length) { out.push('', `Concrete to pour (model volumes): about ${fmtM3(sum(P, p => p.m3))}`); for (const p of P) out.push(`- ${fmtD(p.t)}${pourTag(p) ? ` (${pourTag(p)})` : ''}: ${p.items.map(itemLabel).join(', ')}, ${fmtM3(p.m3)}`); }
   const seq = CHECKS.filter(c => c.kind === 'seq');
-  if (seq.length) out.push('', `Programme check: ${plural(seq.length, 'sequence clash', 'sequence clashes')}, columns planned before the slab they stand on${seq.some(c => c.fixed) ? '. This list already puts them in site order' : ''}.`);
+  if (seq.length) out.push('', `Programme check: ${plural(seq.length, 'sequence clash', 'sequence clashes')}, columns planned before the slab they stand on. The planner should fix the order in P6.`);
   out.push('', `4D view: ${shareUrl()}`);
   return out.join('\n');
 }
 function listTextAr() { // the same list in Arabic; each line starts with Arabic so chat apps show it right to left
   const w = curWin(); const la = lookAhead(w); const P = pours(la);
   const out = [`فيلا الفريح: الأعمال الإنشائية، ${w.name} (${fmtRange(w.from, w.to, true)})`,
-    `تاريخ بيانات لوحة المتابعة ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${fmtD(DATA.asOf, true)}` : ''}${orderOn() ? '؛ والتواريخ بترتيب الموقع (بلاطة كل دور قبل الأعمدة القائمة عليها)' : ''}.`];
+    `تاريخ بيانات لوحة المتابعة ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${fmtD(DATA.asOf, true)}` : ''}.`];
   const cc = concreteCast();
   if (cc.tot) out.push(`الخرسانة المصبوبة: ${Math.round(cc.cast / cc.tot * 100)}% من ${fmtM3(cc.tot)} (المخطط ${Math.round(cc.plan / cc.tot * 100)}% في ${fmtD(DATA.dataDate)}).`);
   for (const g of GROUPS) {
@@ -2890,7 +2784,7 @@ function listTextAr() { // the same list in Arabic; each line starts with Arabic
   }
   if (P.length) { out.push('', `الخرسانة المطلوب صبها (كميات النموذج): حوالي ${fmtM3(sum(P, p => p.m3))}`); for (const p of P) out.push(`- صبة ${fmtD(p.t)}${p.carried ? (isPast(p.a.finish) ? ' (مرحّلة)' : ' (هذا الأسبوع)') : ''}: ${p.items.map(itemLabel).join('، ')}، ${fmtM3(p.m3)}`); }
   const seq = CHECKS.filter(c => c.kind === 'seq');
-  if (seq.length) out.push('', `تدقيق البرنامج الزمني: ${cnt(seq.length, 'clash')}، أعمدة مخططة قبل البلاطة التي تقوم عليها${seq.some(c => c.fixed) ? '. هذه القائمة تضعها بترتيب الموقع' : ''}.`);
+  if (seq.length) out.push('', `تدقيق البرنامج الزمني: ${cnt(seq.length, 'clash')}، أعمدة مخططة قبل البلاطة التي تقوم عليها. على المخطِّط تصحيح الترتيب في P6.`);
   out.push('', `رابط النموذج: ${shareUrl()}`);
   return out.join('\n');
 }
@@ -2906,7 +2800,7 @@ const SHEET = { w: 2339, h: 1654 }; // A4 landscape at 200 dpi
 const MM = SHEET.w / 297;
 const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('image')); i.src = src; });
 function viewTitle() {
-  if (S.hl) { const c = computeChecks().find(x => x.id === S.focusCheck); return `${L('Programme check', 'تدقيق البرنامج الزمني')}: ${c ? c.title : S.hl.label}`; }
+  if (S.hl) return `${S.hl.ey || L('Programme check', 'تدقيق البرنامج الزمني')}: ${S.hl.label}`;
   if (sleeveOn()) return `${L('MEP sleeves to provide', 'جلب MEP للتركيب')}: ${fmtD(localToday(), true)}`;
   if (weekOn()) { const w = curWin(); return `${w.title}: ${fmtRange(w.from, w.to, true)}`; }
   if (delayOn()) return `${L('Top delays at', 'أكبر التأخيرات في')} ${fmtD(DATA.dataDate, true)}`;
@@ -2923,7 +2817,7 @@ function render3D(wPx, hPx) {
   for (const k in colorCache) delete colorCache[k];
   paint();
   const cols = {}; for (const d of legendDefs()) cols[d.k] = d.c === 'ghost' ? css('--ghost') : css(d.c);
-  for (const g in GROUP_COLOR) cols['g:' + g] = css(GROUP_COLOR[g]);
+  for (const g in GROUP_COLOR) { cols['g:' + g] = css(GROUP_COLOR[g]); cols['t:' + g] = css(GROUP_INK[g]); }
   const prevBg = scene.background, prevPR = renderer.getPixelRatio();
   scene.background = new THREE.Color(0xffffff);
   three.edgeMat.color.set(0x1b1d1f); three.edgeMat.opacity = 0.34; three.edgeGhostMat.color.set(0x1b1d1f); three.edgeGhostMat.opacity = 0.1; three.ghostMat.opacity = 0.15;
@@ -2956,13 +2850,13 @@ function wrapText(g, text, maxW, maxLines = 99) {
 }
 function fitText(g, text, maxW) { if (g.measureText(text).width <= maxW) return text; let t = text; while (t.length > 1 && g.measureText(t + '…').width > maxW) t = t.slice(0, -1); return t.trimEnd() + '…'; }
 function sheetList() { // the list beside the picture: what this view is about
-  if (S.hl) { const c = computeChecks().find(x => x.id === S.focusCheck); return { head: 'Programme check', items: c ? [{ name: c.title, text: c.text }, ...(c.fix || []).map((f, i) => ({ name: `${i + 1}. ${f.k}`, text: f.t }))] : [] }; }
+  if (S.hl) return { head: S.hl.ey || 'Programme check', items: [{ name: S.hl.label, text: S.hl.text || '' }, ...(S.hl.fix || []).map((f, i) => ({ name: `${i + 1}. ${f.k}`, text: f.t }))] };
   if (pinsOn()) {
     const items = shownPins().map(o => ({ n: o.n, g: o.group, name: itemLabel(o.w), text: calloutText(o) }));
     return { head: weekOn() ? `${curWin().title} · ${fmtRange(curWin().from, curWin().to, true)}` : sleeveOn() ? `Sleeves to provide · ${fmtD(localToday(), true)}` : delayOn() ? `Top delays · data date ${fmtD(DATA.dataDate, true)}` : `Done since ${fmtD(PREV.dataDate, true)}`, items, pins: true };
   }
   if (coordOn()) return { head: `MEP models · saved ${mepDates()}`, items: MEP ? MEP.discs.map((d, i) => ({ rgb: rgbCss(MEP.discCols[i][0] || d.col), name: `${d.name} (${d.k})`, text: `${S.mepOff.has(d.k) ? 'Hidden in this view' : `${MEP.shown[i] || 0} elements shown`} · ${d.file}` })) : [] };
-  if (S.mode === 'status') { const w = curWin(); return { head: `Planned: ${w.name} · ${fmtRange(w.from, w.to, true)}`, items: weekItems().map(o => ({ g: o.group, name: itemLabel(o.w), text: calloutText(o) })) }; }
+  if (S.mode === 'status') return { head: `Concrete cast by floor · ${fmtD(DATA.asOf, true)}`, items: floorProgress().rows.map(r => ({ c: '--built', name: r.p.long, text: `${Math.round(r.cast / r.tot * 100)}% cast (${fmtM3(r.cast)} of ${fmtM3(r.tot)}); plan ${Math.round(r.plan / r.tot * 100)}% at ${fmtD(DATA.dataDate)}` })) };
   if (S.mode === 'pva') return { head: `Top delays · data date ${fmtD(DATA.dataDate, true)}`, items: delayItems().map(o => ({ g: o.group, name: itemLabel(o.w), text: calloutText(o) })) };
   const t = S.t; const act = [...DATA.acts.values()].filter(a => isStruct(a) && a.start != null && a.start <= t && a.finish + DAY > t).sort((a, b) => a.start - b.start);
   return { head: `Working on ${fmtD(t, true)}`, items: act.map(a => ({ g: null, c: STAGES[a.stage].color, name: `${a.short} ${a.name}`, text: `${fmtRange(a.start, a.finish)} · ${uniq(itemsOfAct(a.id).filter(w => w.els.length).map(itemLabel)).join('; ') || 'not in the model'}` })) };
@@ -3000,7 +2894,7 @@ function drawSheet(lg1, lg2) {
   g.save(); g.beginPath(); g.rect(pic.x, pic.y, pic.w, pic.h); g.clip();
   g.textAlign = 'right'; g.font = F(2.3, 700); g.fillStyle = '#5f666c'; g.strokeStyle = '#5f666c'; g.lineWidth = 0.3 * m;
   for (const l of r.levels) { if (!l.front) continue; const tw = g.measureText(l.text).width; const x = pic.x + l.x - 2 * m, y = pic.y + l.y; if (x - tw < pic.x + 2 * m || y < pic.y + 4 * m || y > pic.y + pic.h - 2 * m) continue; g.fillText(l.text, x - 1.2 * m, y + 0.8 * m); g.beginPath(); g.moveTo(x, y - 1.6 * m); g.lineTo(x, y + 1.6 * m); g.stroke(); }
-  const pinAt = (x, y, n, grp, rad) => { g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fillStyle = r.cols['g:' + grp]; g.fill(); g.lineWidth = 0.5 * m; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = GROUP_INK[grp]; g.textAlign = 'center'; g.font = F(rad / m * 1.05, 700); g.fillText(String(n), x, y + rad * 0.36); };
+  const pinAt = (x, y, n, grp, rad) => { g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fillStyle = r.cols['g:' + grp]; g.fill(); g.lineWidth = 0.5 * m; g.strokeStyle = '#fff'; g.stroke(); g.fillStyle = r.cols['t:' + grp]; g.textAlign = 'center'; g.font = F(rad / m * 1.05, 700); g.fillText(String(n), x, y + rad * 0.36); };
   const pts = r.pins.map(p => ({ ...p })); const rad = 2.4 * m;
   for (let i = 0; i < pts.length; i++) for (let j = 0; j < i; j++) if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) < rad * 2.1) { pts[i].x += rad * 2.1; j = -1; }
   for (const p of pts) if (p.front) pinAt(pic.x + p.x, pic.y + p.y, p.o.n, p.o.group, rad);
@@ -3057,7 +2951,7 @@ function drawSheet(lg1, lg2) {
   const who = (() => { try { return localStorage.getItem('fur4d.by') || ''; } catch (e) { return ''; } })();
   const rows = [
     ['Project', 'Al-Furaih Villa (25008)', 'View', viewTitle()],
-    ['Programme', `AHB dashboard, data date ${fmtD(DATA.dataDate, true)} (${DATA.live && !DATA.fail ? 'read live' : DATA.source === 'lastGood' ? 'last good copy' : 'saved copy'})${orderOn() ? ', dates in site order' : ''}`, 'Floors', fl],
+    ['Programme', `AHB dashboard, data date ${fmtD(DATA.dataDate, true)} (${DATA.live && !DATA.fail ? 'read live' : DATA.source === 'lastGood' ? 'last good copy' : 'saved copy'})`, 'Floors', fl],
     ['Site updates', DATA.siteUsed.length ? `${plural(DATA.siteUsed.length, 'update')}, latest ${fmtD(DATA.asOf, true)}` : 'None after the data date', 'Model', `${String(M.info.source || '').replace(/\.rvt$/i, '')}${parseIso(M.info.exported) != null ? `, exported ${fmtD(parseIso(M.info.exported), true)}` : ''}`],
     ['Issued', `${fmtD(Date.now(), true)} ${fmtTime(Date.now())}`, 'Prepared by', who],
   ];
@@ -3176,19 +3070,12 @@ function play(on) {
 }
 
 /* ---------- Focus helpers ---------- */
-function rerenderLists() { renderModeBody(); renderChanges(); renderSleeves(); renderSite(); renderChecks(); renderCard(); }
+function rerenderLists() { renderModeBody(); renderChanges(); renderSleeves(); renderSite(); renderProblems(); renderCard(); }
 function focusItems(keys, label, extra = {}) {
   S.hl = null; S.focusCheck = null; S.legendFilter = null;
   S.focus = new Set(keys); S.focusLabel = label; S.focusAct = extra.act || null; S.focusItem = extra.item || null; S.focusSite = extra.site ?? null;
   paint(); rerenderLists();
   flyToElements(keys.flatMap(k => WORK[k].els));
-}
-function showCheck(c) {
-  S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.legendFilter = null;
-  S.hl = { map: new Map([...c.x.map(k => [k, c.legend[0][0]]), ...c.y.map(k => [k, c.legend[1]?.[0] || '--next'])]), label: c.title, legend: c.legend };
-  S.focusCheck = c.id;
-  paint(); rerenderLists();
-  flyToElements([...S.hl.map.keys()].flatMap(k => WORK[k].els));
 }
 function clearFocus() {
   S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.focusCheck = null; S.hl = null; S.legendFilter = null;
@@ -3210,7 +3097,7 @@ function toggleWeek(on = !S.weekFocus, win) {
   if (win) S.win = win;
   S.weekFocus = on;
   if (on) { S.mode = 'status'; S.changeFocus = false; S.sleeveFocus = false; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; S.sel = -1; play(false); }
-  renderAll(); if (on) setPanelTab('plan');
+  renderAll(); if (on) setPanelTab('sum', { keepScroll: true });
   if (on && S.pins?.length) { flyToElements(S.pins.flatMap(o => o.w.els)); showStage(); }
 }
 async function toggleChanges(on = !S.changeFocus) {
@@ -3220,13 +3107,13 @@ async function toggleChanges(on = !S.changeFocus) {
     S.mode = 'status'; S.weekFocus = false; S.sleeveFocus = false; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; S.sel = -1; play(false);
   }
   S.changeFocus = on;
-  renderAll(); if (on) setPanelTab('prog');
+  renderAll(); if (on) setPanelTab('sum', { keepScroll: true });
   if (on && S.pins?.length) { flyToElements(S.pins.flatMap(o => o.w.els)); showStage(); }
 }
 function toggleDelays(on = !S.delayFocus) {
   S.delayFocus = on;
   if (on) { S.mode = 'pva'; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; S.sel = -1; play(false); }
-  renderAll(); if (on) setPanelTab('plan');
+  renderAll(); if (on) setPanelTab('sum', { keepScroll: true });
   if (on && S.pins?.length) { flyToElements(S.pins.flatMap(o => o.w.els)); showStage(); }
 }
 function delaysText() {
@@ -3279,15 +3166,10 @@ function openSiteForm(key) {
 /* ---------- Link to this view: the view is kept in the address after # ---------- */
 function viewHash() {
   const p = new URLSearchParams();
-  if (S.mode !== 'status') p.set('view', S.mode);
+  const v = curView(); if (v !== 'three') p.set('view', v);
   if (S.floor !== 'ALL') p.set('floor', S.floor);
   if (S.only) p.set('only', '1');
-  if (S.win !== 'next') p.set('week', S.win);
-  if (S.order !== 'site') p.set('order', 'programme');
-  if (weekOn()) p.set('focus', 'week');
   if (delayOn()) p.set('focus', 'delays');
-  if (changeOn()) p.set('focus', 'done');
-  if (sleeveOn()) p.set('focus', 'sleeves');
   if (sleeveOn() && S.selSleeve >= 0) p.set('sv', SLV.list[S.selSleeve].id);
   if (S.mode === 'time' && S.t != null) p.set('date', isoDay(S.t));
   if (coordOn() && S.strSee) p.set('see', '1');
@@ -3306,12 +3188,15 @@ function saveHash() {
 }
 function readHash() { // returns the camera to restore, if any
   let p; try { p = new URLSearchParams(location.hash.replace(/^#/, '')); } catch (e) { return null; }
-  if (['status', 'pva', 'time', 'coord'].includes(p.get('view'))) S.mode = p.get('view');
+  // v11 names the view (Next 3 weeks when none); links made before named a mode and a focus
+  const fo = p.get('focus'), old = { week: p.get('week') === 'three' ? 'three' : 'next', done: 'done', sleeves: 'sleeves', delays: 'pva' }[fo];
+  const v = ['site', 'next', 'three', 'done', 'sleeves', 'pva', 'time', 'coord'].includes(p.get('view')) ? p.get('view') : old || 'three';
+  S.mode = ['pva', 'time', 'coord'].includes(v) ? v : 'status';
+  S.weekFocus = v === 'next' || v === 'three'; S.win = v === 'next' ? 'next' : 'three';
+  S.delayFocus = fo === 'delays' && S.mode === 'pva'; S.changeFocus = v === 'done'; S.sleeveFocus = v === 'sleeves';
   S.strSee = p.get('see') === '1'; S.cSlvOff = p.get('sl') === '0'; S.mepOff = new Set((p.get('off') || '').split('.').filter(k => /^(MDR|MWS|MHV|ELP|ELC)$/.test(k)));
   if (PKG[p.get('floor')]) S.floor = p.get('floor');
   S.only = p.get('only') === '1'; $('#tOnly').checked = S.only;
-  if (['this', 'next', 'three'].includes(p.get('week'))) S.win = p.get('week');
-  S.weekFocus = p.get('focus') === 'week'; S.delayFocus = p.get('focus') === 'delays'; S.changeFocus = p.get('focus') === 'done'; S.sleeveFocus = p.get('focus') === 'sleeves';
   const sv = SLV.list.findIndex(x => x.id === p.get('sv')); if (S.sleeveFocus && sv >= 0) S.selSleeve = sv;
   const d = parseIso(p.get('date')); if (d != null) S.t = Math.max(DATA.start, Math.min(DATA.end, d));
   const el = +p.get('el'); if (el) { const e = M.els.find(x => x.id === el); if (e) S.sel = e.n; }
@@ -3324,13 +3209,20 @@ const T_COPIED = () => L('List copied. Paste it into WhatsApp, Teams or an email
 const T_NOCOPY = () => L('Copy did not work in this browser.', 'لم ينجح النسخ في هذا المتصفح.');
 function bind() {
   document.querySelector('.tabs').addEventListener('click', e => {
-    const b = e.target.closest('button[data-mode]'); if (!b) return;
-    S.mode = b.dataset.mode; S.legendFilter = null; S.hl = null; S.focusCheck = null; play(false);
-    if (S.mode === 'time' && S.t == null) S.t = DATA.asOf;
-    renderAll();
-    if (coordOn()) { setPanelTab('sum', { keepScroll: true }); if (S.floor !== 'ALL' && MEP) coordFly(); }
-    const tb = b.parentElement; if (tb.scrollWidth > tb.clientWidth + 1) b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); // phones: the tab row scrolls
+    if (e.target.closest('#bMore')) { openMore(); return; }
+    const b = e.target.closest('button[data-view]'); if (!b) return;
+    setView(b.dataset.view);
+    const tb = b.closest('.tabs'); if (tb.scrollWidth > tb.clientWidth + 1) b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); // phones: the tab row scrolls
   });
+  $('#moreMenu').addEventListener('click', e => { const b = e.target.closest('button[data-view]'); if (b) { setView(b.dataset.view); $('#bMore').focus({ preventScroll: true }); } });
+  $('#moreMenu').addEventListener('keydown', e => {
+    const items = [...$('#moreMenu').querySelectorAll('button:not([hidden])')], i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
+    else if (e.key === 'Tab') closeMore();
+  });
+  document.addEventListener('pointerdown', e => { if (!$('#moreMenu').hidden && !e.target.closest('#moreMenu,#bMore')) closeMore(); });
+  window.addEventListener('resize', closeMore);
   $('#legend').addEventListener('click', e => { const li = e.target.closest('li[data-k]'); if (li) toggleLegend(li.dataset.k); });
   $('#stamp').addEventListener('click', e => {
     const b = e.target.closest('button[data-k]'); if (b) { toggleLegend(b.dataset.k); return; }
@@ -3340,7 +3232,6 @@ function bind() {
     if (e.target.closest('button[data-cslv]')) { S.cSlvOff = !S.cSlvOff; if (S.selSleeve >= 0) { S.selSleeve = -1; renderCard(); } paint(); saveHash(); }
   });
   $('#legend').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('li[data-k]')) { e.preventDefault(); e.target.click(); } });
-  $('#warn').addEventListener('click', () => { const d = $('#checksBox'); setPanelTab(tabOf(d)); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); d.querySelector('#checksSec button')?.focus({ preventScroll: true }); });
   $('#pbar').addEventListener('click', e => { const b = e.target.closest('button[data-ptab]'); if (b) setPanelTab(b.dataset.ptab); });
   $('#pbar').addEventListener('keydown', e => {
     const tabs = [...document.querySelectorAll('#pbar [data-ptab]')].filter(b => !b.hidden);
@@ -3352,18 +3243,14 @@ function bind() {
     const t = e.target;
     const open = t.closest('[data-open]');
     if (open) { e.preventDefault(); const d = document.getElementById(open.dataset.open); setPanelTab(tabOf(d) || S.ptab); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
-    const gl = t.closest('button[data-glance]');
-    if (gl) { const k = gl.dataset.glance; if (k === 'done') toggleChanges(!changeOn()); else if (k === 'sleeves') toggleSleeves(!sleeveOn()); else toggleWeek(!(weekOn() && S.win === k), k); return; }
-    const ord = t.closest('button[data-order]');
-    if (ord) { setOrder(ord.dataset.order); return; }
+    const pb = t.closest('button[data-pb]');
+    if (pb) { showProblem(pb.dataset.pb); return; }
     if (t.closest('[data-clear]')) { clearFocus(); return; }
     const win = t.closest('button[data-win]');
     if (win) { S.win = win.dataset.win; renderModeBody(); paint(); saveHash(); return; }
     if (t.closest('button[data-copy]')) { const ok = await copyText(listText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
-    if (t.closest('button[data-week]')) { toggleWeek(); return; }
     if (t.closest('button[data-delays]')) { toggleDelays(); return; }
-    if (t.closest('button[data-changes]')) { toggleChanges(); return; }
-    if (t.closest('button[data-sleeves]')) { toggleSleeves(); return; }
+    if (t.closest('button[data-changes]')) { setView('done'); return; }
     if (t.closest('button[data-copy-week]')) { if (!PREV || PREV.forDate !== DATA.dataDate) await loadPrev(); const ok = await copyText(weeklyText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
     if (t.closest('button[data-copy-sleeves]')) { const ok = await copyText(sleevesText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
     if (t.closest('button[data-copy-delays]')) { const ok = await copyText(delaysText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
@@ -3376,8 +3263,6 @@ function bind() {
     if (pf) { const k = pf.dataset.pfloor; S.floor = S.floor === k ? 'ALL' : k; renderFloors(); renderFloorProgress(); paint(); saveHash(); if (coordOn()) { renderCoordSec(); coordFly(); } showStage(); return; }
     if (t.closest('[data-mepall]')) { S.mepSys = null; S.mepCol = null; paint(); renderCoordSec(); renderCard(); return; }
     if (t.closest('[data-mepretry]')) { renderAll(); return; }
-    const zc = t.closest('button[data-zoomcheck]');
-    if (zc) { const c = CHECKS.find(x => x.id === zc.dataset.zoomcheck); if (c) { showCheck(c); showStage(); } return; }
     if (t.closest('button[data-draft-copy]')) { const ok = await copyText(draftLines().join('\n')); toast(ok ? L('Copied. Paste at the end of site-updates.csv on GitHub.', 'تم النسخ. الصقه في نهاية site-updates.csv على GitHub.') : T_NOCOPY()); return; }
     if (t.closest('button[data-draft-dl]')) { downloadSiteFile(); return; }
     if (t.closest('button[data-draft-clear]')) { clearDrafts(); return; }
@@ -3393,13 +3278,6 @@ function bind() {
       if (!keys.length) { toast(L('This update has no elements in the structural model.', 'لا توجد لهذا التحديث عناصر في النموذج الإنشائي.')); return; }
       focusItems(keys, `${L('Site update', 'تحديث الموقع')} ${fmtD(u.t)}`, { site: i }); showStage(); return;
     }
-    const chk = t.closest('button[data-check]');
-    if (chk) {
-      const c = CHECKS.find(x => x.id === chk.dataset.check); if (!c) return;
-      if (S.focusCheck === c.id) { clearFocus(); return; }
-      if (c.x.length + c.y.length === 0) { toast(L('This check has no elements in the model.', 'لا توجد لهذا التدقيق عناصر في النموذج.')); return; }
-      showCheck(c); showStage(); return;
-    }
   });
   $('#siteForm').addEventListener('submit', e => { e.preventDefault(); addDraft(); });
   $('#siteAdd').addEventListener('toggle', () => { if ($('#siteAdd').open) fillSiteForm(); });
@@ -3407,10 +3285,6 @@ function bind() {
     const b = e.target.closest('[data-pin]'); if (!b) return;
     const k = b.dataset.pin; focusItems([k], itemLabel(WORK[k]), { item: k });
   });
-  $('#bWeek').addEventListener('click', () => toggleWeek(!(S.weekFocus && S.win === 'next'), 'next'));
-  $('#bLook').addEventListener('click', () => toggleWeek(!(S.weekFocus && S.win === 'three'), 'three'));
-  $('#bDone').addEventListener('click', () => toggleChanges());
-  $('#bSleeve').addEventListener('click', () => toggleSleeves());
   const copyLink = async () => {
     const ok = await copyText(shareUrl());
     toast(!ok ? T_NOCOPY() : topLevel && /^https?:/.test(location.href) ? L('Link to this view copied.', 'نُسخ رابط هذا العرض.') : L('Link copied. It opens this view once the 4D is on GitHub.', 'نُسخ الرابط. سيفتح هذا العرض بعد رفع النموذج على GitHub.'));
@@ -3465,6 +3339,7 @@ function bind() {
   });
   window.addEventListener('keydown', e => {
     if (guideStep >= 0 && e.key === 'Escape') { closeGuide(); return; }
+    if (e.key === 'Escape' && !$('#moreMenu').hidden) { closeMore(); $('#bMore').focus({ preventScroll: true }); return; }
     if (document.querySelector('dialog[open]')) return; // Escape closes the open card by itself
     if (e.key === 'Escape') { if (S.sel >= 0 || S.selSleeve >= 0) select(-1); else if (S.focus || S.hl || S.legendFilter) clearFocus(); }
     if (S.mode === 'time' && !e.target.closest('input,textarea')) {
@@ -3518,7 +3393,7 @@ function setLang(l) {
   applyLang();
   if (!DATA || !M || !three) return;
   reparseFiles(); applySite(); CHECKS = computeChecks();
-  if (S.focusCheck) { const c = CHECKS.find(x => x.id === S.focusCheck); if (c && S.hl) S.hl = { ...S.hl, label: c.title, legend: c.legend }; }
+  if (S.focusCheck && S.hl) { const p = [...problemList(), ...plannerList()].find(x => x.id === S.focusCheck); if (p?.keys?.length) S.hl = hlOf(p); else { S.hl = null; S.focusCheck = null; } }
   if (S.focusAct) { const a = DATA.acts.get(S.focusAct); if (a) S.focusLabel = `${a.short} ${aName(a)}`; }
   else if (S.focusItem) S.focusLabel = itemLabel(WORK[S.focusItem]);
   else if (S.focusSite != null) { const u = DATA.siteActive[S.focusSite]; if (u) S.focusLabel = `${L('Site update', 'تحديث الموقع')} ${fmtD(u.t)}`; }
@@ -3531,18 +3406,18 @@ function setLang(l) {
 }
 
 /* ---------- First-time guide: three short steps, shown once on each device ---------- */
-const GUIDE_KEY = 'fur4d.guide';
+const GUIDE_KEY = 'fur4d.guide.v11';
 let guideStep = -1, guideBack = null, guideSeenHere = false;
 const GUIDE = [
   { target: () => $('#stage'), title: () => L('Turn and zoom the building', 'دوّر المبنى وكبّره'),
     body: () => L('Drag to turn it. Scroll or pinch to zoom, and drag with the right button or two fingers to move it. The floor buttons on the model show the building up to one floor.',
       'اسحب لتدويره. استخدم عجلة الفأرة أو إصبعين للتكبير، واسحب بالزر الأيمن أو بإصبعين لتحريكه. أزرار الأدوار على النموذج تعرض المبنى حتى دور معيّن.') },
-  { target: () => $('.tabs'), extra: () => $('#lens'), title: () => L('Pick a view', 'اختر طريقة العرض'),
-    body: () => L('Site status shows what is built today. Plan vs actual shows what is late. 4D timeline plays the programme day by day. Coordination shows the structure with the MEP models. Last week, Next week, 3 weeks and Sleeves, at the top of the model, number the work to look at. The key on the model explains each colour: tap one to show only those.',
-      '«حالة الموقع» تعرض ما نُفّذ حتى اليوم، و«المخطط والفعلي» يعرض المتأخر، و«الخط الزمني 4D» يشغّل البرنامج يوماً بيوم، و«التنسيق» يعرض الهيكل الإنشائي مع نماذج MEP. وأزرار «الأسبوع الماضي» و«الأسبوع القادم» و«3 أسابيع» و«الجلب» أعلى النموذج ترقّم الأعمال المطلوب متابعتها. ويشرح المفتاح على النموذج كل لون: اضغط على أي لون لإظهار عناصره فقط.') },
+  { target: () => $('.tabs'), title: () => L('Pick a view', 'اختر طريقة العرض'),
+    body: () => L("Next 3 weeks opens first: what is built in green, the coming weeks in blue, overdue work in red. Site now shows what is built today, and Next week only next week's work. More views has Last week, MEP sleeves, Plan vs actual, the 4D timeline and Coordination. The key on the model explains each colour: tap one to show only those.",
+      '«الأسابيع الثلاثة القادمة» يُفتح أولاً: المنفّذ بالأخضر، والأسابيع القادمة بالأزرق، والمتأخر بالأحمر. «الموقع الآن» يعرض ما نُفّذ حتى اليوم، و«الأسبوع القادم» أعمال الأسبوع القادم فقط. وفي «عروض أخرى»: الأسبوع الماضي، وجلب MEP، والمخطط والفعلي، والخط الزمني 4D، والتنسيق. ويشرح المفتاح على النموذج كل لون: اضغط على أي لون لإظهار عناصره فقط.') },
   { target: () => $('#pbar'), title: () => L('The side panel', 'اللوحة الجانبية'),
-    body: () => L('Summary has the headline figures and the coming weeks. Progress has the S-curve and what changed. Programme has the look-ahead lists, the work order and the checks. Sleeves lists the MEP sleeves. More has the full colour list, site updates, search and data health.',
-      '«الملخص» فيه الأرقام الرئيسية والأسابيع القادمة. «الإنجاز» فيه منحنى S وما تغيّر. «البرنامج» فيه قوائم الأعمال القادمة وترتيب العمل والتدقيق. «الجلب» فيه جلب الأعمال الكهروميكانيكية. «المزيد» فيه قائمة الألوان كاملة وتحديثات الموقع والبحث وسلامة البيانات.') },
+    body: () => L('Summary has three headline figures, the problems to look at (Show puts one on the model) and the list for the view on the model. Progress has the S-curve and what changed. Details has the colours, site updates, search and how the 4D is kept up to date.',
+      '«الملخص» فيه ثلاثة أرقام رئيسية، والمشكلات التي تحتاج متابعة (زر «اعرض» يُظهر كل واحدة على النموذج)، وقائمة العرض الحالي. «الإنجاز» فيه منحنى S وما تغيّر. «التفاصيل» فيه الألوان وتحديثات الموقع والبحث وطريقة إبقاء النموذج محدّثاً.') },
   { target: () => $('#stage'), title: () => L('Tap any element', 'اضغط على أي عنصر'),
     body: () => L('Tap a column, beam or slab to see its activities, dates and progress, with WIR, MIR and photo links. Reset brings the whole building back.',
       'اضغط على عمود أو كمرة أو بلاطة لترى أنشطتها وتواريخها ونسبة إنجازها، مع روابط طلبات الفحص WIR وMIR والصور. زر «إعادة الضبط» يعيد المبنى كاملاً.') },
@@ -3600,9 +3475,8 @@ function placeGuide() {
 
 /* ---------- Live refresh ---------- */
 async function refresh(asked = false) {
-  const [r, site, docs, sreg, logic] = await Promise.all([loadLive(), loadSiteFile(), loadDocsFile(), loadSleeveReg(), LOGIC ? null : loadLogic()]);
-  if (logic) LOGIC = logic; // logic.json did not load when the page opened: site order comes in now
-  const siteChanged = site.text !== SITEINFO.text || docs.text !== DOCS.text || sreg.text !== SLV.text || !!logic;
+  const [r, site, docs, sreg] = await Promise.all([loadLive(), loadSiteFile(), loadDocsFile(), loadSleeveReg()]);
+  const siteChanged = site.text !== SITEINFO.text || docs.text !== DOCS.text || sreg.text !== SLV.text;
   DOCS = docs; Object.assign(SLV, sreg); parseSleeveReg();
   let next = null;
   if (r.D) { saveLastGood(r.D, r.source); next = prepData(r.D, true, r.source); }
@@ -3613,7 +3487,7 @@ async function refresh(asked = false) {
     DATA.fail = { ...r, at: DATA.fail?.at || Date.now(), last: Date.now() };
   }
   if (dashChanged || siteChanged) {
-    if (dashChanged) { const newWeek = next.dataDate !== DATA.dataDate; DATA = next; if (newWeek) { PREV = null; loadPrev().then(() => { renderChanges(); renderGlance(); if (S.mode === 'status') { renderModeBody(); paint(); } }); } }
+    if (dashChanged) { const newWeek = next.dataDate !== DATA.dataDate; DATA = next; if (newWeek) { PREV = null; loadPrev().then(() => { renderChanges(); if (S.mode === 'status') { renderModeBody(); paint(); } }); } }
     SITE = site.updates; SITEINFO = site; applySite(); CHECKS = computeChecks();
     S.t = Math.max(DATA.start, Math.min(DATA.end, S.t ?? DATA.asOf));
     renderAll(); renderFoot();
@@ -3632,17 +3506,15 @@ async function main() {
   const T = { t0: performance.now() }; window.__4d.t0 = T.t0;
   const step = (f, text) => { bar.style.width = Math.round(f * 100) + '%'; if (text) lab.textContent = text; };
   try {
-    const [model, data, site, docs, sleeves, sreg, logic] = await Promise.all([
+    const [model, data, site, docs, sleeves, sreg] = await Promise.all([
       loadModel(f => step(f * 0.85, `${L('Loading the structure…', 'جارٍ تحميل الهيكل…')} ${Math.round(f * 100)}%`)).then(m => { T.model = performance.now(); return m; }),
       loadData().then(d => { T.data = performance.now(); return d; }),
       loadSiteFile(),
       loadDocsFile(),
       loadSleeves(),
       loadSleeveReg(),
-      loadLogic(),
     ]);
-    M = model; DATA = data; LOGIC = logic; SITE = site.updates; SITEINFO = site; DOCS = docs; DRAFTS = loadDrafts();
-    try { if (/^prog/.test(new URLSearchParams(location.hash.replace(/^#/, '')).get('order') || '')) S.order = 'prog'; } catch (e) { /* no hash */ }
+    M = model; DATA = data; SITE = site.updates; SITEINFO = site; DOCS = docs; DRAFTS = loadDrafts();
     prepSweep();
     Object.assign(SLV, sleeves, sreg); placeSleeves(); parseSleeveReg();
     step(0.9, L('Building the 3D view…', 'جارٍ تجهيز العرض ثلاثي الأبعاد…'));
@@ -3652,13 +3524,13 @@ async function main() {
     const cam = readHash();
     if (S.changeFocus) await loadPrev();
     bind(); renderMapping(); renderFoot(); renderAll();
-    setPanelTab(lensTab() || (S.mode !== 'status' && S.mode !== 'coord' ? 'plan' : 'sum'), { keepScroll: true });
+    setPanelTab('sum', { keepScroll: true });
     if (cam) moveCamera(new THREE.Vector3(cam[0], cam[1], cam[2]), new THREE.Vector3(cam[3], cam[4], cam[5]), false);
-    else if (pinsOn() && S.pins?.length) flyToElements(S.pins.flatMap(o => o.w.els));
+    else if (pinsOn() && S.pins?.length && /[#&](view|focus)=/.test(location.hash)) flyToElements(S.pins.flatMap(o => o.w.els)); // a shared view; the plain link shows the whole building
     msg.hidden = true; T.ready = performance.now();
     window.__4d.timing = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, Math.round(v - T.t0)]));
     if (DATA.live || DATA.fail || liveExpected()) setInterval(refresh, REFRESH_MINUTES * 60000);
-    if (!PREV) setTimeout(() => loadPrev().then(() => { renderChanges(); renderGlance(); if (S.mode === 'status') renderModeBody(); }), 1200); // for "What changed this week"
+    if (!PREV) setTimeout(() => loadPrev().then(() => { renderChanges(); if (S.mode === 'status') renderModeBody(); }), 1200); // for "What changed this week"
     if (!guideSeen()) setTimeout(() => { if (guideStep < 0 && !document.querySelector('dialog[open]')) openGuide(0); }, 700);
   } catch (err) {
     console.error(err);
@@ -3678,6 +3550,6 @@ $('#top').addEventListener('click', e => {
   if (t.closest('#bTheme')) { setTheme(THEME === 'dark' ? 'light' : 'dark'); return; }
   if (t.closest('#bRefresh')) refreshNow();
 });
-window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get LOGIC() { return LOGIC; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, setOrder };
+window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, curView, setView, problemList, plannerList };
 applyLang();
 main();

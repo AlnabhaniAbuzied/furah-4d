@@ -13,9 +13,9 @@
    JetBrains Mono for every figure, date and code; small uppercase spaced labels; thin rules; square corners;
    one pale-yellow main button. Dark unless the person picks light, as on the dashboard.
    PICTURE: the structure itself, full height, coloured by the live programme; everything else is the legend beside it.
-   LAYOUT: the bar on top; a control rail on the left (370px) with the title, a tab bar (Summary, Progress, Programme,
-   Sleeves, More) and the chosen section; the model on the right under its view tabs, with its colour key in the
-   stamp at the top. Under 760px: the bar, then the model with its tabs, then the rail. */
+   LAYOUT: the bar on top; a control rail on the left (370px) with the title, a tab bar (Summary, Progress, Details)
+   and the chosen section; the model on the right under its views (Site now, Next week, Next 3 weeks, More views),
+   with its colour key in the stamp at the top. Under 760px: the bar, then the model with its views, then the rail. */
 :root{color-scheme:dark;
   --sans:Inter,"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
   --mono:"JetBrains Mono","IBM Plex Sans Arabic",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
@@ -27,9 +27,10 @@
   --bad:light-dark(#c0362c,#f2766b);--bad-ink:light-dark(#ffffff,#0b0b0b);--good:light-dark(#1d7a4b,#5fd08f);--warnc:light-dark(#8a6500,#f2d27a);
   --built:#2f8f5b;--form:#e3b23c;--rebar:#e8772e;--cast:#c4552b;--next:#2f6fdc;--late:#d64545;
   --ghost:light-dark(#aeb3b8,#5a636b);--focus:#2f6fdc;--before:light-dark(#c4c9cd,#525b63);
-  --wk1:#2f6fdc;--wk2:#d28e05;--wk3:#00a888;
+  --wk1:light-dark(#1757ac,#84b9f3);--wk2:#2f7fe0;--wk3:light-dark(#6aabf1,#1757ac);
   --concrete:light-dark(#c9c7c1,#9b9993)}
 :root[data-theme=light]{color-scheme:light}
+:root[lang=ar]{--mono:"JetBrains Mono","IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--sans);overflow:hidden;display:flex;flex-direction:column;height:100vh;height:100dvh;-webkit-font-smoothing:antialiased}
@@ -90,25 +91,37 @@ button,input,select{font:inherit;color:inherit}
 .stage{position:relative;overflow:hidden;--tlh:0px;flex:1;min-height:0}
 #c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #c:active{cursor:grabbing}
-.tabs{display:flex;gap:26px}
+.tabs,.tabs .vt{display:flex;gap:26px}
+.tabs .vt{gap:inherit}
 .tabs button{flex:none;border:0;border-bottom:2px solid transparent;border-radius:0;background:none;padding:15px 0 13px;margin-bottom:-1px;font-size:14.5px;color:var(--mute);cursor:pointer;white-space:nowrap}
 .tabs button:hover{color:var(--ink)}
 .tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink);font-weight:500}
 .tabs button:focus-visible{outline-offset:-2px}
+.tabs .s{display:none}
+.tabs .more{display:inline-flex;align-items:center;gap:6px}
+.tabs .more svg{width:10px;height:10px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.tabs .more[aria-expanded=true]{color:var(--ink)}
+.tabs .more[aria-expanded=true] svg{transform:rotate(180deg)}
+.tabs .more.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:500}
+.menu{position:absolute;z-index:8;display:grid;width:max-content;min-width:240px;max-width:min(320px,calc(100vw - 16px));padding:4px;background:var(--raise);border:1px solid var(--edge);border-radius:2px;box-shadow:0 12px 32px rgb(0 0 0 / .28)}
+.menu[hidden]{display:none}
+.menu button{all:unset;box-sizing:border-box;display:grid;gap:2px;padding:8px 10px 9px;cursor:pointer;border-inline-start:2px solid transparent;border-radius:1px}
+.menu button[hidden]{display:none}
+.menu button:hover{background:var(--chip)}
+.menu button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.menu button[aria-checked=true]{background:var(--chip);border-inline-start-color:var(--ink)}
+.menu b{font-size:14px;font-weight:600;line-height:1.3}
+.menu small{font-size:12px;line-height:1.35;color:var(--mute)}
 .tools{display:flex;gap:8px;align-items:center;padding:9px 0}
 .tools button{border:1px solid var(--edge);background:var(--panel);color:var(--ink);border-radius:2px;padding:6px 12px;font-weight:500;font-size:13px;cursor:pointer;min-height:34px;white-space:nowrap}
 .tools button:hover{border-color:var(--ink)}
 .tools button[aria-pressed=true]{background:var(--chip-on);color:var(--chip-on-ink);border-color:var(--chip-on)}
 .tools button[hidden]{display:none}
 .tools .ic{display:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.lens{display:inline-flex;border:1px solid var(--edge);border-radius:2px;overflow:hidden}
-.lens[hidden]{display:none}
-.tools .lens button{border:0;border-radius:0;min-height:32px}
-.tools .lens button + button{border-inline-start:1px solid var(--edge)}
 /* title block */
 .eyebrow{margin:0 0 8px;font-size:11px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
 h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em}
-.pmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:12px 0 0;font-size:13px;color:var(--mute)}
+.pmeta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0;font-size:13px;color:var(--mute)}
 .pmeta b{color:var(--ink);font-weight:600}
 .box{display:inline-block;font:500 11px/1 var(--mono);padding:3px 5px;margin-inline-start:6px;border:1px solid var(--line);border-radius:2px;color:var(--faint);vertical-align:1px}
 .box[hidden],#mExp[hidden]{display:none}
@@ -124,20 +137,18 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em
 .badge.live .stag{color:var(--good)}
 .badge.warn .stag{color:var(--bad)}
 .badge .mono{color:var(--ink)}
-.links .hlink{color:var(--bad);font-weight:500}
-.links .hlink[hidden]{display:none}
 .banner{padding:10px 12px;background:var(--chip);border:1px solid var(--line);border-radius:2px;font-size:13px;line-height:1.5;color:var(--mute)}
 .banner.bad{border-color:color-mix(in srgb,var(--bad) 60%,transparent)}
 .banner b{display:block;font-size:13.5px;font-weight:600;color:var(--ink);margin-bottom:2px}
 .banner a{color:var(--ink);font-weight:500;text-underline-offset:3px}
 .banner[hidden]{display:none}
 /* KPI strip */
-.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-bottom:1px solid var(--line);margin-top:-18px}
-.kpi{padding:12px 12px 13px;border-top:1px solid var(--line);display:flex;flex-direction:column;align-items:flex-start}
-.kpi:nth-child(-n+2){border-top:0}
-.kpi:nth-child(odd){padding-inline-start:0}
-.kpi:nth-child(even){border-inline-start:1px solid var(--line);padding-inline-end:0}
-.kpi .kl{font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);line-height:1.3}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--line);margin-top:-18px}
+.kpi{padding:12px 10px 13px;display:flex;flex-direction:column;align-items:flex-start}
+.kpi:first-child{padding-inline-start:0}
+.kpi:last-child{padding-inline-end:0}
+.kpi + .kpi{border-inline-start:1px solid var(--line)}
+.kpi .kl{font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);line-height:1.3;min-height:2.6em}
 .kpi .kt.good{color:var(--good)}
 .kpi .kt{margin-top:5px;font:600 10px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;padding:3px 5px;border:1px solid currentColor;border-radius:2px;color:var(--bad);white-space:nowrap}
 .kpi .kt.none{visibility:hidden}
@@ -159,34 +170,11 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em
 .ptab[hidden]{display:none}
 .ptab > .sec,.ptab > details{border-top:1px solid var(--line);padding-top:16px}
 .ptab > :first-child{border-top:0;padding-top:0}
+.ptab > .pbs{border-top:0;padding-top:2px}
 .panel > [hidden],.ptab > [hidden]{display:none}
-/* the Summary's week-by-week rows: each opens its view on the model */
-.glance h2{margin-bottom:6px}
-.ptab > .glance{border-top:0;padding-top:2px}
-.gl{all:unset;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) auto 16px;gap:3px 10px;width:100%;padding:10px 8px 11px;cursor:pointer;border-bottom:1px solid var(--line);border-inline-start:2px solid transparent;align-items:baseline}
-.gl:first-of-type{border-top:1px solid var(--line)}
-.gl:hover{background:var(--chip)}
-.gl[aria-pressed=true]{background:var(--chip);border-inline-start-color:var(--ink)}
-.gl:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.gl .gk{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--ink);display:inline-flex;align-items:center;gap:7px}
-.gl .gk i{width:10px;height:10px;border-radius:1px;flex:none}
-.gl .gd{font:400 11.5px/1.3 var(--mono);color:var(--faint);white-space:nowrap}
-.gl .ga{grid-row:1/3;grid-column:3;align-self:center;color:var(--mute);font-size:15px;text-align:end}
-.gl:hover .ga{color:var(--ink)}
-[dir=rtl] .gl .ga{transform:scaleX(-1);text-align:start}
-.gl .gv{grid-column:1/3;font-size:13.5px;line-height:1.45;color:var(--mute)}
-.gl .gv b{color:var(--ink);font-weight:600}
-.gl .gv .late{font-weight:500}
 .sec h2{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
 .sec h2 small{font-weight:400;color:var(--faint);font-size:12px;letter-spacing:0;text-transform:none}
 .hint{color:var(--mute);font-size:12.5px;line-height:1.45;margin:8px 0 0}
-.warn{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;padding:10px 12px;border:1px solid var(--bad);border-radius:2px;cursor:pointer;font-size:13px;line-height:1.45;color:var(--mute)}
-.warn:hover{background:color-mix(in srgb,var(--bad) 7%,transparent)}
-.warn:focus-visible{outline:2px solid var(--focus)}
-.warn[hidden]{display:none}
-.warn .ic,.chk .ic{width:18px;height:18px;border-radius:2px;background:var(--bad);color:var(--bad-ink);display:grid;place-items:center;font:700 11.5px/1 var(--mono);margin-top:1px}
-.warn b{display:block;color:var(--ink);font-weight:600}
-.warn u{color:var(--ink);text-decoration:underline;text-underline-offset:3px;font-weight:500}
 .legend{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .legend li{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 8px;cursor:pointer;border-inline-start:2px solid transparent;font-size:13.5px;line-height:1.4}
 .legend li:hover{background:var(--chip)}
@@ -207,14 +195,6 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em
 .late{color:var(--bad);font-weight:500}
 .tag{display:inline-block;font:600 10px/1.6 var(--mono);letter-spacing:.04em;text-transform:uppercase;padding:0 5px;border:1px solid currentColor;border-radius:2px;color:var(--good);vertical-align:1px}
 .empty{color:var(--mute);font-size:13px;margin:0}
-.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--edge);border-radius:2px;margin-bottom:10px;overflow:hidden}
-.seg button{border:0;background:transparent;padding:6px 4px;font-size:13px;font-weight:500;cursor:pointer;min-height:46px;line-height:1.2;color:var(--mute)}
-.seg button + button{border-inline-start:1px solid var(--edge)}
-.seg button:hover{color:var(--ink)}
-.seg button small{display:block;font:400 11px/1.3 var(--mono);color:var(--faint);margin-top:3px}
-.seg button[aria-pressed=true]{background:var(--chip-on);color:var(--chip-on-ink)}
-.seg button[aria-pressed=true] small{color:inherit;opacity:.72}
-.seg.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .was{color:var(--faint)}
 .sum{font-size:13px;margin:0 0 8px;line-height:1.5;color:var(--mute)}
 .acts-row{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}
@@ -305,15 +285,6 @@ details.more .svtags{display:inline-flex;margin:0}
 [dir=rtl] .probs{padding:8px 26px 8px 10px}
 .tg{display:flex;align-items:center;gap:10px;font-size:13.5px;cursor:pointer}
 .tg input{width:17px;height:17px;accent-color:var(--ink);flex:none}
-.chk{list-style:none;margin:0;padding:0;display:grid;gap:2px}
-.chk li > button[data-check]{all:unset;box-sizing:border-box;display:grid;grid-template-columns:18px minmax(0,1fr);gap:3px 10px;width:100%;padding:8px;cursor:pointer;align-items:start;font-size:13px;line-height:1.45;border-inline-start:2px solid transparent}
-.chk li > button[data-check]:hover,.chk li > button[data-check][aria-pressed=true]{background:var(--chip)}
-.chk li > button[data-check][aria-pressed=true]{border-inline-start-color:var(--ink)}
-.chk li > button[data-check]:focus-visible{outline:2px solid var(--focus)}
-.chk .ic.data{background:var(--form);color:#0b0b0b}
-.chk .ic.info{background:var(--ghost);color:#fff}
-.chk b{font-weight:600}
-.chk .m{grid-column:2;color:var(--mute);font-size:12px}
 .site{list-style:none;margin:0;padding:0;display:grid;gap:0}
 .site li button{all:unset;box-sizing:border-box;display:block;width:100%;padding:8px 10px;cursor:pointer;border-bottom:1px solid var(--line);border-inline-start:2px solid transparent;font-size:13px;line-height:1.45}
 .site li:first-child button{border-top:1px solid var(--line)}
@@ -431,11 +402,6 @@ details code{font:12px var(--mono);background:var(--chip);padding:1px 5px;border
 .call b{display:block;font-size:12.5px;font-weight:600;margin-bottom:1px}
 .call span{color:var(--mute)}
 .list .num{width:20px;height:20px;border-radius:50%;background:var(--c);color:var(--t,#fff);font-size:11px;font-weight:700;display:grid;place-items:center;margin-top:0}
-/* ways to fix a programme clash */
-.chk details.fix{margin:0 0 2px;margin-inline:36px 8px;font-size:12.5px;line-height:1.45;border:0;padding:0}
-.chk details.fix summary{font-size:12.5px;font-weight:600;color:var(--ink);margin:0 0 3px}
-.chk details.fix p{margin:0 0 5px}
-.chk .fixrow{margin:0 0 8px;margin-inline:36px 8px}
 /* site updates form */
 .probs{border-radius:2px;padding:8px 10px;border:1px solid var(--bad);font-size:12.5px;margin-bottom:8px;line-height:1.45}
 .probs ul{margin:4px 0 0;padding-inline-start:18px}
@@ -450,12 +416,6 @@ pre.csv{font:12px/1.5 var(--mono);background:var(--chip);border:1px solid var(--
 .tag.draft{color:var(--warnc)}
 .lbar{display:block;height:3px;background:var(--line);margin:16px auto 0;width:220px;max-width:100%;overflow:hidden}
 .lbar i{display:block;height:100%;width:0;background:var(--ink);transition:width .2s}
-/* last week box */
-.past{background:var(--chip);border:1px solid var(--line);border-radius:2px;padding:12px;margin:0 0 18px}
-.past h2{margin-bottom:6px}
-.past .sum{margin:0 0 8px}
-.past .acts-row{margin:0}
-.past .list{margin-top:8px}
 /* documents on the element card */
 .docs{list-style:none;margin:2px 0 0;padding:0;display:grid;gap:0}
 .docs li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;font-size:12.5px;line-height:1.4;padding:7px 0;border-bottom:1px solid var(--line)}
@@ -468,14 +428,40 @@ pre.csv{font:12px/1.5 var(--mono);background:var(--chip);border:1px solid var(--
 .docs a.btn{text-decoration:none;color:var(--ink);display:inline-flex;align-items:center}
 .health ul.plain{margin:2px 0 0;padding-inline-start:16px;color:var(--mute);font-size:12px}
 #health h3.hh{font-size:10.5px;font-weight:500;text-transform:uppercase;letter-spacing:.1em;color:var(--mute);margin:16px 0 0}
-details.secd #checksSec{margin-top:8px}
-/* data health, delays, export and the weekly routine */
+/* Problems: the worst first, each in plain words with a button that shows it on the model.
+   Red (act now) and amber (to check) carry a stripe, an icon and a group label, so the colour is never alone. */
+.sec h2 .pbn{font:600 11.5px/1.6 var(--sans);font-variant-numeric:tabular-nums;padding:0 6px;border:1px solid currentColor;border-radius:2px}
+.sec h2 .pbn.bad{color:var(--bad)}
+.sec h2 .pbn.warn{color:var(--warnc)}
+.sec h2 .pbn.ok{color:var(--good)}
+.pbl{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.pbg{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding-top:6px}
+.pbg:first-child{padding-top:0}
+.pbg.act{color:var(--bad)}
+.pbg.check{color:var(--warnc)}
+.pb{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:4px 10px;align-items:start;padding:9px 10px 10px;padding-inline-start:9px;border:1px solid var(--line);border-inline-start:3px solid var(--edge);border-radius:2px}
+.pb.act{border-inline-start-color:var(--bad);background:color-mix(in srgb,var(--bad) 6%,var(--panel))}
+.pb.check{border-inline-start-color:var(--form);background:color-mix(in srgb,var(--form) 7%,var(--panel))}
+.pb.on{border-color:var(--ink);border-inline-start-width:3px}
+.pb .ic{width:20px;height:20px;border-radius:2px;display:grid;place-items:center;font:700 12px/1 var(--mono);background:var(--ghost);color:#fff}
+.pb.act .ic{background:var(--bad);color:var(--bad-ink)}
+.pb.check .ic{background:var(--form);color:#0b0b0b}
+.pb.plan .ic{background:transparent;color:var(--warnc);box-shadow:inset 0 0 0 1.5px currentColor}
+.pt b{display:block;font-size:13.5px;font-weight:600;line-height:1.35}
+.pt .m{display:block;margin-top:2px;font-size:12.5px;line-height:1.45;color:var(--mute)}
+.pb > .btn{margin-top:-2px}
+.pb details.fix{border:0;padding:0;margin-top:5px;font-size:12.5px;line-height:1.45}
+.pb details.fix summary{font-size:12.5px;font-weight:500;color:var(--ink)}
+.pb details.fix p{margin:4px 0 0;color:var(--mute)}
+.pb details.fix p b{color:var(--ink);font-weight:600}
+.pbok{display:grid;grid-template-columns:20px minmax(0,1fr);gap:10px;align-items:start;margin:0;font-size:13px;line-height:1.45;color:var(--mute)}
+.pbok .ic{width:20px;height:20px;border-radius:2px;display:grid;place-items:center;font:700 12px/1 var(--mono);background:var(--built);color:#fff}
+details.pbd{margin-top:12px;padding-top:10px}
+details.pbd > summary{font-size:13px;font-weight:600}
+details.pbd > summary .n{margin-inline-start:8px;font-size:12px;font-weight:400;color:var(--faint);font-variant-numeric:tabular-nums}
+details.pbd > .pbl,details.pbd > .health{margin-top:10px}
+/* delays, export and the weekly routine */
 .badge.warn i{background:currentColor}
-.hs{display:inline-block;font:600 10px/1.6 var(--mono);letter-spacing:.06em;text-transform:uppercase;margin-inline-start:8px;padding:0 6px;border:1px solid currentColor;border-radius:2px;color:var(--mute);vertical-align:1px}
-.hs:empty{display:none}
-.hs.hs-ok{color:var(--good)}
-.hs.hs-warn{color:var(--warnc)}
-.hs.hs-bad{color:var(--bad)}
 .health{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
 .health li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;align-items:start;font-size:13px;line-height:1.45}
 .health .ic{width:18px;height:18px;border-radius:2px;display:grid;place-items:center;font:700 11px/1 var(--mono);margin-top:1px;background:var(--ghost);color:#fff}
@@ -514,8 +500,8 @@ dialog::backdrop{background:rgb(0 0 0 / .55)}
 [lang=ar] .hb,.hb[lang=ar],.glang[lang=ar]{font-family:"IBM Plex Sans Arabic",system-ui,sans-serif}
 pre.csv,code{direction:ltr;unicode-bidi:isolate}
 pre.csv{text-align:left}
-[dir=rtl] :is(h1,.eyebrow,.kpi .kl,.kpi .kt,.chgk span,.list .p .pl,.sec h2,.stag,.tag,.hs,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.docs .dt,.fld,.acts th,.map th,.ptab > details > summary,.gstep,.gl .gk){letter-spacing:0}
-[dir=rtl] :is(.eyebrow,.kpi .kl,.sec h2,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.fld,.acts th,.map th,.ptab > details > summary,.gl .gk){font-size:12.5px}
+[dir=rtl] :is(h1,.eyebrow,.kpi .kl,.kpi .kt,.chgk span,.list .p .pl,.sec h2,.stag,.tag,.hs,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.docs .dt,.fld,.acts th,.map th,.ptab > details > summary,.gstep,.pbg){letter-spacing:0}
+[dir=rtl] :is(.eyebrow,.kpi .kl,.sec h2,.stamp .ey,.card h4,.list .grp,#health h3.hh,.how h3,.fld,.acts th,.map th,.ptab > details > summary,.pbg){font-size:12.5px}
 [dir=rtl] .list .t,[dir=rtl] .card h3{line-height:1.45}
 [dir=rtl] .pour,[dir=rtl] .sum,[dir=rtl] .hint{line-height:1.65}
 .guide{position:fixed;inset:0;z-index:20;pointer-events:none}
@@ -535,7 +521,9 @@ pre.csv{text-align:left}
 .glang:hover{border-color:var(--ink)}
 .gcard .x{border:1px solid var(--line);background:transparent;border-radius:2px;width:32px;height:32px;cursor:pointer;font-size:18px;line-height:1;color:var(--ink)}
 .gcard .acts-row{justify-content:flex-end;margin:2px 0 0}
+@media (min-width:1041px){.phead .src{display:none}}
 @media (max-width:1180px){.hmeta .m3{display:none}}
+@media (max-width:900px){.tabs .l{display:none}.tabs .s{display:inline}}
 @media (max-width:1040px){
   .hmeta{display:none}
   .app{grid-template-columns:minmax(0,330px) minmax(0,1fr)}
@@ -562,16 +550,11 @@ pre.csv{text-align:left}
   .app{display:flex;flex-direction:column;height:auto}
   .work{order:-1;height:calc(64vh + 46px);height:calc(64svh + 46px);min-height:430px}
   .sbar{height:46px;flex-wrap:nowrap;padding:0 12px}
-  .tabs{gap:18px;overflow-x:auto;scrollbar-width:none}
+  .tabs{gap:18px;overflow-x:auto;scrollbar-width:none;flex:1}
   .tabs::-webkit-scrollbar{display:none}
   .tabs button{padding:12px 0 10px;font-size:14px}
   .tools{position:absolute;top:54px;inset-inline:8px;z-index:3;justify-content:flex-end;padding:0;gap:4px}
   .tools button{padding:6px 8px;font-size:12.5px;min-height:36px;background:color-mix(in srgb,var(--raise) 92%,transparent);backdrop-filter:blur(6px)}
-  .tools .lens{background:color-mix(in srgb,var(--raise) 92%,transparent);backdrop-filter:blur(6px)}
-  .tools .lens button{background:transparent;backdrop-filter:none;min-height:34px;padding:6px 7px;flex:none}
-  .tools .lens button[aria-pressed=true]{background:var(--chip-on);color:var(--chip-on-ink)}
-  .tools .lens{flex:0 1 auto;overflow-x:auto;scrollbar-width:none}
-  .tools .lens::-webkit-scrollbar{display:none}
   .tools #bExport,.tools #bFit{flex:none;width:38px;padding:0;display:grid;place-items:center}
   .tools .ic{display:block}
   .tools .tx{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -597,7 +580,7 @@ pre.csv{text-align:left}
   .tl .top{gap:8px 10px}
 }
 @media (max-width:340px){.brand .app{display:none}}
-@media (max-width:350px){ /* small phones (320 px): the four model tools stay on one line */
+@media (max-width:350px){ /* small phones (320 px): the views and the two model tools stay on one line */
   .tools{gap:3px}
   .tools button{padding:5px 6px;font-size:11.5px;white-space:nowrap}
   .tabs{gap:13px}
@@ -646,22 +629,20 @@ pre.csv{text-align:left}
     <header class="phead">
       <p class="eyebrow" data-ar="AHB · تنفيذ · نموذج 4D">AHB · Build · 4D model</p>
       <h1 data-ar="فيلا الفريح">Al-Furaih Villa</h1>
-      <p class="pmeta"><span><span data-ar="النموذج">Model</span> <b data-ar="الإنشائي">Structure</b><span class="box" id="mRev" hidden></span></span><span id="mExp" hidden></span></p>
       <div class="src"><span class="badge" id="srcBadge"><b class="stag"><i></i><span data-ar="جارٍ التحميل">Loading</span></b></span></div>
-      <p class="links"><a id="dashLink" href="https://engahmedkhodier-hash.github.io/ahb-dashboard/furah.html" target="_blank" rel="noopener"><span data-ar="فتح لوحة المتابعة المباشرة">Open the live dashboard</span> ↗</a><a href="#" class="arrow" data-howto data-ar="طريقة التحديث">How to update</a><a href="#healthBox" id="healthLink" class="hlink" data-open="healthBox" hidden></a></p>
     </header>
     <nav class="pbar" id="pbar" role="tablist" aria-label="Side panel" data-ar-aria-label="أقسام اللوحة">
       <button type="button" role="tab" id="pt-sum" data-ptab="sum" aria-controls="pp-sum" aria-selected="true" data-ar="الملخص">Summary</button>
       <button type="button" role="tab" id="pt-prog" data-ptab="prog" aria-controls="pp-prog" aria-selected="false" tabindex="-1" data-ar="الإنجاز">Progress</button>
-      <button type="button" role="tab" id="pt-plan" data-ptab="plan" aria-controls="pp-plan" aria-selected="false" tabindex="-1" data-ar="البرنامج">Programme</button>
-      <button type="button" role="tab" id="pt-slv" data-ptab="slv" aria-controls="pp-slv" aria-selected="false" tabindex="-1" data-ar="الجلب">Sleeves</button>
-      <button type="button" role="tab" id="pt-more" data-ptab="more" aria-controls="pp-more" aria-selected="false" tabindex="-1" data-ar="المزيد">More</button>
+      <button type="button" role="tab" id="pt-more" data-ptab="more" aria-controls="pp-more" aria-selected="false" tabindex="-1" data-ar="التفاصيل">Details</button>
     </nav>
     <div class="ptab" id="pp-sum" role="tabpanel" aria-labelledby="pt-sum">
       <section class="sec" id="coordSec" hidden aria-label="Coordination" data-ar-aria-label="التنسيق"></section>
       <section class="kpis" id="kpis" aria-label="Progress" data-ar-aria-label="الإنجاز"></section>
       <div class="banner" id="banner" hidden></div>
-      <section class="sec glance" id="glance" aria-label="Week by week" data-ar-aria-label="أسبوعاً بأسبوع"></section>
+      <section class="sec pbs" id="probSec" aria-label="Problems" data-ar-aria-label="المشكلات"></section>
+      <section class="sec" id="modeBody"></section>
+      <section class="sec" id="sleeveSec" hidden aria-label="MEP sleeves" data-ar-aria-label="جلب الأعمال الكهروميكانيكية"></section>
     </div>
     <div class="ptab" id="pp-prog" role="tabpanel" aria-labelledby="pt-prog" hidden>
       <section class="sec" id="curveSec" hidden aria-label="Progress curve" data-ar-aria-label="منحنى الإنجاز">
@@ -673,16 +654,12 @@ pre.csv{text-align:left}
       <section class="sec" id="changes" hidden aria-label="What changed this week" data-ar-aria-label="ما تغيّر هذا الأسبوع"></section>
       <section class="sec" id="floorProg" aria-label="Concrete cast by floor" data-ar-aria-label="الخرسانة المصبوبة حسب الدور"></section>
     </div>
-    <div class="ptab" id="pp-plan" role="tabpanel" aria-labelledby="pt-plan" hidden>
-      <section class="sec" id="modeBody"></section>
-      <section class="sec" id="orderSec" hidden aria-label="Work order" data-ar-aria-label="ترتيب العمل"></section>
-      <button class="warn" id="warn" type="button" hidden></button>
-      <details id="checksBox" class="secd"><summary><span data-ar="تدقيق البرنامج الزمني">Programme checks</span> <span id="checksSum" class="hs"></span></summary><div id="checksSec"></div></details>
-    </div>
-    <div class="ptab" id="pp-slv" role="tabpanel" aria-labelledby="pt-slv" hidden>
-      <section class="sec" id="sleeveSec" hidden aria-label="MEP sleeves" data-ar-aria-label="جلب الأعمال الكهروميكانيكية"></section>
-    </div>
     <div class="ptab" id="pp-more" role="tabpanel" aria-labelledby="pt-more" hidden>
+      <section class="sec" id="aboutSec">
+        <h2><span data-ar="البيانات والنموذج">Data and model</span></h2>
+        <p class="pmeta"><span><span data-ar="النموذج">Model</span> <b data-ar="الإنشائي">Structure</b><span class="box" id="mRev" hidden></span></span><span id="mExp" hidden></span></p>
+        <p class="links"><a id="dashLink" href="https://engahmedkhodier-hash.github.io/ahb-dashboard/furah.html" target="_blank" rel="noopener"><span data-ar="فتح لوحة المتابعة المباشرة">Open the live dashboard</span> ↗</a><a href="#" class="arrow" data-howto data-ar="طريقة التحديث">How to update</a><a href="#" class="arrow" data-tour data-ar="جولة سريعة">Quick tour</a></p>
+      </section>
       <section class="sec" id="legSec"><h2><span id="legTitle">Colours</span><small id="legNote"></small></h2><ul class="legend" id="legend"></ul><p class="hint" id="legHint"></p></section>
       <section class="sec">
         <h2><span data-ar="خيارات العرض">View options</span><small id="floorNote"></small></h2>
@@ -710,20 +687,27 @@ pre.csv{text-align:left}
         <input id="q" type="search" dir="auto" placeholder="e.g. GF.06 or hordi" data-ar-placeholder="مثلاً GF.06 أو هوردي" autocomplete="off" aria-label="Find an activity" data-ar-aria-label="البحث عن نشاط">
         <ul class="list" id="qres" style="margin-top:6px"></ul>
       </section>
-      <details id="healthBox"><summary><span data-ar="سلامة البيانات">Data health</span> <span id="healthSum" class="hs"></span></summary><div id="health"></div></details>
+      <details id="healthBox"><summary data-ar="كيف يبقى هذا الرابط محدّثاً">How this link stays up to date</summary><div id="health"></div></details>
       <details id="mapBox"><summary data-ar="كيف يرتبط النموذج بلوحة المتابعة">How the model is linked to the dashboard</summary><div id="mapping"></div></details>
     </div>
     <p class="foot" id="foot"></p>
   </aside>
   <div class="work" id="work">
     <div class="sbar">
-      <div class="tabs" role="tablist" aria-label="View" data-ar-aria-label="العرض">
-        <button role="tab" id="tab-status" aria-selected="true" data-mode="status" data-ar="حالة الموقع">Site status</button>
-        <button role="tab" id="tab-pva" aria-selected="false" data-mode="pva" data-ar="المخطط والفعلي">Plan vs actual</button>
-        <button role="tab" id="tab-time" aria-selected="false" data-mode="time" data-ar="الخط الزمني 4D">4D timeline</button>
-        <button role="tab" id="tab-coord" aria-selected="false" data-mode="coord" data-ar="التنسيق" title="The structure with the MEP models, floor by floor" data-ar-title="الهيكل الإنشائي مع نماذج الأعمال الكهروميكانيكية، دوراً بدور">Coordination</button>
+      <div class="tabs"><div class="vt" role="tablist" aria-label="View" data-ar-aria-label="العرض">
+        <button role="tab" id="tab-site" aria-selected="false" data-view="site" title="What is built today: concrete cast, work started, not started" data-ar-title="ما نُفّذ حتى اليوم: مصبوب، بدأ العمل، لم يبدأ" data-ar="الموقع الآن">Site now</button>
+        <button role="tab" id="tab-next" aria-selected="false" data-view="next" title="Next week's work, numbered, with what is built" data-ar-title="أعمال الأسبوع القادم مرقّمة، مع ما نُفّذ" data-ar="الأسبوع القادم">Next week</button>
+        <button role="tab" id="tab-three" aria-selected="true" data-view="three" title="The next 3 weeks of work, coloured by week, with what is built" data-ar-title="أعمال الأسابيع الثلاثة القادمة ملوّنة حسب الأسبوع، مع ما نُفّذ"><span class="l" data-ar="الأسابيع الثلاثة القادمة">Next 3 weeks</span><span class="s" data-ar="3 أسابيع">3 weeks</span></button></div>
+        <button type="button" class="more" id="bMore" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu"><span id="moreLab"><span class="l">More views</span><span class="s">More</span></span><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg></button>
       </div>
-      <div class="tools"><span class="lens" id="lens" role="group" aria-label="Focus" data-ar-aria-label="التركيز"><button id="bDone" type="button" aria-pressed="false" title="What was built since the previous weekly update" data-ar-title="ما نُفّذ منذ التحديث الأسبوعي السابق" data-ar="الأسبوع الماضي">Last week</button><button id="bWeek" type="button" aria-pressed="false" title="Only next week's work, numbered" data-ar-title="أعمال الأسبوع القادم فقط، مرقّمة" data-ar="الأسبوع القادم">Next week</button><button id="bLook" type="button" aria-pressed="false" title="Only the next 3 weeks of work, coloured by week" data-ar-title="أعمال الأسابيع الثلاثة القادمة فقط، ملوّنة حسب الأسبوع" data-ar="3 أسابيع">3 weeks</button><button id="bSleeve" type="button" aria-pressed="false" title="MEP sleeves still to provide before each pour" data-ar-title="جلب الأعمال الكهروميكانيكية المطلوب تركيبها قبل كل صبة" data-ar="الجلب">Sleeves</button></span><button id="bExport" type="button" title="PDF or picture for the weekly report, or a link to this view" data-ar-title="ملف PDF أو صورة للتقرير الأسبوعي، أو رابط لهذا العرض"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 7l4-4 4 4M4 11v5h12v-5"/></svg><span class="tx" data-ar="مشاركة">Share</span></button><button id="bFit" type="button" title="Show the whole building again" data-ar-title="إظهار المبنى كاملاً من جديد"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 8.5A6 6 0 1 1 4 11M4 3.5v5h5"/></svg><span class="tx" data-ar="إعادة الضبط">Reset</span></button></div>
+      <div class="menu" id="moreMenu" role="menu" aria-label="More views" data-ar-aria-label="عروض أخرى" hidden>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="done"><b data-ar="الأسبوع الماضي">Last week</b><small data-ar="ما نُفّذ منذ تحديث لوحة المتابعة السابق">What was done since the previous dashboard update</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="sleeves"><b data-ar="جلب MEP">MEP sleeves</b><small data-ar="الجلب المطلوب تركيبها قبل كل صبة">Sleeves to fix before each pour</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="pva"><b data-ar="المخطط والفعلي">Plan vs actual</b><small data-ar="ما هو خلف الخطة الأساسية">What is behind the baseline plan</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="time"><b data-ar="الخط الزمني 4D">4D timeline</b><small data-ar="البرنامج يوماً بيوم">The programme day by day</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="coord"><b data-ar="التنسيق">Coordination</b><small data-ar="الهيكل الإنشائي مع نماذج MEP، دوراً بدور">The structure with the MEP models, floor by floor</small></button>
+      </div>
+      <div class="tools"><button id="bExport" type="button" title="PDF or picture for the weekly report, or a link to this view" data-ar-title="ملف PDF أو صورة للتقرير الأسبوعي، أو رابط لهذا العرض"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 13V3M6 7l4-4 4 4M4 11v5h12v-5"/></svg><span class="tx" data-ar="مشاركة">Share</span></button><button id="bFit" type="button" title="Show the whole building again" data-ar-title="إظهار المبنى كاملاً من جديد"><svg class="ic" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 8.5A6 6 0 1 1 4 11M4 3.5v5h5"/></svg><span class="tx" data-ar="إعادة الضبط">Reset</span></button></div>
     </div>
   <main class="stage" id="stage">
     <canvas id="c" aria-label="3D structural model" data-ar-aria-label="النموذج الإنشائي ثلاثي الأبعاد"></canvas>
@@ -766,16 +750,14 @@ pre.csv{text-align:left}
     <h3>Every week, about 10 minutes</h3>
     <ol>
       <li><b>Update the dashboard</b> as usual and press <i>Publish to live link</i>. The 4D reads it by itself: open the 4D link and check that the data date at the top is the new one, marked Live. It checks again every 15 minutes; <i>Refresh now</i> or reloading the page checks at once.</li>
-      <li><b>Add site notes</b> for work seen on site after the data date. In <i>More</i>, under <i>Site updates</i>, press <i>Add a site update</i>, fill it in and press <i>Show it in the 4D</i>, then <i>Copy lines</i>. On GitHub, open <code>furah-4d/site-updates.csv</code>, press the pencil, paste at the end and press <i>Commit changes</i>. A line stops counting by itself once the dashboard catches up.</li>
+      <li><b>Add site notes</b> for work seen on site after the data date. In <i>Details</i>, under <i>Site updates</i>, press <i>Add a site update</i>, fill it in and press <i>Show it in the 4D</i>, then <i>Copy lines</i>. On GitHub, open <code>furah-4d/site-updates.csv</code>, press the pencil, paste at the end and press <i>Commit changes</i>. A line stops counting by itself once the dashboard catches up.</li>
       <li><b>Link inspections and photos</b> (optional). Add a line to <code>furah-4d/documents.csv</code> for each WIR, MIR or photo folder: date, activity, type, ref, status (A, B, C or D), link, note. They show on the element card under <i>Inspections, photos and documents</i>.</li>
-      <li><b>Look at Data health</b> in <i>More</i>, in the side panel. It should say "all good". If it lists activities that are not found, the dashboard's activity IDs have changed: send the list to whoever looks after the 4D.</li>
-      <li><b>Mark MEP sleeves</b> once they are fixed, before each pour. Add a line to <code>furah-4d/sleeves.csv</code>: date, sleeve, status (provided, pending or not needed), by, note. The sleeve can be one tag (GF-07), a whole pour (GF/BEAM) or a floor (GF). Tap a sleeve in the <i>Sleeves</i> view to copy its line.</li>
-      <li><b>Send the weekly update.</b> In <i>Progress</i>, under <i>What changed this week</i>, press <i>Copy weekly summary</i> and paste it into the email or chat. For pictures: <i>3 weeks</i> or <i>Next week</i> at the top of the model, then <i>Share</i> and <i>Download PDF</i>. For work done: <i>Last week</i>. For delays: <i>Plan vs actual</i>, <i>Show only these in 3D</i>, then <i>Share</i>.</li>
+      <li><b>Look at Problems</b> in the <i>Summary</i>. Red needs action now and amber needs a check; <i>Show</i> puts each one on the model. If it says linked activities are not in the dashboard, the dashboard's activity IDs have changed: send the list to whoever looks after the 4D.</li>
+      <li><b>Mark MEP sleeves</b> once they are fixed, before each pour. Add a line to <code>furah-4d/sleeves.csv</code>: date, sleeve, status (provided, pending or not needed), by, note. The sleeve can be one tag (GF-07), a whole pour (GF/BEAM) or a floor (GF). Tap a sleeve in the <i>MEP sleeves</i> view (under <i>More views</i>) to copy its line.</li>
+      <li><b>Send the weekly update.</b> In <i>Progress</i>, under <i>What changed this week</i>, press <i>Copy weekly summary</i> and paste it into the email or chat. For pictures: <i>Next 3 weeks</i> or <i>Next week</i> at the top of the model, then <i>Share</i> and <i>Download PDF</i>. For work done: <i>Last week</i>, under <i>More views</i>. For delays: <i>Plan vs actual</i>, under <i>More views</i>, then <i>Show only these in 3D</i> and <i>Share</i>.</li>
     </ol>
     <h3>When the Revit model changes</h3>
     <p>The 4D model is a copy exported from the structural Revit model, so it does not follow the Revit file by itself. When a new structural revision is issued, upload the .rvt to this project and ask Claude to refresh the 4D model. Only <code>model.json</code> changes; upload it to the <code>furah-4d</code> folder on GitHub the same way. Elements are tied to activities by their BOQ code, so keep the BOQ parameter filled in.</p>
-    <h3>When the programme's links change</h3>
-    <p>The work order (Programme, then <i>Work order</i>) uses the links of the P6 programme, kept in <code>logic.json</code>. The weekly dashboard updates need nothing. If the planner changes the links in P6, upload the new .xer to this project and ask Claude to refresh <code>logic.json</code>.</p>
     <h3>If something looks wrong</h3>
     <ul>
       <li><b>A "Showing data from …" banner</b> means the dashboard could not be read just now. The 4D shows the last good copy and tries again every 15 minutes.</li>
@@ -789,16 +771,14 @@ pre.csv{text-align:left}
     <h3>كل أسبوع، حوالي 10 دقائق</h3>
     <ol>
       <li><b>حدّث لوحة المتابعة</b> كالمعتاد واضغط <i>Publish to live link</i>. يقرؤها النموذج تلقائياً: افتح رابط النموذج وتأكد أن تاريخ البيانات في الأعلى هو الجديد، مع علامة «مباشر». يعيد التحقق كل 15 دقيقة، وزر «تحديث الآن» أو إعادة تحميل الصفحة يتحقق فوراً.</li>
-      <li><b>أضف ملاحظات الموقع</b> للأعمال المنفّذة بعد تاريخ البيانات. في «المزيد» ضمن «تحديثات الموقع» اضغط «إضافة تحديث من الموقع»، واملأ الحقول واضغط «اعرضه في النموذج»، ثم «نسخ الأسطر». على GitHub افتح <code>furah-4d/site-updates.csv</code> واضغط القلم والصق في النهاية ثم <i>Commit changes</i>. يتوقف احتساب السطر تلقائياً عندما تلحق به لوحة المتابعة.</li>
+      <li><b>أضف ملاحظات الموقع</b> للأعمال المنفّذة بعد تاريخ البيانات. في «التفاصيل» ضمن «تحديثات الموقع» اضغط «إضافة تحديث من الموقع»، واملأ الحقول واضغط «اعرضه في النموذج»، ثم «نسخ الأسطر». على GitHub افتح <code>furah-4d/site-updates.csv</code> واضغط القلم والصق في النهاية ثم <i>Commit changes</i>. يتوقف احتساب السطر تلقائياً عندما تلحق به لوحة المتابعة.</li>
       <li><b>اربط طلبات الفحص والصور</b> (اختياري). أضف سطراً في <code>furah-4d/documents.csv</code> لكل طلب WIR أو MIR أو مجلد صور: التاريخ، النشاط، النوع، الرقم، الحالة (A أو B أو C أو D)، الرابط، ملاحظة. تظهر في بطاقة العنصر تحت «طلبات الفحص والصور والمستندات».</li>
-      <li><b>راجع «سلامة البيانات»</b> في «المزيد» باللوحة الجانبية. يجب أن تقول «كل شيء سليم». إذا ذكرت أنشطة غير موجودة فقد تغيّرت رموز الأنشطة في لوحة المتابعة: أرسل القائمة إلى المسؤول عن النموذج.</li>
-      <li><b>سجّل جلب الأعمال الكهروميكانيكية</b> بعد تركيبها وقبل كل صبة. أضف سطراً في <code>furah-4d/sleeves.csv</code>: التاريخ، الجلبة، الحالة (provided أو pending أو not needed)، الاسم، ملاحظة. يمكن أن تكون الجلبة رمزاً واحداً (GF-07) أو صبة كاملة (GF/BEAM) أو دوراً (GF). اضغط على جلبة في عرض «الجلب» لنسخ سطرها.</li>
-      <li><b>أرسل التحديث الأسبوعي.</b> في «الإنجاز» ضمن «ما تغيّر هذا الأسبوع» اضغط «نسخ الملخص الأسبوعي» والصقه في البريد أو المحادثة. للصور: «3 أسابيع» أو «الأسبوع القادم» أعلى النموذج ثم «مشاركة» ثم «تنزيل PDF». للأعمال المنجزة: «الأسبوع الماضي». للتأخيرات: «المخطط والفعلي» ثم «اعرض هذه فقط في النموذج» ثم «مشاركة». الورقة تبقى بالإنجليزية بترويسة AHB.</li>
+      <li><b>راجع «المشكلات»</b> في «الملخص». الأحمر يتطلب إجراءً الآن والأصفر يحتاج تحققاً، وزر «اعرض» يُظهر كل واحدة على النموذج. إذا ذكرت أنشطة مرتبطة غير موجودة في لوحة المتابعة فقد تغيّرت رموز الأنشطة فيها: أرسل القائمة إلى المسؤول عن النموذج.</li>
+      <li><b>سجّل جلب الأعمال الكهروميكانيكية</b> بعد تركيبها وقبل كل صبة. أضف سطراً في <code>furah-4d/sleeves.csv</code>: التاريخ، الجلبة، الحالة (provided أو pending أو not needed)، الاسم، ملاحظة. يمكن أن تكون الجلبة رمزاً واحداً (GF-07) أو صبة كاملة (GF/BEAM) أو دوراً (GF). اضغط على جلبة في عرض «جلب MEP» (ضمن «عروض أخرى») لنسخ سطرها.</li>
+      <li><b>أرسل التحديث الأسبوعي.</b> في «الإنجاز» ضمن «ما تغيّر هذا الأسبوع» اضغط «نسخ الملخص الأسبوعي» والصقه في البريد أو المحادثة. للصور: «الأسابيع الثلاثة القادمة» أو «الأسبوع القادم» أعلى النموذج ثم «مشاركة» ثم «تنزيل PDF». للأعمال المنجزة: «الأسبوع الماضي» ضمن «عروض أخرى». للتأخيرات: «المخطط والفعلي» ضمن «عروض أخرى» ثم «اعرض هذه فقط في النموذج» ثم «مشاركة». الورقة تبقى بالإنجليزية بترويسة AHB.</li>
     </ol>
     <h3>عند تغيّر نموذج Revit</h3>
     <p>النموذج 4D نسخة مُصدَّرة من نموذج Revit الإنشائي، لذا لا يتبع ملف Revit تلقائياً. عند صدور مراجعة إنشائية جديدة، ارفع ملف <bdi dir="ltr">.rvt</bdi> إلى هذا المشروع واطلب من Claude تحديث النموذج. يتغيّر <code>model.json</code> فقط؛ ارفعه إلى مجلد <code>furah-4d</code> على GitHub بالطريقة نفسها. ترتبط العناصر بالأنشطة عبر رمز BOQ، لذا أبقِ حقل BOQ مملوءاً.</p>
-    <h3>عند تغيّر روابط البرنامج</h3>
-    <p>يستخدم «ترتيب العمل» (في «البرنامج») روابط برنامج P6 المحفوظة في <code>logic.json</code>. التحديثات الأسبوعية للوحة المتابعة لا تحتاج شيئاً. إذا غيّر المخطِّط الروابط في P6، فارفع ملف <bdi dir="ltr">.xer</bdi> الجديد إلى هذا المشروع واطلب من Claude تحديث <code>logic.json</code>.</p>
     <h3>إذا بدا شيء غير صحيح</h3>
     <ul>
       <li><b>شريط «تُعرض بيانات …»</b> يعني أن قراءة لوحة المتابعة تعذّرت الآن. يعرض النموذج آخر نسخة سليمة ويعيد المحاولة كل 15 دقيقة.</li>
