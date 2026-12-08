@@ -29,7 +29,7 @@ const LAST_GOOD_KEY = 'fur4d.lastGood'; // the last programme data read successf
 const PREV_KEY = 'fur4d.prev';          // the programme of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v13.1';
+const VERSION = 'v13.2';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -949,6 +949,13 @@ const carriedHead = (w, short) => w.from <= localToday()
 const dueText = t => isPast(t) ? L(`was due ${fmtD(t)}`, `كان مستحقاً ${fmtD(t)}`) : L(`due ${fmtD(t)}`, `مستحق ${fmtD(t)}`);
 const pourTag = p => !p.carried ? '' : isPast(p.a.finish) ? L('carried over', 'مرحّل') : L('this week', 'هذا الأسبوع');
 const groupLabel = (g, w) => ({ carried: carriedHead(w), progress: L('In progress', 'قيد التنفيذ'), starting: L('Starting', 'يبدأ') }[g]);
+const T_OVERDUE = (short) => short ? L('Overdue', 'متأخر') : L('Overdue: past its date, not reported done', 'متأخر: تجاوز موعده ولم يُبلَّغ عن إنجازه');
+function laGroups(la, w) { // the list's groups; for a window still ahead, work past its date comes apart from work due before the window
+  const ahead = w.from > localToday(), out = [];
+  if (ahead) out.push({ label: T_OVERDUE(), xs: la.filter(x => x.group === 'carried' && isPast(x.a.finish)) });
+  for (const g of GROUPS) out.push({ label: groupLabel(g, w), xs: la.filter(x => x.group === g && !(ahead && g === 'carried' && isPast(x.a.finish))) });
+  return out.filter(o => o.xs.length);
+}
 function lookAhead(w) { // structural activities not finished and due to start by the end of the window
   const order = { carried: 0, progress: 1, starting: 2 };
   return [...DATA.acts.values()].filter(a => isStruct(a) && a.act < 100 && a.start != null && a.start <= w.to)
@@ -983,6 +990,7 @@ function lateDays(a) { // against the programme's dates
   const dur = (f0 - s0) / DAY + 1, end = DATA.dataDate + DAY;
   const blEnd = a.plan >= 99.5 ? end : end + (1 - a.plan / 100) * dur * DAY;
   const fcEnd = Math.max(f0 + DAY, end + (1 - a.dashAct / 100) * dur * DAY); // dates in the past still need the work left
+  if (a.tf != null) return { d: Math.max(0, Math.round((fcEnd - (a.tf + DAY)) / DAY)), atLeast: false, exact: true, fcEnd }; // the issued programme gives the planned finish
   return { d: Math.max(0, Math.round((fcEnd - blEnd) / DAY)), atLeast: a.plan >= 99.5, fcEnd };
 }
 // Top delays: work items behind plan, the most days late first.
@@ -993,7 +1001,7 @@ function delayItems() {
     const r = pva(w); if (r.s !== 'late' && r.s !== 'behind') continue;
     let worst = null;
     for (const a of linked(w)) { const ld = lateDays(a); if (ld && (!worst || ld.d > worst.d)) worst = { ...ld, a }; }
-    out.push({ w, group: r.s, plan: r.plan, act: r.act, days: worst ? worst.d : 0, atLeast: !!worst?.atLeast, a: worst?.a || null });
+    out.push({ w, group: r.s, plan: r.plan, act: r.act, days: worst ? worst.d : 0, atLeast: !!worst?.atLeast, exact: !!worst?.exact, a: worst?.a || null });
   }
   out.sort((x, y) => y.days - x.days || (x.act - x.plan) - (y.act - y.plan));
   out.forEach((o, i) => { o.n = i + 1; });
@@ -1015,7 +1023,7 @@ function changeItems() {
   out.forEach((o, i) => { o.n = i + 1; });
   return out;
 }
-const daysText = o => o.days ? L(`${o.atLeast ? 'at least ' : 'about '}${plural(o.days, 'day')} late`, `متأخر ${o.atLeast ? 'على الأقل ' : 'حوالي '}${cnt(o.days, 'day', true)}`) : L('behind plan', 'خلف الخطة');
+const daysText = o => o.days ? L(`${o.atLeast ? 'at least ' : o.exact ? '' : 'about '}${plural(o.days, 'day')} late`, `متأخر ${o.atLeast ? 'على الأقل ' : o.exact ? '' : 'حوالي '}${cnt(o.days, 'day', true)}`) : L('behind plan', 'خلف الخطة');
 // Share of a work item's concrete that is cast: its casting activities' %, or built / not built.
 function castFrac(w, valueOf) {
   const c = linked(w).filter(a => a.stage === 'cast');
@@ -1042,7 +1050,10 @@ function weekItems() {
     if (!out.has(it.key)) out.set(it.key, { w: it, group: x.group, xs: [] });
     const o = out.get(it.key); o.xs.push(x); if (rank[x.group] < rank[o.group]) o.group = x.group;
   }
-  const list = [...out.values()].sort((a, b) => rank[a.group] - rank[b.group] || Math.min(...a.xs.map(x => x.a.start)) - Math.min(...b.xs.map(x => x.a.start)));
+  // due before the window but its date not passed yet: amber, not red (red is for work past its date)
+  for (const o of out.values()) if (o.group === 'carried' && !o.xs.some(x => x.group === 'carried' && isPast(x.a.finish))) o.group = 'due';
+  const order = { carried: 0, due: 1, progress: 2, starting: 3 };
+  const list = [...out.values()].sort((a, b) => order[a.group] - order[b.group] || Math.min(...a.xs.map(x => x.a.start)) - Math.min(...b.xs.map(x => x.a.start)));
   list.forEach((o, i) => { o.n = i + 1; });
   return list;
 }
@@ -1246,7 +1257,8 @@ function legendDefs() {
   ]; }
   if (weekOn()) { const w = curWin(); return [
     T_BUILT,
-    { k: 'wkcarried', label: carriedHead(w), s: carriedHead(w, true), c: '--late' },
+    { k: 'wkcarried', label: w.from <= localToday() ? carriedHead(w) : T_OVERDUE(), s: w.from <= localToday() ? carriedHead(w, true) : T_OVERDUE(true), c: '--late' },
+    { k: 'wkdue', label: L(`Due before ${fmtD(w.from)}, not reported done yet`, `مستحق قبل ${fmtD(w.from)} ولم يُبلَّغ عن إنجازه بعد`), s: L(`Due before ${fmtD(w.from)}`, `مستحق قبل ${fmtD(w.from)}`), c: '--form' },
     { k: 'wkprogress', label: L('In progress', 'قيد التنفيذ'), s: L('In progress', 'قيد التنفيذ'), c: '--rebar' },
     { k: 'wkstarting', label: L(`Starting by ${fmtD(w.to)}`, `يبدأ حتى ${fmtD(w.to)}`), s: L(`Starting by ${fmtD(w.to)}`, `يبدأ حتى ${fmtD(w.to)}`), c: '--next' },
     { k: 'dim', label: T_ELSE(), c: 'ghost' },
@@ -2012,9 +2024,9 @@ function anchorOf(w) { // the top of the element nearest the middle of the work 
   for (const n of w.els) { const e = M.els[n]; const d = [0, 1, 2].reduce((s, k) => s + ((e.min[k] + e.max[k]) / 2 - c[k]) ** 2, 0); if (d < bd) { bd = d; best = e; } }
   return (w._anchor = new THREE.Vector3((best.min[0] + best.max[0]) / 2, best.max[1], (best.min[2] + best.max[2]) / 2));
 }
-const GROUP_COLOR = { carried: '--late', progress: '--rebar', starting: '--next', late: '--late', behind: '--rebar', chcast: '--built', chprog: '--rebar',
+const GROUP_COLOR = { carried: '--late', due: '--form', progress: '--rebar', starting: '--next', late: '--late', behind: '--rebar', chcast: '--built', chprog: '--rebar',
   od: '--late', w1: '--wk1', w2: '--wk2', w3: '--wk3', svpend: '--rebar', svprov: '--built', svcast: '--before', svmiss: '--late' };
-const GROUP_INK = { carried: '#fff', progress: '#1b1d1f', starting: '#fff', late: '#fff', behind: '#1b1d1f', chcast: '#fff', chprog: '#1b1d1f',
+const GROUP_INK = { carried: '#fff', due: '#1b1d1f', progress: '#1b1d1f', starting: '#fff', late: '#fff', behind: '#1b1d1f', chcast: '#fff', chprog: '#1b1d1f',
   od: '#fff', w1: 'light-dark(#fff,#0b0b0b)', w2: '#0b0b0b', w3: 'light-dark(#0b0b0b,#fff)', svpend: '#1b1d1f', svprov: '#fff', svcast: '#1b1d1f', svmiss: '#fff' }; // number on the pin: white or near-black by the fill
 const pinStyle = g => `--c:var(${GROUP_COLOR[g]});--t:${GROUP_INK[g]}`;
 const T_MORE = n => L(`+${n} more`, `+${n} أخرى`);
@@ -2052,13 +2064,19 @@ function placeCallouts() {
   }
   const W = box.clientWidth, H = box.clientHeight, v = new THREE.Vector3();
   const pins = [...box.querySelectorAll('.pin')], calls = [...box.querySelectorAll('.call')];
-  const pts = list.map(o => { v.copy(pinAnchor(o)).project(three.camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, front: v.z < 1 }; });
-  for (let i = 0; i < pts.length; i++) for (let j = 0; j < i; j++) { // keep pins from sitting on top of each other
-    if (Math.hypot(pts[i].x - pts[j].x, pts[i].y - pts[j].y) < 22) { pts[i].x += 22; j = -1; }
+  const pts = list.map(o => { v.copy(pinAnchor(o)).project(three.camera); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; return { x, y, ax: x, ay: y, front: v.z < 1 }; });
+  const GAP = 29, DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  for (let i = 0; i < pts.length; i++) { // keep pins apart: the nearest free place around the anchor
+    if (!pts[i].front) continue;
+    const free = (x, y) => x > 14 && x < W - 14 && y > 14 && y < H - 14 && pts.slice(0, i).every(q => !q.front || Math.hypot(x - q.x, y - q.y) >= GAP);
+    if (free(pts[i].x, pts[i].y)) continue;
+    let r = 1, done = false;
+    while (!done && r <= 8) { for (const [dx, dy] of DIRS) { const x = pts[i].ax + dx * GAP * r, y = pts[i].ay + dy * GAP * r; if (free(x, y)) { pts[i].x = x; pts[i].y = y; done = true; break; } } r++; }
   }
   pins.forEach((p, i) => { p.style.display = pts[i].front ? '' : 'none'; p.style.left = pts[i].x + 'px'; p.style.top = pts[i].y + 'px'; });
   const bw = calloutCol(W);
   const svg = box.querySelector('svg'); let lines = '';
+  pts.forEach((p, i) => { if (p.front && Math.hypot(p.x - p.ax, p.y - p.ay) > 1) lines += `<line class="tie" x1="${p.ax}" y1="${p.ay}" x2="${p.x}" y2="${p.y}" style="stroke:var(${GROUP_COLOR[list[i].group]})"/><circle class="tie" cx="${p.ax}" cy="${p.ay}" r="2.5" style="fill:var(${GROUP_COLOR[list[i].group]})"/>`; });
   if (bw) {
     const x0 = AR() ? 12 : W - bw - 12, bottom = H - 12, xl = AR() ? x0 + bw : x0;
     const sr = $('#stamp').getBoundingClientRect(), br = box.getBoundingClientRect();
@@ -2113,26 +2131,27 @@ function renderKpis() {
   const late = fin != null && bl != null ? Math.round((fin - bl) / DAY) : null;
   const p2 = v => v == null || isNaN(v) ? '—' : `${(+v).toFixed(2)}%`; // the programme's own figures, as it shows them
   const mono = v => `<span class="mono">${esc(v)}</span>`;
+  const parts = (...ps) => `<span class="pc">${ps.filter(Boolean).map(p => `<span>${p}</span>`).join('')}</span>`; // a line breaks between parts, and the dot before a part at a line start is hidden
   const behind = L('Behind', 'متأخر');
   const cells = [
     { bad: gap < -5, label: L('Whole project', 'المشروع كاملاً'), tag: behind, value: p2(k.actCum),
-      sub: `${L('Plan', 'المخطط')} ${mono(p2(k.planCum))}${k.spi != null ? ` · SPI ${mono((+k.spi).toFixed(2))}` : ''}`,
+      sub: parts(`${L('Plan', 'المخطط')} ${mono(p2(k.planCum))}`, k.spi != null && `SPI ${mono((+k.spi).toFixed(2))}`),
       tip: L(`Done ${p2(k.actCum)} against ${p2(k.planCum)} planned at the data date, from the programme.`, `المنجز ${p2(k.actCum)} مقابل ${p2(k.planCum)} مخطط في تاريخ البيانات، من البرنامج الزمني.`) },
     { bad: cp != null && cp < pp - 5, label: L('Structure cast', 'صب الهيكل'), tag: behind, value: cp != null ? Math.round(cp) + '%' : '—',
-      sub: `${L('Plan', 'المخطط')} ${mono(pp != null ? Math.round(pp) + '%' : '—')} · ${mono(Math.round(cc.cast))}/${mono(fmtM3(cc.tot))}`,
+      sub: parts(`${L('Plan', 'المخطط')} ${mono(pp != null ? Math.round(pp) + '%' : '—')}`, `${mono(Math.round(cc.cast))}/${mono(fmtM3(cc.tot))}`),
       tip: L('Concrete cast in the structural model, by volume, with the site updates.', 'الخرسانة المصبوبة في النموذج الإنشائي حسب الحجم، مع تحديثات الموقع.') },
     { bad: late > 0, label: L('Forecast finish', 'الانتهاء المتوقع'), tag: late > 0 ? L(`+${late} days`, `+${late} يوماً`) : '', value: fmtD(fin),
-      sub: `${fin != null ? `${mono(new Date(fin).getUTCFullYear())} · ` : ''}${L('contract', 'العقد')} ${mono(fmtD(bl))}`,
-      tip: L(`The programme forecasts the finish on ${fmtD(fin, true)}; the contract finish is ${fmtD(bl, true)}.`, `تتوقع البرنامج الزمني الانتهاء في ${fmtD(fin, true)}؛ والانتهاء حسب الخطة ${fmtD(bl, true)}.`) },
+      sub: parts(fin != null && mono(new Date(fin).getUTCFullYear()), late != null && late < 0 && L(`${mono(-late)} d early`, `أبكر بـ ${esc(cnt(-late, 'day', true)).replace(/\d+/, m => mono(m))}`), `${L('contract', 'العقد')} ${mono(fmtD(bl))}`),
+      tip: L(`The programme forecasts the finish on ${fmtD(fin, true)}; the contract finish is ${fmtD(bl, true)}.`, `يتوقع البرنامج الزمني الانتهاء في ${fmtD(fin, true)}؛ وموعد الانتهاء في العقد ${fmtD(bl, true)}.`) },
   ];
   if (M && ELCOST) { // 5D: programme cost, a second row (v12; whole programme since v13)
     const C = costFig(), gap = C.earned - C.planned;
     cells.push(
-      { bad: gap < -0.05 * C.budget, label: `${L('Cost earned', 'التكلفة المكتسبة')} · ${T_SAR()}`, tag: behind, value: fmtNum(C.earned),
+      { bad: gap < -0.05 * C.budget, label: parts(L('Cost earned', 'التكلفة المكتسبة'), T_SAR()), tag: behind, value: fmtNum(C.earned),
         sub: `${mono(Math.round(C.earned / C.budget * 100) + '%')} ${L('of', 'من')} ${mono(fmtNum(C.budget))}`, tip: L('Whole programme: budgeted cost of each activity times its actual %, with the site updates.', 'البرنامج كاملاً: التكلفة المعتمدة لكل نشاط مضروبة في نسبة إنجازه الفعلية، مع تحديثات الموقع.'), go: 'cost' },
-      { bad: false, label: `${L('Planned to date', 'المخطط حتى الآن')} · ${T_SAR()}`, value: fmtNum(C.planned), sub: `${mono((gap >= 0 ? '+' : '−') + fmtNum(Math.abs(gap)))} ${gap >= 0 ? L('ahead of plan', 'متقدم على الخطة') : L('behind plan', 'خلف الخطة')}`,
+      { bad: false, label: parts(L('Planned to date', 'المخطط حتى الآن'), T_SAR()), value: fmtNum(C.planned), sub: `${mono((gap >= 0 ? '+' : '−') + fmtNum(Math.abs(gap)))} ${gap >= 0 ? L('ahead of plan', 'متقدم على الخطة') : L('behind plan', 'خلف الخطة')}`,
         tip: L('What the floor-order programme, as issued, planned to have earned by now.', 'ما خطّط البرنامج الزمني حسب ترتيب الأدوار، كما صدر، لاكتسابه حتى الآن.'), go: 'cost' },
-      { bad: false, label: `${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')} · ${T_SAR()}`, value: fmtNum(C.next3), sub: C.over > 0 ? `${L('incl.', 'منها')} ${mono(fmtNum(C.over))} ${L('overdue', 'متأخر')}` : L('planned cost', 'تكلفة مخططة'),
+      { bad: false, label: parts(L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), T_SAR()), value: fmtNum(C.next3), sub: C.over > 0 ? `${L('incl.', 'منها')} ${mono(fmtNum(C.over))} ${L('overdue', 'متأخر')}` : L('planned cost', 'تكلفة مخططة'),
         tip: L('Cost planned to be earned in the next 3 weeks on the current dates.', 'التكلفة المخطط اكتسابها في الأسابيع الثلاثة القادمة حسب التواريخ الحالية.'), go: 'cost' });
   }
   const anyTag = cells.some(c => c.bad || c.good);
@@ -2318,7 +2337,7 @@ function problemList() {
   }
   const fin = DATA.fcFinish ?? parseDash(k.finish), bl = DATA.blFinish ?? parseDash(k.blFinish), late = fin != null && bl != null ? Math.round((fin - bl) / DAY) : 0;
   if (late > 0) P.push({ sev: 'act', id: 'pb:late', view: 'delays', title: L(`Finish forecast ${plural(late, 'day')} late`, `الانتهاء المتوقع متأخر ${cnt(late, 'day', true)}`),
-    text: L(`${fmtD(fin, true)} against the contract finish ${fmtD(bl, true)}. Done ${p2(k.actCum)} against ${p2(k.planCum)} planned.`, `${fmtD(fin, true)} مقابل ${fmtD(bl, true)} في الخطة. المنجز ${p2(k.actCum)} مقابل ${p2(k.planCum)} مخطط.`) });
+    text: L(`${fmtD(fin, true)} against the contract finish ${fmtD(bl, true)}. Done ${p2(k.actCum)} against ${p2(k.planCum)} planned.`, `${fmtD(fin, true)} مقابل موعد العقد ${fmtD(bl, true)}. المنجز ${p2(k.actCum)} مقابل ${p2(k.planCum)} مخطط.`) });
   if (SLV.list.length) {
     const miss = sleevePins().filter(o => o.group === 'svmiss');
     if (miss.length) { const n = sum(miss, o => o.idx.length); P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`,
@@ -2432,6 +2451,7 @@ function renderStamp() {
   else if (floorText() && !S.hl) t += `<small>${esc(floorText())}</small>`;
   const k = stampKey();
   $('#stamp').innerHTML = t + (k ? `<span class="k${S.legendFilter || coordOn() ? ' on' : ''}" role="group" aria-label="${L('Colour key', 'مفتاح الألوان')}">${k}</span>` : '');
+  const ke = $('#stamp .k'); if (ke) { const more = () => ke.classList.toggle('more', ke.scrollWidth - Math.abs(ke.scrollLeft) - ke.clientWidth > 4); more(); ke.onscroll = more; } // phones: the key scrolls sideways
 }
 function toggleLegend(k) {
   if (k.startsWith('mc:')) { const c = +k.slice(3); S.mepCol = S.mepCol === c ? null : c; S.mepSys = null; paint(); renderCoordSec(); saveHash(); return; }
@@ -2634,15 +2654,12 @@ function renderModeBody() {
     const w = W.next, la = lookAhead(w); const P = pours(la);
     if (weekOn()) { const wm = new Map(weekItems().map(o => [o.w.key, o])); for (const x of la) { const o = itemsOfAct(x.a.id).map(it => wm.get(it.key)).find(Boolean); if (o) { x.num = o.n; x.numGroup = o.group; } } }
     const n = g => la.filter(x => x.group === g).length;
-    const past = w.from <= localToday();
-    const parts = AR() ? [n('carried') && (past ? `${n('carried')} مرحّل` : `${n('carried')} مستحق قبل ${fmtD(w.from)}`), n('progress') && `${n('progress')} قيد التنفيذ`, n('starting') && `${n('starting')} تبدأ`].filter(Boolean)
-      : [n('carried') && (past ? `${n('carried')} carried over` : `${n('carried')} due before ${fmtD(w.from)}`), n('progress') && `${n('progress')} in progress`, n('starting') && `${n('starting')} starting`].filter(Boolean);
+    const past = w.from <= localToday(), nLate = past ? 0 : la.filter(x => x.group === 'carried' && isPast(x.a.finish)).length, nDue = n('carried') - nLate;
+    const parts = AR() ? [nLate && `${nLate} متأخر`, nDue && (past ? `${nDue} مرحّل` : `${nDue} مستحق قبل ${fmtD(w.from)}`), n('progress') && `${n('progress')} قيد التنفيذ`, n('starting') && `${n('starting')} تبدأ`].filter(Boolean)
+      : [nLate && `${nLate} overdue`, nDue && (past ? `${nDue} carried over` : `${nDue} due before ${fmtD(w.from)}`), n('progress') && `${n('progress')} in progress`, n('starting') && `${n('starting')} starting`].filter(Boolean);
     box.innerHTML = head(viewName('next'), esc(fmtRange(w.from, w.to, true))) + `<p class="sum">${la.length ? L(`${esc(listJoin(parts))} by ${esc(fmtD(w.to, true))}. Tap one to see it in the model.`, `${esc(listJoin(parts))} حتى ${esc(fmtD(w.to, true))}. اضغط على أي منها لرؤيته في النموذج.`) : L('Nothing is due in this window.', 'لا يوجد عمل مستحق في هذه الفترة.')}</p>
       <div class="acts-row"><button class="btn" type="button" data-copy>${L('Copy list', 'نسخ القائمة')}</button></div>
-      <ul class="list">${GROUPS.map(g => {
-        const xs = la.filter(x => x.group === g); if (!xs.length) return '';
-        return `<li class="grp">${esc(groupLabel(g, w))}</li>` + xs.map(x => actRow(x.a, x)).join('');
-      }).join('')}</ul>
+      <ul class="list">${laGroups(la, w).map(o => `<li class="grp">${esc(o.label)}</li>` + o.xs.map(x => actRow(x.a, x)).join('')).join('')}</ul>
       ${P.length ? `<div class="pour"><b>${L('Concrete to pour: about', 'الخرسانة المطلوب صبها: حوالي')} ${esc(fmtM3(sum(P, p => p.m3)))}</b> ${L(`in ${plural(P.length, 'pour')}, from the model volumes:`, `في ${cnt(P.length, 'pour', true)}، من كميات النموذج:`)}<br>${P.map(p => `${esc(fmtD(p.t))}${pourTag(p) ? ` <span${isPast(p.a.finish) ? ' class="late"' : ''}>${esc(pourTag(p))}</span>` : ''}: ${esc(p.items.map(itemLabel).join(L(', ', '، ')))}, ${esc(fmtM3(p.m3))}`).join('<br>')}</div>` : ''}`;
     return;
   }
@@ -2653,11 +2670,11 @@ function renderModeBody() {
   if (v === 'pva') {
     const DL = delayItems(); const late = DL.filter(o => o.group === 'late').length;
     const row = o => `<li><button type="button" data-item="${esc(o.w.key)}" aria-pressed="${S.focusItem === o.w.key}">${delayOn() ? `<span class="num" style="${pinStyle(o.group)}">${o.n}</span>` : `<span class="dot" style="background:var(${GROUP_COLOR[o.group]})"></span>`}
-        <span class="t">${esc(itemLabel(o.w))}</span><span class="p${o.group === 'late' ? ' late' : ''}">${o.days ? AR() ? `${o.days} يوم` : `${o.atLeast ? '≥' : '~'}${o.days} d` : '—'}</span>
+        <span class="t">${esc(itemLabel(o.w))}</span><span class="p${o.group === 'late' ? ' late' : ''}">${o.days ? AR() ? `${o.days} يوم` : `${o.atLeast ? '≥' : o.exact ? '' : '~'}${o.days} d` : '—'}</span>
         <span class="m">${o.days ? esc(AR() ? daysText(o) : daysText(o).replace(/^./, c => c.toUpperCase())) : L('Behind plan', 'خلف الخطة')}${o.a ? `: ${esc(o.a.short)} ${esc(sLow(o.a.stage))}${L(', forecast to finish ', '، الانتهاء المتوقع ')}${esc(fmtD(PF(o.a)))}` : ''}${o.a && +o.a.float < 0 ? ` · <span title="${L('Negative total float: on the critical path', 'فائض كلي سالب: على المسار الحرج')}">${L('critical, float', 'حرج، الفائض')} ${esc(fmtFloat(o.a.float))}</span>` : ''}
         <span class="pv">${L('Plan', 'المخطط')} ${esc(pct(o.plan))}${L(', done ', '، المنجز ')}${esc(pct(o.act))}</span><span class="bar"><i style="width:${Math.min(100, o.act)}%;background:var(--built)"></i><u style="inset-inline-start:${Math.min(99.5, o.plan)}%"></u></span></span></button></li>`;
     box.innerHTML = `<h2><span>${L('Top delays at', 'أكبر التأخيرات في')} ${esc(fmtD(DATA.dataDate))}</span><small>${DL.length ? L(`${plural(DL.length, 'work item')} behind plan`, `${cnt(DL.length, 'item')} خلف الخطة`) : ''}</small></h2>
-      <p class="sum">${DL.length ? L(`${late ? `${plural(late, 'work item')} late, ` : ''}most days late first. Days late compare the programme's forecast finish with the contract finish.`, `${late ? `المتأخرة: ${late}. ` : ''}الأكثر تأخيراً أولاً. تقارن أيام التأخير الانتهاء المتوقع في البرنامج الزمني بالخطة.`) : L('Everything is on plan.', 'كل شيء حسب الخطة.')}</p>
+      <p class="sum">${DL.length ? L(`${late ? `${plural(late, 'work item')} late, ` : ''}most days late first. Days late compare each item's forecast finish with its finish in the programme as issued.`, `${late ? `المتأخرة: ${late}. ` : ''}الأكثر تأخيراً أولاً. تقارن أيام التأخير الانتهاء المتوقع لكل بند بانتهائه في البرنامج الزمني كما صدر.`) : L('Everything is on plan.', 'كل شيء حسب الخطة.')}</p>
       ${DL.length ? `<div class="acts-row"><button class="btn${S.delayFocus ? ' on' : ''}" type="button" data-delays aria-pressed="${S.delayFocus}">${S.delayFocus ? T_FULL() : L('Show only these in 3D', 'اعرض هذه فقط في النموذج')}</button><button class="btn" type="button" data-copy-delays>${L('Copy list', 'نسخ القائمة')}</button></div>` : ''}
       <ul class="list">${DL.map(row).join('')}</ul>`;
     return;
@@ -3009,9 +3026,8 @@ function listText() {
     `Programme data date ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `, with site updates to ${fmtD(DATA.asOf, true)}` : ''}.`];
   const cc = concreteCast();
   if (cc.tot) out.push(`Concrete cast: ${Math.round(cc.cast / cc.tot * 100)}% of ${fmtM3(cc.tot)} (plan ${Math.round(cc.plan / cc.tot * 100)}% at ${fmtD(DATA.dataDate)}).`);
-  for (const g of GROUPS) {
-    const xs = la.filter(x => x.group === g); if (!xs.length) continue;
-    out.push('', groupLabel(g, w) + ':');
+  for (const { label, xs } of laGroups(la, w)) {
+    out.push('', label + ':');
     for (const x of xs) {
       const items = itemsOfAct(x.a.id).filter(v => v.els.length).map(itemLabel);
       out.push(`- ${x.a.short} ${x.a.name}${items.length ? ` [${uniq(items).join('; ')}]` : ''}: ${fmtRange(x.a.start, x.a.finish)}${x.a.act > 0 ? `, ${pct(x.a.act)} done` : ''}`);
@@ -3029,9 +3045,8 @@ function listTextAr() { // the same list in Arabic; each line starts with Arabic
     `تاريخ بيانات البرنامج الزمني ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${fmtD(DATA.asOf, true)}` : ''}.`];
   const cc = concreteCast();
   if (cc.tot) out.push(`الخرسانة المصبوبة: ${Math.round(cc.cast / cc.tot * 100)}% من ${fmtM3(cc.tot)} (المخطط ${Math.round(cc.plan / cc.tot * 100)}% في ${fmtD(DATA.dataDate)}).`);
-  for (const g of GROUPS) {
-    const xs = la.filter(x => x.group === g); if (!xs.length) continue;
-    out.push('', groupLabel(g, w) + ':');
+  for (const { label, xs } of laGroups(la, w)) {
+    out.push('', label + ':');
     for (const x of xs) {
       const items = uniq(itemsOfAct(x.a.id).filter(v => v.els.length).map(itemLabel));
       out.push(`- ${aName(x.a)} (${x.a.short})${items.length ? ` [${items.join('؛ ')}]` : ''}: ${fmtRange(x.a.start, x.a.finish)}${x.a.act > 0 ? `، منجز ${pct(x.a.act)}` : ''}`);
@@ -3380,7 +3395,7 @@ function delaysText() {
     out.push('', `رابط النموذج: ${shareUrl()}`);
     return out.join('\n');
   }
-  const out = [`Al-Furaih Villa: top delays at ${fmtD(DATA.dataDate, true)} (programme data date)`, 'Days late compare the forecast finish with the contract finish.', ''];
+  const out = [`Al-Furaih Villa: top delays at ${fmtD(DATA.dataDate, true)} (programme data date)`, 'Days late compare each item\'s forecast finish with its finish in the programme as issued.', ''];
   for (const o of DL) out.push(`${o.n}. ${itemLabel(o.w)}: ${daysText(o)}${o.a ? ` (${o.a.short} ${STAGES[o.a.stage].label.toLowerCase()}, forecast to finish ${fmtD(PF(o.a))}${+o.a.float < 0 ? `, float ${fmtFloat(o.a.float)}` : ''})` : ''}; plan ${pct(o.plan)}, done ${pct(o.act)}`);
   if (!DL.length) out.push('Everything is on plan.');
   out.push('', `5D view: ${shareUrl()}`);

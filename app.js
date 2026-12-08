@@ -29,7 +29,7 @@ const LAST_GOOD_KEY = 'fur4d.lastGood'; // the last programme data read successf
 const PREV_KEY = 'fur4d.prev';          // the programme of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v13.2';
+const VERSION = 'v14';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -731,6 +731,10 @@ function elemStates(w, valueOf) { // one state per element of the work item, in 
 const stKey = st => st.s === 'prog' ? (st.stage === 'rebar' ? 'rebar' : st.stage === 'cast' || st.stage === 'strip' ? 'cast' : 'form') : st.s;
 function itemsOfAct(id) { return Object.values(WORK).filter(w => w.acts.includes(id)); }
 function castM3(a) { return a.stage === 'cast' ? sum(itemsOfAct(a.id), w => w.m3) : 0; }
+// The day the concrete goes in. An activity that carries the whole job in one line (reinforced concrete for stairs:
+// formwork, steel and pour) is poured on its last day, not its first (v14).
+const wholeJob = a => /^reinforced concrete/i.test(a.name);
+const pourDay = a => wholeJob(a) ? a.finish : a.start;
 
 /* ---------- 5D: cost (v12, 8 Dec 2026) ----------
    The cost of each structural activity is its budgeted cost in the floor-order programme (Nabhani, 8 Dec 2026: the
@@ -968,7 +972,7 @@ function lookAhead(w) { // structural activities not finished and due to start b
 function pours(la) {
   return la.filter(x => x.a.stage === 'cast').map(x => {
     const items = itemsOfAct(x.a.id).filter(w => w.m3 > 0);
-    return { a: x.a, items, m3: sum(items, w => w.m3), t: x.a.start, carried: x.group === 'carried' };
+    return { a: x.a, items, m3: sum(items, w => w.m3), t: pourDay(x.a), carried: x.group === 'carried' };
   }).filter(p => p.items.length).sort((p, q) => p.t - q.t);
 }
 function pva(w) { // plan vs actual uses the programme's own figures at its data date
@@ -1073,8 +1077,9 @@ function threeWeekItems() {
     o.xs.sort((p, q) => p.a.start - q.a.start || STAGES[p.a.stage].order - STAGES[q.a.stage].order);
     const cast = o.xs.find(x => x.a.stage === 'cast'); const key = cast || o.xs[0];
     o.cast = cast ? cast.a : null;
-    o.group = key.group === 'carried' ? 'od' : WEEK_GROUPS[1 + weekIdx(key.a.start, W)];
-    o.t = key.group === 'carried' ? key.a.finish : Math.max(key.a.start, W.from);
+    const kt = cast ? pourDay(key.a) : key.a.start; // the pour day, or the day work starts
+    o.group = key.group === 'carried' ? 'od' : WEEK_GROUPS[1 + weekIdx(kt, W)];
+    o.t = key.group === 'carried' ? key.a.finish : Math.max(kt, W.from);
     o.late = o.xs.some(x => x.group === 'carried');
     return o;
   });
@@ -1095,7 +1100,7 @@ function sleeveStatus() {
     const ca = w ? linked(w).find(a => a.stage === 'cast') || null : null;
     const m = last[i]; let st = m ? m.status : 'pending';
     if (cast && st === 'pending') st = m ? 'missed' : 'cast'; // the pour went ahead while the register still says pending
-    return { s: st, mark: m, cast, act: ca, due: ca ? ca.start : null };
+    return { s: st, mark: m, cast, act: ca, due: ca ? pourDay(ca) : null };
   });
 }
 const isoTxt = s => AR() ? `⁦${s}⁩` : s; // keeps "Ø150 ×6" in one piece inside Arabic
@@ -2033,7 +2038,8 @@ const T_MORE = n => L(`+${n} more`, `+${n} أخرى`);
 function calloutText(o) {
   if (o.kind === 'three') {
     const part = x => x.group === 'carried' ? `${sLabel(x.a.stage)}${L(', ', '، ')}${dueText(x.a.finish)}`
-      : x.a.stage === 'cast' ? L(`Cast ${fmtRange(x.a.start, x.a.finish)}`, `الصب ${fmtRange(x.a.start, x.a.finish)}`) : `${sLabel(x.a.stage)} ${fmtRange(x.a.start, x.a.finish)}`;
+      : x.a.stage === 'cast' ? (wholeJob(x.a) ? L(`Formwork, steel and pour ${fmtRange(x.a.start, x.a.finish)}`, `شدات وحديد وصب ${fmtRange(x.a.start, x.a.finish)}`) : L(`Cast ${fmtRange(x.a.start, x.a.finish)}`, `الصب ${fmtRange(x.a.start, x.a.finish)}`))
+      : `${sLabel(x.a.stage)} ${fmtRange(x.a.start, x.a.finish)}`;
     const xs = o.cast ? [o.xs.find(x => x.a === o.cast), ...o.xs.filter(x => x.a !== o.cast)] : o.xs;
     return xs.slice(0, 3).map(part).join(' · ') + (xs.length > 3 ? ` · ${T_MORE(xs.length - 3)}` : '');
   }
@@ -2322,6 +2328,95 @@ const lineNo = t => +(/^(?:Line|Entry|السطر|المدخل) (\d+)/.exec(t)?.[
 function renderHealth() {
   $('#health').innerHTML = `${liveHowHtml()}<p class="hint">${L('Problems in the Summary are checked each time the programme or the site files are read.', 'تُفحص «المشكلات» في الملخص في كل مرة تُقرأ فيها البرنامج الزمني أو ملفات الموقع.')} <a href="#" data-howto>${L('Weekly routine', 'الخطوات الأسبوعية')}</a></p>`;
 }
+/* ---------- What sets the finish date, slab formwork that stays in, key dates (v14, 8 Dec 2026) ---------- */
+// The chain that sets the finish date: the unfinished activities with the least total float in the programme.
+function finishChain() {
+  const open = [...DATA.acts.values()].filter(a => a.act < 99.5 && a.start != null && a.float != null && a.float !== '' && !isNaN(+a.float));
+  if (!open.length) return [];
+  const least = Math.min(...open.map(a => +a.float));
+  return open.filter(a => +a.float <= least + 0.05).sort((x, y) => x.start - y.start || x.finish - y.finish || x.id.localeCompare(y.id));
+}
+// The chain floor by floor, in the order it is built: its dates, its pours, and formwork that waits before it comes out.
+function chainSteps(ch) {
+  const by = new Map(), steps = [];
+  for (const a of ch) { const k = isStruct(a) ? actPkg(a) || 'SB' : '-'; if (!by.has(k)) by.set(k, []); by.get(k).push(a); }
+  for (const [k, xs] of by) {
+    const from = Math.min(...xs.map(a => a.start)), to = Math.max(...xs.map(a => a.finish));
+    if (k === '-') { steps.push({ k: xs.every(a => /\.GE\.HND\.|\.CM\.GEN\./.test(a.id)) ? L('Handover', 'التسليم') : L('Other activities', 'أنشطة أخرى'), t: fmtRange(from, to), from }); continue; }
+    const pd = uniq(xs.filter(a => a.stage === 'cast').map(pourDay)).sort((a, b) => a - b), last = pd[pd.length - 1];
+    const wait = last == null ? [] : xs.filter(a => a.stage === 'strip' && (a.start - last) / DAY - 1 >= 6);
+    const parts = [fmtRange(from, to)];
+    if (pd.length) parts.push(L(`${pd.length === 1 ? 'pour on' : 'pours on'} ${listJoin(pd.map(t => fmtD(t)))}`, `${pd.length === 1 ? 'الصب في' : 'الصبات في'} ${listJoin(pd.map(t => fmtD(t)))}`));
+    if (wait.length) parts.push(L('formwork out ', 'فك الشدات ') + fmtRange(Math.min(...wait.map(a => a.start)), Math.max(...wait.map(a => a.finish))));
+    steps.push({ k: pLong(PKG[k]), t: parts.join(L(', ', '، ')), from });
+  }
+  return steps.sort((a, b) => a.from - b.from);
+}
+/* Slab formwork that stays in after its pour: the programme leaves a week or more between the pour and the removal.
+   Listed while it is in place now, or when its pour falls in the next 3 weeks. The slabs of the frame only: beam sides
+   and columns come out the next day, and a removal that is simply still open (the ramp) is ordinary work in the lists. */
+const FLOOR_SLABS = ['GF/UB', ...['GF', '1ST', '2ND', 'RF'].flatMap(p => [`${p}/SLAB`, `${p}/HRD`])];
+function formworkStays() {
+  const W = windows().three, out = [];
+  for (const w of FLOOR_SLABS.map(k => WORK[k])) {
+    if (!w || !w.els.length) continue;
+    const acts = linked(w), c = acts.find(a => a.stage === 'cast'), s = acts.find(a => a.stage === 'strip');
+    if (!c || !s || s.act >= 99.5 || s.start == null || c.finish == null || (s.start - c.finish) / DAY - 1 < 6) continue;
+    const st = c.act >= 99.5 ? 'in' : pourDay(c) <= W.to ? 'soon' : null;
+    if (st) out.push({ w, c, s, st, out: s.start });
+  }
+  return out.sort((a, b) => a.out - b.out || PKG[a.w.pkg].i - PKG[b.w.pkg].i);
+}
+// Two floors in slab formwork at once: the next floor's formwork starts before the one below is out, so a second set is needed.
+const slabLv = p => p === 'RF' ? L('roof', 'السطح') : FLOORLV[p][0];
+function formworkSets() {
+  const fl = [];
+  for (const p of ['GF', '1ST', '2ND', 'RF']) {
+    const acts = [`${p}/SLAB`, `${p}/HRD`].flatMap(k => WORK[k] ? linked(WORK[k]) : []);
+    const f = acts.filter(a => a.stage === 'form' && a.start != null), s = acts.filter(a => a.stage === 'strip' && a.finish != null);
+    if (!f.length || !s.length || s.every(a => a.act >= 99.5)) continue;
+    fl.push({ p, from: Math.min(...f.map(a => a.start)), to: Math.max(...s.map(a => a.finish)) });
+  }
+  for (let i = 1; i < fl.length; i++) if (fl[i].from <= fl[i - 1].to && fl[i - 1].to >= localToday()) return { a: fl[i - 1].p, b: fl[i].p, from: fl[i].from, to: fl[i - 1].to };
+  return null;
+}
+/* Key dates: the slab pours still to come, the last slab formwork out and the finish, each against last week's programme. */
+function keyDates() {
+  const K = [], prevOn = PREV && !PREV.none && PREV.forDate === DATA.dataDate;
+  const actsOf = (keys, stage) => keys.flatMap(k => WORK[k] && WORK[k].els.length ? linked(WORK[k]) : []).filter(a => a.stage === stage && a.start != null);
+  const add = (name, kind, acts, pick) => {
+    if (!acts.some(a => a.act < 99.5)) return;
+    const a = acts.reduce((m, x) => pick(x) > pick(m) ? x : m);
+    K.push({ name, kind, t: pick(a), a, prev: prevOn ? PREV.fin.get(a.id) ?? null : null, m3: kind === 'pour' ? sum(uniq(acts.filter(x => pick(x) === pick(a)).flatMap(x => itemsOfAct(x.id))), w => w.m3) : 0 });
+  };
+  for (const p of ['GF', '1ST', '2ND', 'RF']) {
+    add(p === 'RF' ? L('Roof slab and beams', 'بلاطة وكمرات السطح') : L(`Slab and beams at ${slabLv(p)}`, `بلاطة وكمرات منسوب ${slabLv(p)}`), 'pour', actsOf([`${p}/BEAM`, `${p}/SLAB`, `${p}/HRD`], 'cast'), pourDay);
+    if (p === 'GF') add(wName(WORK['GF/UB']), 'pour', actsOf(['GF/UB'], 'cast'), pourDay);
+  }
+  add(L('Last slab formwork out', 'فك آخر شدات البلاطات'), 'strip', actsOf(FLOOR_SLABS, 'strip'), a => a.finish);
+  K.sort((a, b) => a.t - b.t);
+  if (DATA.fcFinish != null) K.push({ name: L('Programme finish (handover)', 'نهاية البرنامج (التسليم)'), kind: 'finish', t: DATA.fcFinish, a: null, prev: prevOn ? PREV.finish ?? null : null, m3: 0 });
+  return K;
+}
+function renderKeyDates() {
+  const box = $('#keyDates'); if (!box || !DATA) return;
+  const K = keyDates(); box.hidden = !K.length; if (!K.length) { box.innerHTML = ''; return; }
+  const prevOn = PREV && !PREV.none && PREV.forDate === DATA.dataDate, bl = DATA.blFinish;
+  const moved = o => { if (o.prev == null) return ''; const d = Math.round((o.t - o.prev) / DAY);
+    return d === 0 ? L('as last week', 'كما في الأسبوع الماضي') : L(`last week ${fmtD(o.prev)}, ${plural(Math.abs(d), 'day')} ${d > 0 ? 'later' : 'earlier'}`, `الأسبوع الماضي ${fmtD(o.prev)}، ${d > 0 ? 'تأخر' : 'تقدّم'} ${cnt(Math.abs(d), 'day', true)}`); };
+  const row = o => {
+    const late = o.kind === 'finish' && bl != null && o.t > bl, d = o.kind === 'finish' && bl != null ? Math.round((o.t - bl) / DAY) : 0;
+    const what = o.kind === 'pour' ? L('Pour', 'صب') + (o.m3 >= 0.5 ? L(`, about ${fmtM3(o.m3)}`, `، حوالي ${fmtM3(o.m3)}`) : '')
+      : o.kind === 'strip' ? (itemsOfAct(o.a.id).filter(w => w.els.length).map(itemLabel)[0] || sLabel('strip'))
+      : bl == null ? '' : L(`Contract finish ${fmtD(bl)}${d > 0 ? `, ${plural(d, 'day')} later` : d < 0 ? `, ${plural(-d, 'day')} earlier` : ''}`, `موعد العقد ${fmtD(bl)}${d > 0 ? `، بعده بـ ${cnt(d, 'day', true)}` : d < 0 ? `، قبله بـ ${cnt(-d, 'day', true)}` : ''}`);
+    return `<li><button type="button" data-keydate="${o.t}" title="${esc(L(`See the model on ${fmtD(o.t, true)} in the 4D timeline`, `شاهد النموذج في ${fmtD(o.t, true)} على الخط الزمني 4D`))}"><span class="dot" style="background:var(${o.kind === 'pour' ? '--cast' : o.kind === 'strip' ? '--built' : late ? '--late' : '--built'})"></span>
+      <span class="t">${esc(o.name)}</span><span class="p${late ? ' late' : ''}">${esc(fmtD(o.t))}</span>
+      <span class="m">${esc([what, moved(o)].filter(Boolean).join(' · '))}</span></button></li>`;
+  };
+  box.innerHTML = `<h2><span>${L('Key dates', 'التواريخ الرئيسية')}</span><small>${prevOn ? L(`against the programme of ${esc(fmtD(PREV.dataDate))}`, `مقارنة ببرنامج ${esc(fmtD(PREV.dataDate))}`) : L('from the programme', 'من البرنامج الزمني')}</small></h2>
+    <ul class="list">${K.map(row).join('')}</ul>
+    <p class="hint">${L('Tap a date to see the model on that day in the 4D timeline.', 'اضغط على تاريخ لرؤية النموذج في ذلك اليوم على الخط الزمني 4D.')}</p>`;
+}
 /* ---------- Problems: what needs looking at, in plain words, most urgent first, each one shown on the model ----------
    act: red, act now. check: amber, to check. plan: for the planner (the programme's own points). note: for information. */
 function problemList() {
@@ -2336,8 +2431,24 @@ function problemList() {
       keys: od.map(o => o.w.key), legend: [['--late', L('Overdue', 'متأخر')]] });
   }
   const fin = DATA.fcFinish ?? parseDash(k.finish), bl = DATA.blFinish ?? parseDash(k.blFinish), late = fin != null && bl != null ? Math.round((fin - bl) / DAY) : 0;
-  if (late > 0) P.push({ sev: 'act', id: 'pb:late', view: 'delays', title: L(`Finish forecast ${plural(late, 'day')} late`, `الانتهاء المتوقع متأخر ${cnt(late, 'day', true)}`),
-    text: L(`${fmtD(fin, true)} against the contract finish ${fmtD(bl, true)}. Done ${p2(k.actCum)} against ${p2(k.planCum)} planned.`, `${fmtD(fin, true)} مقابل موعد العقد ${fmtD(bl, true)}. المنجز ${p2(k.actCum)} مقابل ${p2(k.planCum)} مخطط.`) });
+  if (late > 0) { // v14: why it is late, and Show marks the work that sets the date (it opened Top delays before)
+    const ch = finishChain(), on = new Set(ch.flatMap(a => itemsOfAct(a.id)).filter(w => w.els.length).map(w => w.key));
+    const rest = Object.values(WORK).filter(w => w.els.length && !on.has(w.key) && linked(w).some(a => a.act < 99.5)).map(w => w.key);
+    const m = DATA.meta || {}, wd = +m.rootFloat < 0 ? Math.round(-m.rootFloat) : 0;
+    // the revised plan's own finish, when the programme file gives it: is the date the plan's, or has work slipped since?
+    const pf = parseIso(m.revisionFinishISO), slip = pf != null ? Math.round((fin - pf) / DAY) : null;
+    const why = slip == null ? L(` Done ${p2(k.actCum)} against ${p2(k.planCum)} planned.`, ` المنجز ${p2(k.actCum)} مقابل ${p2(k.planCum)} مخطط.`)
+      : slip > 0 ? L(` That is ${plural(slip, 'day')} later than the plan's own finish, ${fmtD(pf)}.`, ` أي بعد انتهاء الخطة نفسها (${fmtD(pf)}) بـ ${cnt(slip, 'day', true)}.`)
+      : L(' The plan itself finishes on that date.', ' وهو تاريخ انتهاء الخطة نفسها.');
+    const rev = m.revision && m.revisionNote ? L(` Plan revision ${m.revision}: ${m.revisionNote}`, ` المراجعة ${m.revision} للخطة: ${m.revisionNoteAr || m.revisionNote}`) : '';
+    const p = { sev: 'act', id: 'pb:late', title: L(`Finish forecast ${plural(late, 'day')} late`, `الانتهاء المتوقع متأخر ${cnt(late, 'day', true)}`),
+      text: L(`${fmtD(fin, true)} against the contract finish ${fmtD(bl, true)}${wd ? ` (${plural(wd, 'working day')})` : ''}.`, `${fmtD(fin, true)} مقابل موعد العقد ${fmtD(bl, true)}${wd ? ` (${cnt(wd, 'day')} عمل)` : ''}.`) + why + rev };
+    if (on.size) Object.assign(p, { keys: [...on], ctx: rest, ey: L('Finish date', 'تاريخ الانتهاء'), fix: chainSteps(ch),
+      fixLabel: AR() ? `ما يحدد التاريخ: ${cnt(ch.length, 'activity')} بلا أيام احتياطية` : `What sets the date: ${plural(ch.length, 'activity', 'activities')} with no spare days`,
+      legend: [['--late', L('Sets the finish date: no spare days', 'يحدد تاريخ الانتهاء: بلا أيام احتياطية')], ['--next', L('Other work to come', 'أعمال أخرى قادمة')]] });
+    else p.view = 'delays';
+    P.push(p);
+  }
   if (SLV.list.length) {
     const miss = sleevePins().filter(o => o.group === 'svmiss');
     if (miss.length) { const n = sum(miss, o => o.idx.length); P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`,
@@ -2355,6 +2466,19 @@ function reminderList() {
     if (soon.length) { const n = sum(soon, o => o.idx.length); R.push({ sev: 'note', id: 'rm:svsoon', view: 'sleeves', soon: true, title: AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${soon.length === 1 ? 'pour' : 'pours'}`,
       text: soon.slice(0, 3).map(o => L(`${itemLabel(o.w)}: ${plural(o.idx.length, 'sleeve')} before ${fmtD(o.due)}`, `${itemLabel(o.w)}: ${cnt(o.idx.length, 'sleeve')} قبل ${fmtD(o.due)}`)).join(L('; ', '؛ ')) + (soon.length > 3 ? L(`; and ${soon.length - 3} more pours`, `؛ و${soon.length - 3} صبات أخرى`) : '') + '.' }); }
   }
+  const fw = formworkStays(), sets = formworkSets();
+  if (fw.length || sets) { // v14: slab formwork the plan keeps in after the pour, and the second set that calls for
+    const line = x => x.st === 'in' ? L(`${itemLabel(x.w)}: out from ${fmtD(x.out)}`, `${itemLabel(x.w)}: تُفك من ${fmtD(x.out)}`)
+      : L(`${itemLabel(x.w)}: cast ${fmtD(pourDay(x.c))}, out from ${fmtD(x.out)}`, `${itemLabel(x.w)}: الصب ${fmtD(pourDay(x.c))}، والفك من ${fmtD(x.out)}`);
+    const head = fw.slice(0, 2).map(line).join(L('; ', '؛ ')) + (fw.length > 2 ? L(`; and ${fw.length - 2} more`, `؛ و${fw.length - 2} أخرى`) : '');
+    const second = sets ? L(`A second set of slab formwork and props is needed by ${fmtD(sets.from)}: the ${slabLv(sets.b)} slab formwork starts then, and the ${slabLv(sets.a)} slab formwork stays in to ${fmtD(sets.to)}.`,
+      `يلزم طقم ثانٍ من شدات البلاطات والدعامات قبل ${fmtD(sets.from)}: تبدأ شدات بلاطة ${slabLv(sets.b)} حينها، وتبقى شدات بلاطة ${slabLv(sets.a)} حتى ${fmtD(sets.to)}.`) : '';
+    const cols = { in: ['--form', L('Formwork in place now', 'الشدات في مكانها الآن')], soon: ['--next', L('Cast in the next 3 weeks: its formwork stays in', 'يُصب خلال 3 أسابيع: تبقى شداته')] };
+    R.push({ sev: 'note', id: 'rm:formwork', ey: L('Coming up', 'قادم'), title: fw.length ? L('Slab formwork stays in after the pour', 'شدات البلاطات تبقى بعد الصب') : L('A second set of slab formwork is needed', 'يلزم طقم ثانٍ من شدات البلاطات'),
+      text: [head && head + '.', second].filter(Boolean).join(' '), keys: fw.map(x => x.w.key), map: new Map(fw.map(x => [x.w.key, cols[x.st][0]])), legend: ['in', 'soon'].filter(s => fw.some(x => x.st === s)).map(s => cols[s]),
+      fix: fw.length > 2 ? fw.map(x => ({ k: itemLabel(x.w), t: (x.st === 'in' ? L('formwork in place, out ', 'الشدات في مكانها، الفك ') : L(`cast ${fmtD(pourDay(x.c))}, formwork out `, `الصب ${fmtD(pourDay(x.c))}، فك الشدات `)) + fmtRange(x.s.start, x.s.finish) })) : null,
+      fixLabel: L(`All ${fw.length} dates`, `كل التواريخ (${fw.length})`) });
+  }
   return R;
 }
 // The programme's own points (columns before their slab, odd dates, model items without an activity): for the planner.
@@ -2366,7 +2490,7 @@ function pbRow(p, open) {
   const btn = p.retry ? `<button class="btn sm" type="button" data-retry>${L('Try now', 'حاول الآن')}</button>`
     : p.view || p.keys?.length ? `<button class="btn sm${on ? ' on' : ''}" type="button" data-pb="${esc(p.id)}" aria-pressed="${on}" aria-label="${esc((on ? L('Back to the full model: ', 'العودة إلى النموذج كاملاً: ') : L('Show on the model: ', 'اعرض على النموذج: ')) + p.title)}">${on ? L('Showing ×', 'معروض ×') : L('Show', 'اعرض')}</button>`
     : p.go ? `<button class="btn sm" type="button" data-open-sec="${p.go}">${L('Open', 'فتح')}</button>` : '';
-  const fix = p.fix ? `<details class="fix" data-k="fix:${esc(p.id)}"${open.has('fix:' + p.id) ? ' open' : ''}><summary>${L('Ways to fix it', 'طرق المعالجة')}</summary>${p.fix.map((f, i) => `<p><b>${i + 1}. ${esc(f.k)}.</b> ${esc(f.t)}</p>`).join('')}</details>` : '';
+  const fix = p.fix ? `<details class="fix" data-k="fix:${esc(p.id)}"${open.has('fix:' + p.id) ? ' open' : ''}><summary>${esc(p.fixLabel || L('Ways to fix it', 'طرق المعالجة'))}</summary>${p.fix.map((f, i) => `<p><b>${i + 1}. ${esc(f.k)}.</b> ${esc(f.t)}</p>`).join('')}</details>` : '';
   return `<li class="pb ${p.sev}${on ? ' on' : ''}"><span class="ic" aria-label="${esc(SEV[p.sev]())}">${p.sev === 'note' ? 'i' : '!'}</span><div class="pt"><b>${esc(p.title)}</b><span class="m">${esc(p.text)}</span>${fix}</div>${btn}</li>`;
 }
 function renderProblems() {
@@ -2384,8 +2508,8 @@ function renderProblems() {
     <details class="pbd" data-k="fine"${open.has('fine') ? ' open' : ''}><summary>${L('Other checks: all fine', 'باقي الفحوصات: سليمة')}<span class="n">${fine.length}</span></summary><ul class="health">${fine.map(r => `<li class="${r.lv}"><span class="ic" aria-label="${r.lv === 'ok' ? L('OK', 'سليم') : L('Note', 'ملاحظة')}">${r.lv === 'ok' ? '✓' : 'i'}</span><span><b>${esc(r.title)}</b>${r.html ? `<span class="m">${r.html}</span>` : ''}</span></li>`).join('')}</ul></details>`;
 }
 function hlOf(p) { // a problem or programme check, in red on the model (and what it stands on in blue)
-  return { map: new Map([...p.keys.map(k => [k, p.legend[0][0]]), ...(p.ctx || []).map(k => [k, p.legend[1]?.[0] || '--next'])]), label: p.title, legend: p.legend,
-    ey: p.ey || L('Problem', 'مشكلة'), text: p.text, fix: p.fix || null };
+  const map = p.map || new Map([...p.keys.map(k => [k, p.legend[0][0]]), ...(p.ctx || []).map(k => [k, p.legend[1]?.[0] || '--next'])]), used = new Set(map.values());
+  return { map, label: p.title, legend: p.legend.filter(l => used.has(l[0])), ey: p.ey || L('Problem', 'مشكلة'), text: p.text, fix: p.fix || null };
 }
 function showProblem(id) {
   const p = [...problemList(), ...plannerList(), ...reminderList()].find(x => x.id === id); if (!p) return;
@@ -2550,6 +2674,8 @@ function renderChanges() {
     `ارتفع المنجز من <span class="mono">${C.act0.toFixed(2)}%</span> إلى <span class="mono">${C.act1.toFixed(2)}%</span>: <span class="mono">${signed(gain)}</span> نقطة${want != null ? `، مقابل <span class="mono">${signed(want)}</span> مخطط لهذا الأسبوع` : ''}.`);
   const s2 = fd == null ? '' : fd === 0 ? L(` The forecast finish stayed at ${D2(C.f1)}.`, ` بقي الانتهاء المتوقع ${D2(C.f1)}.`)
     : L(` The forecast finish moved from ${D2(C.f0)} to ${D2(C.f1)} (${fd > 0 ? `${plural(fd, 'day')} later` : `${plural(-fd, 'day')} earlier`}).`, ` تغيّر الانتهاء المتوقع من ${D2(C.f0)} إلى ${D2(C.f1)} (${fd > 0 ? `تأخر ${cnt(fd, 'day', true)}` : `تقدّم ${cnt(-fd, 'day', true)}`}).`);
+  const mt = DATA.meta || {}, rd = parseIso(mt.revisionDate); // v14: a plan revision since last week's programme explains moved dates
+  const s3 = mt.revision && mt.revisionNote && rd != null && rd > PREV.dataDate ? L(` The plan was revised on ${D2(rd)} (revision ${esc(mt.revision)}): ${esc(mt.revisionNote)}`, ` روجعت الخطة في ${D2(rd)} (المراجعة ${esc(mt.revision)}): ${esc(mt.revisionNoteAr || mt.revisionNote)}`) : '';
   const cell = (n, l, cls) => `<div class="${cls || ''}"><b>${n}</b><span>${l}</span></div>`;
   const slipRow = x => `<li><button type="button" data-act="${esc(x.a.id)}" aria-pressed="${S.focusAct === x.a.id}"><span class="dot" style="background:var(--late)"></span>
       <span class="t">${esc(aName(x.a))}</span><span class="p late">${AR() ? `+${x.d} يوم` : `+${x.d} d`}</span>
@@ -2560,7 +2686,7 @@ function renderChanges() {
   const det = (open, sumTxt, body) => `<details class="chg"${open ? ' open' : ''}><summary>${sumTxt}</summary>${body}</details>`;
   const su = DATA.siteUsed;
   box.innerHTML = `<h2><span>${T_CHG()}</span><small>${L('programme', 'البرنامج الزمني')} ${esc(fmtD(PREV.dataDate))} ${L('→', '←')} ${esc(fmtD(DATA.dataDate))}</small></h2>
-    <p class="sum">${s1}${s2}</p>
+    <p class="sum">${s1}${s2}${s3}</p>
     <div class="chgk">${cell(C.fin.length, L('finished', 'انتهى'), C.fin.length ? 'good' : '')}${cell(C.started.length, L('started', 'بدأ'))}${cell(C.moved.length, L('moved on', 'تقدّم'))}${cell(C.slipped.length, L('pushed back', 'تأجّل'), C.slipped.length ? 'bad' : '')}</div>
     <p class="hint" style="margin:6px 0 10px">${L('Structural activities in the programme.', 'الأنشطة الإنشائية في البرنامج الزمني.')}${C.earlier.length ? ' ' + L(`${plural(C.earlier.length, 'activity', 'activities')} moved earlier.`, `تقدّم موعد ${cnt(C.earlier.length, 'activity')}.`) : ''}</p>
     ${C.fin.length ? det(false, L(`Finished (${C.fin.length})`, `انتهى (${C.fin.length})`), `<ul class="list">${C.fin.map(a => actRow(a)).join('')}</ul>`) : ''}
@@ -2583,6 +2709,8 @@ function weeklyText() {
   const fd = C && C.f1 != null && C.f0 != null ? Math.round((C.f1 - C.f0) / DAY) : null;
   if (DATA.fcFinish != null) out.push(L(`Forecast finish: ${fmtD(DATA.fcFinish, true)}${fd ? ` (${fd > 0 ? `${plural(fd, 'day')} later` : `${plural(-fd, 'day')} earlier`} than last week)` : ''}${DATA.blFinish != null ? `; contract finish ${fmtD(DATA.blFinish, true)}` : ''}.`,
     `الانتهاء المتوقع: ${fmtD(DATA.fcFinish, true)}${fd ? ` (${fd > 0 ? `بعد ${cnt(fd, 'day', true)}` : `قبل ${cnt(-fd, 'day', true)}`} مقارنة بالأسبوع الماضي)` : ''}${DATA.blFinish != null ? `؛ الخطة ${fmtD(DATA.blFinish, true)}` : ''}.`));
+  { const mt = DATA.meta || {}, rd = parseIso(mt.revisionDate);
+    if (mt.revision && mt.revisionNote && rd != null && (!C || rd > PREV.dataDate)) out.push(L(`Plan revision ${mt.revision} (${fmtD(rd)}): ${mt.revisionNote}`, `المراجعة ${mt.revision} للخطة (${fmtD(rd)}): ${mt.revisionNoteAr || mt.revisionNote}`)); }
   if (ELCOST) { const K = costFig(); out.push(L(`Cost: ${fmtSAR(K.earned)} earned of ${fmtSAR(K.budget)} (${Math.round(K.earned / K.budget * 100)}%), plan to date ${fmtSAR(K.planned)}; ${fmtSAR(K.next3)} planned in the next 3 weeks.`,
     `التكلفة: المكتسب ${fmtSAR(K.earned)} من ${fmtSAR(K.budget)} (${Math.round(K.earned / K.budget * 100)}%)، والمخطط حتى الآن ${fmtSAR(K.planned)}؛ والمخطط في الأسابيع الثلاثة القادمة ${fmtSAR(K.next3)}.`)); }
   if (cc.tot) out.push(L(`Concrete cast: ${Math.round(cc.cast / cc.tot * 100)}% of ${fmtM3(cc.tot)} (plan ${Math.round(cc.plan / cc.tot * 100)}%).`, `الخرسانة المصبوبة: ${Math.round(cc.cast / cc.tot * 100)}% من ${fmtM3(cc.tot)} (المخطط ${Math.round(cc.plan / cc.tot * 100)}%).`));
@@ -2605,11 +2733,13 @@ function threeBody(W) {
   const span = W.to + DAY - W.from;
   const strip = (xs, g) => `<span class="gw" aria-hidden="true"><s style="inset-inline-start:33.333%"></s><s style="inset-inline-start:66.667%"></s>${xs.map(x => {
     if (x.group === 'carried') return '<b></b>';
-    const a = Math.max(x.a.start, W.from), b = Math.min(x.a.finish + DAY, W.to + DAY);
-    return `<i style="inset-inline-start:${((a - W.from) / span * 100).toFixed(2)}%;width:${Math.max(1.6, (b - a) / span * 100).toFixed(2)}%;background:var(${x.a.stage === 'cast' ? GROUP_COLOR[g] : '--faint'})"></i>`;
+    const bar = (s, f, c) => { const a = Math.max(s, W.from), b = Math.min(f + DAY, W.to + DAY); return b <= a ? '' : `<i style="inset-inline-start:${((a - W.from) / span * 100).toFixed(2)}%;width:${Math.max(1.6, (b - a) / span * 100).toFixed(2)}%;background:var(${c})"></i>`; };
+    if (x.a.stage !== 'cast') return bar(x.a.start, x.a.finish, '--faint');
+    const pd = pourDay(x.a); // the coloured bar is the pour itself
+    return (pd > x.a.start ? bar(x.a.start, pd - DAY, '--faint') : '') + bar(pd, x.a.finish, GROUP_COLOR[g]);
   }).join('')}</span>`;
   const row = o => `<li><button type="button" data-item="${esc(o.w.key)}" aria-pressed="${S.focusItem === o.w.key}">${weekOn() ? `<span class="num" style="${pinStyle(o.group)}">${o.n}</span>` : `<span class="dot" style="background:var(${GROUP_COLOR[o.group]})"></span>`}
-      <span class="t">${esc(itemLabel(o.w))}</span><span class="p">${o.cast ? `<span class="pl">${L('pour', 'صب')}</span> ${esc(fmtD(o.cast.start))}` : ''}</span>
+      <span class="t">${esc(itemLabel(o.w))}</span><span class="p">${o.cast ? `<span class="pl">${L('pour', 'صب')}</span> ${esc(fmtD(pourDay(o.cast)))}` : ''}</span>
       <span class="m">${esc(calloutText(o))}${strip(o.xs, o.group)}</span></button></li>`;
   const counts = WEEK_GROUPS.map(g => [g, items.filter(o => o.group === g).length + loose.filter(x => gOf(x) === g).length]).filter(([, n]) => n);
   const sumTxt = counts.map(([g, n]) => g === 'od' ? L(`${n} overdue`, `${n} متأخر`) : L(`${n} in week ${g[1]}`, `${n} في الأسبوع ${g[1]}`));
@@ -2808,10 +2938,10 @@ function renderMapping() {
 }
 function liveHowHtml() { // how this link stays up to date, shown in Details (v12: our own programme file)
   const m = DATA.meta || {};
-  if (AR()) return `<p>منذ الإصدار v12 (8 ديسمبر 2026) يعمل النموذج على برنامجنا الزمني حسب ترتيب الأدوار (${esc(m.programme || 'FUR.BL.261126.D-FLOOR')})، وليس على لوحة متابعة الخطة. التواريخ والتكاليف في <code>programme.json</code> بجانب هذه الصفحة، تاريخ البيانات ${esc(fmtD(DATA.dataDate, true))}${m.progressFrom ? `، والإنجاز من ${esc(m.progressFrom)}` : ''}. تقرؤه الصفحة في كل مرة تُفتح، ثم كل ${REFRESH_MINUTES} دقيقة.</p>
+  if (AR()) return `<p>منذ الإصدار v12 (8 ديسمبر 2026) يعمل النموذج على برنامجنا الزمني حسب ترتيب الأدوار (${esc(m.programme || 'FUR.BL.261126.D-FLOOR')}${m.revision ? `، المراجعة ${esc(m.revision)}` : ''})، وليس على لوحة متابعة الخطة. التواريخ والتكاليف في <code>programme.json</code> بجانب هذه الصفحة، تاريخ البيانات ${esc(fmtD(DATA.dataDate, true))}${m.progressFrom ? `، والإنجاز من ${esc(m.progressFrom)}` : ''}. تقرؤه الصفحة في كل مرة تُفتح، ثم كل ${REFRESH_MINUTES} دقيقة.</p>
        <p>تحديثات الموقع تأتي من <code>site-updates.csv</code> في نفس المجلد. أضف سطراً لكل تقدّم في الموقع بعد تاريخ البيانات (نموذج "إضافة تحديث من الموقع" يكتب السطر لك).</p>
        <p>عند وصول ملف P6 جديد (XER)، يعيد Claude بناء <code>programme.json</code> منه بنفس منطق ترتيب الأدوار، ويحفظ النسخة السابقة في <code>programme-prev.json</code> لعرض «الأسبوع الماضي».</p>`;
-  return `<p>Since v12 (8 Dec 2026) the 5D runs on our floor-order programme (${esc(m.programme || 'FUR.BL.261126.D-FLOOR')}), not on the plan dashboard. Its dates and costs are in <code>programme.json</code> next to this page, data date ${esc(fmtD(DATA.dataDate, true))}${m.progressFrom ? `, progress from the ${esc(m.progressFrom)}` : ''}. The page reads it every time it opens and again every ${REFRESH_MINUTES} minutes.</p>
+  return `<p>Since v12 (8 Dec 2026) the 5D runs on our floor-order programme (${esc(m.programme || 'FUR.BL.261126.D-FLOOR')}${m.revision ? `, revision ${esc(m.revision)}` : ''}), not on the plan dashboard. Its dates and costs are in <code>programme.json</code> next to this page, data date ${esc(fmtD(DATA.dataDate, true))}${m.progressFrom ? `, progress from the ${esc(m.progressFrom)}` : ''}. The page reads it every time it opens and again every ${REFRESH_MINUTES} minutes.</p>
        <p>Site updates come from <code>site-updates.csv</code> in the same folder. Add a line for progress seen on site after the data date (the "Add a site update" form writes the line for you).</p>
        <p>When a new P6 file (XER) comes, Claude rebuilds <code>programme.json</code> from it with the same floor-order logic and keeps the one before as <code>programme-prev.json</code>, for "Last week".</p>`;
 }
@@ -2994,7 +3124,7 @@ function renderAll() {
   if (S.mode !== 'pva') S.delayFocus = false;
   if (!coordOn()) { S.mepSel = -1; S.mepCol = null; S.mepSys = null; }
   else if (!MEP && !mepLoad) loadMep().then(() => { if (coordOn()) { renderAll(); if (S.floor !== 'ALL') coordFly(); } }).catch(() => { if (coordOn()) { renderStamp(); renderCoordSec(); } });
-  renderKpis(); renderChanges(); renderFloorProgress(); renderSource(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderProblems(); renderHealth(); paint(); renderCoordSec(); renderViewBar();
+  renderKpis(); renderChanges(); renderKeyDates(); renderFloorProgress(); renderSource(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderProblems(); renderHealth(); paint(); renderCoordSec(); renderViewBar();
   $('#tl').classList.toggle('on', S.mode === 'time');
   $('#stage').classList.toggle('timeline', S.mode === 'time');
   if (S.mode === 'time') renderTimeline();
@@ -3340,7 +3470,7 @@ function play(on) {
 }
 
 /* ---------- Focus helpers ---------- */
-function rerenderLists() { renderModeBody(); renderChanges(); renderSleeves(); renderSite(); renderProblems(); renderCard(); }
+function rerenderLists() { renderModeBody(); renderChanges(); renderKeyDates(); renderSleeves(); renderSite(); renderProblems(); renderCard(); }
 function focusItems(keys, label, extra = {}) {
   S.hl = null; S.focusCheck = null; S.legendFilter = null;
   S.focus = new Set(keys); S.focusLabel = label; S.focusAct = extra.act || null; S.focusItem = extra.item || null; S.focusSite = extra.site ?? null;
@@ -3542,6 +3672,8 @@ function bind() {
     if (t.closest('button[data-draft-copy]')) { const ok = await copyText(draftLines().join('\n')); toast(ok ? L('Copied. Paste at the end of site-updates.csv on GitHub.', 'تم النسخ. الصقه في نهاية site-updates.csv على GitHub.') : T_NOCOPY()); return; }
     if (t.closest('button[data-draft-dl]')) { downloadSiteFile(); return; }
     if (t.closest('button[data-draft-clear]')) { clearDrafts(); return; }
+    const kd = t.closest('button[data-keydate]');
+    if (kd) { S.t = Math.max(DATA.start, Math.min(DATA.end, +kd.dataset.keydate)); setView('time'); showStage(); return; }
     const act = t.closest('button[data-act]');
     if (act) { focusAct(act.dataset.act); showStage(); return; }
     const item = t.closest('button[data-item]');
@@ -3763,7 +3895,7 @@ async function refresh(asked = false) {
     DATA.fail = { ...r, at: DATA.fail?.at || Date.now(), last: Date.now() };
   }
   if (dashChanged || siteChanged) {
-    if (dashChanged) { const newWeek = next.dataDate !== DATA.dataDate; DATA = next; prepCost(); if (newWeek) { PREV = null; loadPrev().then(() => { renderChanges(); if (S.mode === 'status') { renderModeBody(); paint(); } }); } }
+    if (dashChanged) { const newWeek = next.dataDate !== DATA.dataDate; DATA = next; prepCost(); if (newWeek) { PREV = null; loadPrev().then(() => { renderChanges(); renderKeyDates(); if (S.mode === 'status') { renderModeBody(); paint(); } }); } }
     SITE = site.updates; SITEINFO = site; applySite(); CHECKS = computeChecks();
     S.t = Math.max(DATA.start, Math.min(DATA.end, S.t ?? DATA.asOf));
     renderAll(); renderFoot();
@@ -3806,7 +3938,7 @@ async function main() {
     msg.hidden = true; T.ready = performance.now();
     window.__4d.timing = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, Math.round(v - T.t0)]));
     if (DATA.live || DATA.fail || liveExpected()) setInterval(refresh, REFRESH_MINUTES * 60000);
-    if (!PREV) setTimeout(() => loadPrev().then(() => { renderChanges(); if (S.mode === 'status') renderModeBody(); }), 1200); // for "What changed this week"
+    if (!PREV) setTimeout(() => loadPrev().then(() => { renderChanges(); renderKeyDates(); if (S.mode === 'status') renderModeBody(); }), 1200); // for "What changed this week"
     if (!guideSeen()) setTimeout(() => { if (guideStep < 0 && !document.querySelector('dialog[open]')) openGuide(0); }, 700);
   } catch (err) {
     console.error(err);
