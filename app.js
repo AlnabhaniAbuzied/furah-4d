@@ -29,7 +29,7 @@ const LAST_GOOD_KEY = 'fur4d.lastGood'; // the last programme data read successf
 const PREV_KEY = 'fur4d.prev';          // the programme of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v12';
+const VERSION = 'v13';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -132,7 +132,9 @@ function floorItems(p) {
   return {
     [`${p}/COL`]: { name: `Columns and walls ${a} to ${b}`, ar: `الأعمدة والجدران من ${a} إلى ${bAr}`, acts: range(p, 1, 4) },
     [`${p}/BEAM`]: { name: `Beams at ${a}`, ar: `كمرات منسوب ${a}`, acts: range(p, 5, 8) },
-    [`${p}/UB`]: { name: `Beams between ${a} and ${b}`, ar: `كمرات بين ${a} و ${bAr}`, acts: range(p, 1, 4), upper: true },
+    [`${p}/UB`]: p === 'GF' // own activities since 8 Dec 2026 (Nabhani: done after the columns, before the L01 slab and beams)
+      ? { name: `Beams and slab between ${a} and ${b}`, ar: `الكمرات والبلاطة بين ${a} و ${bAr}`, acts: range(p, 19, 22) }
+      : { name: `Beams between ${a} and ${b}`, ar: `كمرات بين ${a} و ${bAr}`, acts: range(p, 1, 4), upper: true },
     [`${p}/SLAB`]: { name: `Solid slabs at ${a}`, ar: `بلاطات مصمتة منسوب ${a}`, acts: range(p, 9, 12) },
     [`${p}/HRD`]: { name: `Hordi slab at ${a}`, ar: `بلاطة هوردي منسوب ${a}`, acts: [SP(p, 13), SP(p, 15), SP(p, 16), SP(p, 17)] },
     [`${p}/BLK`]: { name: `Siporex blocks in the ${a} hordi slab`, ar: `بلوك سيبوركس في بلاطة هوردي ${a}`, acts: [SP(p, 14)] },
@@ -164,10 +166,14 @@ const WORK = {
   'RF/BEAM': { name: 'Beams at roof level', acts: range('RF', 5, 8) },
   'RF/SLAB': { name: 'Solid slabs at roof level', acts: range('RF', 9, 12) },
   'RF/HRD': { name: 'Hordi slab at roof level', acts: range('RF', 13, 16) },
-  'RF/BLK': { name: 'Siporex blocks in the roof hordi slab', acts: range('RF', 13, 16) },
+  'RF/BLK': { name: 'Siporex blocks in the roof hordi slab', acts: [SP('RF', 13)] }, // laid on the hordi formwork: the roof has no blocks activity of its own
   'RF/PAR': { name: 'Roof parapet', acts: range('RF', 17, 20) },
-  'RF/WP': { name: 'Roof waterproofing', acts: [], wp: true },
+  '2ND/WPPL': { name: 'Planter waterproofing at L02', acts: [], wp: true, out: true }, // a finish, outside the structural programme
 };
+// Model groups put right on 8 Dec 2026 (v13): the 180 mm slab at +2.45 between L00 and L01 goes with the beams there;
+// the beams under the stair landings go with their stairs; the planter membranes at L02 (floor and walls) are one group.
+const REGROUP = { 5019836: 'GF/UB', 5148990: 'GF/STR', 5148998: '1ST/STR' };
+const groupOf = e => REGROUP[e.id] || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
 const WORK_AR = {
   'SB/PCC': 'خرسانة النظافة تحت الأساسات', 'SB/FND': 'أساس اللبشة', 'SB/BLKF': 'حماية أطراف اللبشة وطبقة التسوية', 'SB/GB': 'الميدات',
   'SB/SWALL': 'الجدران الاستنادية للقبو', 'SB/BLKW': 'بلوك حماية جدران القبو', 'SB/SOG': 'البلاطة الأرضية', 'SB/RAMP': 'المنحدر',
@@ -175,7 +181,7 @@ const WORK_AR = {
   'SB/MH': 'غرفة التفتيش', 'SB/WP': 'غشاء العزل المائي للقبو', 'SB/WPPL': 'عزل غرفة التفتيش وأحواض الزراعة',
   'B1/COL': 'أعمدة القبو من B00 إلى L00', 'B1/RBM': 'كمرات المنحدر', 'B1/WALL': 'جدران القبو وبئر المصعد من B00 إلى L00', 'B1/RSLB': 'بلاطة المنحدر', 'B1/STR': 'درج القبو',
   'RF/COL': 'جدران المصعد فوق السطح', 'RF/BEAM': 'كمرات منسوب السطح', 'RF/SLAB': 'بلاطات مصمتة منسوب السطح', 'RF/HRD': 'بلاطة هوردي منسوب السطح',
-  'RF/BLK': 'بلوك سيبوركس في بلاطة هوردي السطح', 'RF/PAR': 'دروة السطح', 'RF/WP': 'العزل المائي للسطح',
+  'RF/BLK': 'بلوك سيبوركس في بلاطة هوردي السطح', 'RF/PAR': 'دروة السطح', '2ND/WPPL': 'العزل المائي لحوض الزراعة في L02',
 };
 for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0]; w.els = []; w.m3 = 0; if (WORK_AR[k]) w.ar = WORK_AR[k]; }
 const wName = w => L(w.name, w.ar);
@@ -198,6 +204,8 @@ const RESTS_ON = [
     titleAr: 'كمرات منسوب L00 مخططة قبل أعمدة القبو', onAr: 'أعمدة وجدران القبو التي ترتكز عليها', onShortAr: 'أعمدة وجدران القبو' },
   { x: '1ST/BEAM', y: ['GF/COL'], fl: '1ST', title: 'L01 beams are planned before the ground floor columns', on: 'the ground floor columns they sit on', be: 'are',
     titleAr: 'كمرات منسوب L01 مخططة قبل أعمدة الدور الأرضي', onAr: 'أعمدة الدور الأرضي التي ترتكز عليها', onShortAr: 'أعمدة الدور الأرضي' },
+  { x: 'GF/UB', y: ['GF/COL'], fl: 'GF', title: 'Beams and slab between L00 and L01 are planned before the ground floor columns', on: 'the ground floor columns they sit on', be: 'are',
+    titleAr: 'الكمرات والبلاطة بين L00 و L01 مخططة قبل أعمدة الدور الأرضي', onAr: 'أعمدة الدور الأرضي التي ترتكز عليها', onShortAr: 'أعمدة الدور الأرضي' },
   { x: '2ND/BEAM', y: ['1ST/COL'], fl: '2ND', title: 'L02 beams are planned before the first floor columns', on: 'the first floor columns they sit on', be: 'are',
     titleAr: 'كمرات منسوب L02 مخططة قبل أعمدة الدور الأول', onAr: 'أعمدة الدور الأول التي ترتكز عليها', onShortAr: 'أعمدة الدور الأول' },
   { x: 'RF/BEAM', y: ['2ND/COL'], fl: 'RF', title: 'Roof beams are planned before the second floor columns', on: 'the second floor columns they sit on', be: 'are',
@@ -374,7 +382,8 @@ function prevOf(D, source) {
     fin.set(a.id, s != null && f != null ? Math.max(s, f) : f ?? s);
   }
   const sc = D.scurve || {}, di = D.dataDateIndex, meta = D.meta || {}, at = (arr, i) => arr && i != null && arr[i] != null ? +arr[i] : null;
-  return { dataDate: bundleDate(D), acts, fin, source, actCum: at(sc.cumAct, di) ?? D.packages?.Overall?.act ?? null, planCum: at(sc.cumPlan, di) ?? D.packages?.Overall?.plan ?? null,
+  const ov = D.packages?.Overall, odd = ov?.act != null && D.weeks && di != null && bundleDate(D) > parseDash(D.weeks[di]); // data date between weekly points
+  return { dataDate: bundleDate(D), acts, fin, source, actCum: odd ? +ov.act : at(sc.cumAct, di) ?? ov?.act ?? null, planCum: odd ? +ov.plan : at(sc.cumPlan, di) ?? ov?.plan ?? null,
     finish: parseDash(meta.forecastFinish) ?? parseIso(meta.forecastFinishISO) };
 }
 async function loadPrev() {
@@ -567,7 +576,9 @@ function sleevesFromCsv(text) {
 async function loadSleeves() {
   let j = null;
   try { const r = await fetchWithTimeout('./sleeves.json', 15000); if (r.ok) j = await r.json(); } catch (e) { /* no sleeves file */ }
-  return { list: Array.isArray(j?.sleeves) ? j.sleeves : [], info: j ? { source: j.source, exported: j.exported, rect: +j.rectNotIncluded || 0 } : null };
+  const list = Array.isArray(j?.sleeves) ? j.sleeves : [];
+  for (const x of list) { const h = (x.hosts || []).find(id => REGROUP[id]); if (h) x.pour = REGROUP[h]; } // the pour of its host, as regrouped
+  return { list, info: j ? { source: j.source, exported: j.exported, rect: +j.rectNotIncluded || 0 } : null };
 }
 async function loadSleeveReg() {
   let r;
@@ -599,8 +610,11 @@ function prepData(D, live, source) {
   const overall = (D.packages || {}).Overall || {};
   const num = v => v == null || v === '' || isNaN(+v) ? null : +v;
   const curve = { t: (D.weeks || []).map(parseDash), plan: (sc.cumPlan || []).map(num), act: (sc.cumAct || []).map(num), di };
+  // v13: a data date between two weekly points (8 Dec 2026 is a Tuesday): the curve gets a point on that day, from the programme's own totals
+  const wkT = parseDash(wk), odd = di != null && wkT != null && dataDate > wkT && num(overall.plan) != null && num(overall.act) != null;
+  if (odd) { curve.t.splice(di + 1, 0, dataDate); curve.plan.splice(di + 1, 0, num(overall.plan)); curve.act.splice(di + 1, 0, num(overall.act)); curve.di = di + 1; }
   const kpi = {
-    planCum: sc.cumPlan && di != null ? sc.cumPlan[di] : overall.plan, actCum: sc.cumAct && di != null ? sc.cumAct[di] : overall.act,
+    planCum: odd ? num(overall.plan) : sc.cumPlan && di != null ? sc.cumPlan[di] : overall.plan, actCum: odd ? num(overall.act) : sc.cumAct && di != null ? sc.cumAct[di] : overall.act,
     spi: overall.spi, finish: meta.forecastFinish, blFinish: meta.blFinish,
   };
   const all = [...acts.values()];
@@ -732,8 +746,16 @@ const fmtNum = (v, long) => { // 1,234 / 245k / 1.32M
 };
 const fmtSAR = (v, long) => v == null || isNaN(v) ? '—' : L(`SAR ${fmtNum(v, long)}`, `${fmtNum(v, long)} ر.س`);
 const T_SAR = () => L('SAR', 'ر.س');
-const costActs = () => [...DATA.acts.values()].filter(a => isStruct(a) && a.cost > 0);
+// v13 (8 Dec 2026): the whole programme, SAR 1.97M as in the plan (Nabhani). The structure is on the model; the rest is listed beside it.
+const costActs = () => [...DATA.acts.values()].filter(a => a.cost > 0);
 const actPkg = a => { const m = /\.SP\.(B1|GF|1ST|2ND|RF)\./.exec(a.id); return m ? m[1] : /\.SB\./.test(a.id) ? 'SB' : null; };
+const OTHER_WORK = [ // programme work that is not structure, by WBS
+  { k: 'EN', re: /^FUR\.M\.E\./, name: 'Engineering: shop drawings', ar: 'الهندسة: المخططات التنفيذية' },
+  { k: 'PR', re: /^FUR\.M\.P\./, name: 'Procurement', ar: 'المشتريات' },
+  { k: 'GN', re: /^FUR\.M\.M\./, name: 'Site set-up and general requirements', ar: 'تجهيز الموقع والمتطلبات العامة' },
+  { k: 'HO', re: /^FUR\.M\.C\.GE\./, name: 'Handover', ar: 'التسليم' },
+  { k: 'OT', re: /./, name: 'Other programme work', ar: 'أعمال أخرى في البرنامج' },
+];
 function targetAt(a, t) { // % the programme as issued had planned by time t
   if (a.ts == null || a.tf == null) return a.plan;
   const s = a.ts, f = a.tf + DAY;
@@ -756,6 +778,14 @@ function prepCost() {
 const itemEarned = w => sum(w.parts || [], x => x.c * x.a.act / 100);
 // Cost still to do by the end of day t on the current dates: what the dates have done by then, less what is done.
 const dueBy = (a, t) => Math.max(0, plannedAt(a, t + DAY) - a.act) / 100 * a.cost;
+const partShare = x => x.a.cost > 0 ? x.c / x.a.cost : 0;
+const itemDue = (w, t) => sum(w.parts || [], x => partShare(x) * dueBy(x.a, t));
+function partFig(parts, W, t) { // a work item's figures from its share of each activity
+  return { budget: sum(parts, x => x.c), earned: sum(parts, x => x.c * x.a.act / 100), planned: sum(parts, x => x.c * targetAt(x.a, t + DAY) / 100),
+    over: sum(parts, x => partShare(x) * dueBy(x.a, W.from - DAY)), next3: sum(parts, x => partShare(x) * dueBy(x.a, W.to)) };
+}
+const sumFig = rs => ({ budget: sum(rs, r => r.budget), earned: sum(rs, r => r.earned), planned: sum(rs, r => r.planned), over: sum(rs, r => r.over), next3: sum(rs, r => r.next3) });
+const costItems = () => Object.values(WORK).filter(w => w.els.length && w.cost > 0);
 function costFig() {
   const acts = costActs(), W = windows().three, t = DATA.asOf;
   const f = xs => {
@@ -766,8 +796,19 @@ function costFig() {
   const all = f(acts);
   let prev = sum(acts, a => dueBy(a, W.from - DAY));
   all.weeks = W.weeks.map(wk => { const v = sum(acts, a => dueBy(a, wk.to)); const o = { wk, v: v - prev }; prev = v; return o; });
-  all.offModel = sum(acts.filter(a => !a.onModel), a => a.cost);
-  all.floors = PKGS.map(p => ({ p, ...f(acts.filter(a => actPkg(a) === p.k)) })).filter(r => r.budget > 0);
+  const st = acts.filter(isStruct);
+  all.struct = f(st);
+  all.model = f(st.filter(a => a.onModel));
+  all.offList = st.filter(a => !a.onModel).sort((a, b) => b.cost - a.cost);
+  all.off = f(all.offList);
+  const ot = acts.filter(a => !isStruct(a));
+  all.otherAll = f(ot);
+  all.other = OTHER_WORK.map(g => ({ g, xs: ot.filter(a => OTHER_WORK.find(h => h.re.test(a.id)) === g) })).filter(r => r.xs.length).map(r => ({ ...r, ...f(r.xs) }));
+  all.floors = PKGS.map(p => {
+    const items = costItems().filter(w => w.pkg === p.k).map(w => ({ w, ...partFig(w.parts, W, t) }));
+    return { p, items, ...sumFig(items) };
+  }).filter(r => r.items.length);
+  all.offModel = all.off.budget;
   return all;
 }
 // Cumulative cost week by week: planned (programme as issued), earned to the data date, forecast after it.
@@ -792,7 +833,7 @@ function costChart() {
   const X = t => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r), Y = v => m.t + (1 - v / tot) * (H - m.t - m.b);
   const path = (arr, k) => arr.map((q, j) => `${j ? 'L' : 'M'}${X(q.t).toFixed(1)} ${Y(q[k]).toFixed(1)}`).join('');
   let g = '';
-  for (const v of [0, 0.25, 0.5, 0.75, 1]) g += `<line class="gl${v ? '' : ' base'}" x1="${m.l}" x2="${W - m.r}" y1="${Y(v * tot)}" y2="${Y(v * tot)}"/>${v % 0.5 ? '' : `<text class="yl" x="${m.l - 6}" y="${Y(v * tot) + 3.5}">${esc(fmtSAR(v * tot).replace(/^SAR |\s*ر\.س$/g, ''))}</text>`}`;
+  for (const v of [0, 0.25, 0.5, 0.75, 1]) g += `<line class="gl${v ? '' : ' base'}" x1="${m.l}" x2="${W - m.r}" y1="${Y(v * tot)}" y2="${Y(v * tot)}"/>${v % 0.5 ? '' : `<text class="yl" x="${m.l - 6}" y="${Y(v * tot) + 3.5}">${esc(fmtNum(v * tot))}</text>`}`;
   const months = []; for (let d = new Date(t0), mt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); mt <= t1; d = new Date(mt), mt = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)) months.push(mt);
   const every = (W - m.l - m.r) / Math.max(1, months.length) < 30 ? 2 : 1;
   months.forEach((t, j) => { g += `<line class="tk" x1="${X(t)}" x2="${X(t)}" y1="${H - m.b}" y2="${H - m.b + 4}"/>`; if (j % every === 0 && X(t) < W - m.r - 14) g += `<text class="xl" x="${X(t) + 3}" y="${H - 7}">${esc(new Date(t).toLocaleDateString(LOC(), { month: 'short', timeZone: 'UTC' }))}</text>`; });
@@ -802,28 +843,87 @@ function costChart() {
   g += `<path class="pl" d="${path(pts, 'p')}"/><path class="al" d="${path(F, 'f')}" style="stroke-dasharray:4 3;opacity:.6"/><path class="al" d="${path(A, 'a')}"/>`;
   const now = pts.find(q => q.now);
   g += `<circle class="dot al" cx="${X(now.t)}" cy="${Y(now.a)}" r="3.5"/><circle class="dot pl" cx="${X(now.t)}" cy="${Y(now.p)}" r="3"/>`;
-  const label = L(`Structural cost. At ${fmtD(DATA.asOf, true)} the plan is ${fmtSAR(now.p, true)} and the earned cost is ${fmtSAR(now.a, true)}.`, `تكلفة الهيكل. في ${fmtD(DATA.asOf, true)} المخطط ${fmtSAR(now.p, true)} والمكتسب ${fmtSAR(now.a, true)}.`);
+  const label = L(`Programme cost, SAR. At ${fmtD(DATA.asOf, true)} the plan is ${fmtSAR(now.p, true)} and the earned cost is ${fmtSAR(now.a, true)}.`, `تكلفة البرنامج بالريال. في ${fmtD(DATA.asOf, true)} المخطط ${fmtSAR(now.p, true)} والمكتسب ${fmtSAR(now.a, true)}.`);
   return `<p class="ckey"><span><i class="pl"></i><span>${L('Planned (programme as issued)', 'المخطط (البرنامج كما صدر)')}</span></span><span><i></i><span>${L('Earned', 'المكتسب')}</span></span><span><i class="fc"></i><span>${L('Forecast', 'المتوقع')}</span></span></p>
     <div class="curvefig"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(label)}">${g}</svg></div>`;
 }
+// A work item's colour in the cost view: built, under way, due in the next 3 weeks, or later.
+function costTone(w) {
+  const s = itemState(w, a => a.act).s;
+  if (s === 'built') return { c: '--built', t: L('Built', 'منفّذ') };
+  if (s === 'prog') return { c: '--form', t: L('Under way', 'قيد التنفيذ') };
+  if (itemDue(w, windows().three.to) > 0.5) return { c: '--wk2', t: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة') };
+  return { c: '--ghost', t: L('Later', 'لاحقاً') };
+}
+const COST_OPEN = new Set(); // floors opened in the cost view, kept between renders
+const nEl = n => AR() ? cnt(n, 'element') : plural(n, 'element');
 function costBody() {
-  const C = costFig(), mono = x => `<span class="mono">${esc(x)}</span>`, gap = C.earned - C.planned;
-  const W = windows().three;
-  const wk = `<table class="acts"><thead><tr><th>${L('Week', 'الأسبوع')}</th><th class="r">${L('Planned cost', 'التكلفة المخططة')}, ${T_SAR()}</th></tr></thead><tbody>
-    ${C.over > 0 ? `<tr><td class="late">${L(`Overdue, due before ${fmtD(W.from)}`, `متأخر، كان مستحقاً قبل ${fmtD(W.from)}`)}</td><td class="r mono">${esc(fmtNum(C.over, true))}</td></tr>` : ''}
-    ${C.weeks.map((o, i) => `<tr><td>${L('Week', 'الأسبوع')} ${i + 1} · ${esc(fmtRange(o.wk.from, o.wk.to))}</td><td class="r mono">${esc(fmtNum(o.v, true))}</td></tr>`).join('')}
-    <tr><td><b>${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')}</b></td><td class="r mono"><b>${esc(fmtNum(C.next3, true))}</b></td></tr></tbody></table>`;
-  const pc = (v, t) => `<br><span class="k">${t ? Math.round(v / t * 100) : 0}%</span>`;
-  const fl = `<table class="acts"><thead><tr><th>${L('Floor', 'الدور')}</th><th class="r">${L('Budget', 'الميزانية')}</th><th class="r">${L('Earned', 'المكتسب')}</th><th class="r">${L('Plan', 'المخطط')}</th><th class="r">${L('3 weeks', '3 أسابيع')}</th></tr></thead><tbody>
-    ${C.floors.map(r => `<tr><td><button type="button" class="lnk" data-pfloor="${esc(r.p.k)}" aria-pressed="${S.floor === r.p.k}">${esc(pName(r.p))}</button></td><td class="r mono">${esc(fmtNum(r.budget))}</td><td class="r mono">${esc(fmtNum(r.earned))}${pc(r.earned, r.budget)}</td><td class="r mono">${esc(fmtNum(r.planned))}${pc(r.planned, r.budget)}</td><td class="r mono">${esc(fmtNum(r.next3))}</td></tr>`).join('')}
-    <tr><td><b>${L('All', 'الكل')}</b></td><td class="r mono"><b>${esc(fmtNum(C.budget))}</b></td><td class="r mono"><b>${esc(fmtNum(C.earned))}</b>${pc(C.earned, C.budget)}</td><td class="r mono"><b>${esc(fmtNum(C.planned))}</b>${pc(C.planned, C.budget)}</td><td class="r mono"><b>${esc(fmtNum(C.next3))}</b></td></tr></tbody></table>`;
-  return `<p class="sum">${L(`Earned ${mono(fmtSAR(C.earned))} of ${mono(fmtSAR(C.budget))} (${Math.round(C.earned / C.budget * 100)}%) at ${esc(fmtD(DATA.asOf, true))}, ${mono(fmtSAR(Math.abs(gap)))} ${gap >= 0 ? 'ahead of' : 'behind'} the plan. ${mono(fmtSAR(C.next3))} is planned in the next 3 weeks.`,
-      `المكتسب ${mono(fmtSAR(C.earned))} من ${mono(fmtSAR(C.budget))} (${Math.round(C.earned / C.budget * 100)}%) في ${esc(fmtD(DATA.asOf, true))}، ${gap >= 0 ? 'متقدم على' : 'خلف'} الخطة بمقدار ${mono(fmtSAR(Math.abs(gap)))}. والمخطط في الأسابيع الثلاثة القادمة ${mono(fmtSAR(C.next3))}.`)}</p>
+  const C = costFig(), W = windows().three, mono = x => `<span class="mono">${esc(x)}</span>`, gap = C.earned - C.planned;
+  const pc = (v, t) => t > 0 ? Math.round(v / t * 100) : 0;
+  const bar = (r, cls = '') => `<span class="cbar${cls}" aria-hidden="true"><i style="width:${Math.min(100, pc(r.earned, r.budget))}%"></i>${r.planned > 0 ? `<b style="inset-inline-start:${Math.min(99.5, r.planned / r.budget * 100).toFixed(1)}%"></b>` : ''}</span>`;
+  const earnedTxt = r => L(`${pc(r.earned, r.budget)}% earned`, `${pc(r.earned, r.budget)}% مكتسب`);
+  if (S.focusItem && WORK[S.focusItem]) COST_OPEN.add(WORK[S.focusItem].pkg);
+  if (S.floor && S.floor !== 'ALL') COST_OPEN.add(S.floor);
+  // 1. the totals
+  const top = `<p class="sum">${L(`Earned ${mono(fmtSAR(C.earned))} of ${mono(fmtSAR(C.budget))} (${pc(C.earned, C.budget)}%) at ${esc(fmtD(DATA.asOf, true))}, ${mono(fmtSAR(Math.abs(gap)))} ${gap >= 0 ? 'ahead of' : 'behind'} the plan. ${mono(fmtSAR(C.next3))} is planned in the next 3 weeks.`,
+      `المكتسب ${mono(fmtSAR(C.earned))} من ${mono(fmtSAR(C.budget))} (${pc(C.earned, C.budget)}%) في ${esc(fmtD(DATA.asOf, true))}، ${gap >= 0 ? 'متقدم على' : 'خلف'} الخطة بمقدار ${mono(fmtSAR(Math.abs(gap)))}. والمخطط في الأسابيع الثلاثة القادمة ${mono(fmtSAR(C.next3))}.`)}</p>
+    <div class="ctot">${bar(C, ' big')}<p class="ckey2"><span><i class="e"></i>${L('Earned', 'المكتسب')} ${mono(fmtNum(C.earned))}</span><span><i class="p"></i>${L('Plan to date', 'المخطط حتى الآن')} ${mono(fmtNum(C.planned))}</span><span>${L('Budget', 'الميزانية')} ${mono(fmtNum(C.budget))}</span></p></div>`;
+  // 2. where the programme cost sits: on the model or beside it
+  const split = `<table class="acts csplit"><thead><tr><th></th><th class="r">${T_SAR()}</th><th class="r">${L('Earned', 'المكتسب')}</th></tr></thead><tbody>
+    <tr><td>${L('Structure, on the model', 'الهيكل، على النموذج')}</td><td class="r mono">${esc(fmtNum(C.model.budget, true))}</td><td class="r mono">${pc(C.model.earned, C.model.budget)}%</td></tr>
+    <tr><td>${L('Structure, no element in the model', 'الهيكل، بلا عناصر في النموذج')}<span class="k">${L('Excavation, backfill, waterproofing and more', 'الحفر والردم والعزل وغيرها')}</span></td><td class="r mono">${esc(fmtNum(C.off.budget, true))}</td><td class="r mono">${pc(C.off.earned, C.off.budget)}%</td></tr>
+    <tr><td>${L('Other programme work', 'أعمال أخرى في البرنامج')}<span class="k">${L('Shop drawings, procurement, site set-up, handover', 'المخططات التنفيذية والمشتريات وتجهيز الموقع والتسليم')}</span></td><td class="r mono">${esc(fmtNum(C.otherAll.budget, true))}</td><td class="r mono">${pc(C.otherAll.earned, C.otherAll.budget)}%</td></tr>
+    <tr class="tot"><td>${L('Programme total', 'إجمالي البرنامج')}</td><td class="r mono">${esc(fmtNum(C.budget, true))}</td><td class="r mono">${pc(C.earned, C.budget)}%</td></tr></tbody></table>`;
+  // 3. on the model: floor, then work item
+  const itemRow = r => { const w = r.w, tn = costTone(w), on = S.focusItem === w.key;
+    return `<li><button type="button" data-item="${esc(w.key)}" aria-pressed="${on}" aria-label="${esc(`${itemLabel(w)}: ${fmtSAR(r.budget, true)}, ${earnedTxt(r)}. ${on ? L('Back to the full model', 'العودة إلى النموذج كاملاً') : L('Show on the model', 'اعرض على النموذج')}`)}">
+      <span class="dot" style="background:var(${tn.c})" title="${esc(tn.t)}"></span><span class="t">${esc(wName(w))}<span class="k">${esc(nEl(w.els.length))}${w.m3 ? ` · ${esc(fmtM3(w.m3))}` : ''}</span><span class="k">${esc(tn.t)}${r.next3 > 0.5 ? (tn.c === '--wk2' ? ` · ${mono(fmtNum(r.next3))}` : ` · ${L('next 3 weeks', 'الأسابيع الثلاثة القادمة')} ${mono(fmtNum(r.next3))}`) : ''}</span></span>
+      <span class="v"><span class="mono">${esc(fmtNum(r.budget, true))}</span><span class="k">${pc(r.earned, r.budget)}%</span></span></button></li>`; };
+  const floors = C.floors.map(r => `<details class="cfl" data-cf="${esc(r.p.k)}"${COST_OPEN.has(r.p.k) ? ' open' : ''}>
+      <summary><span class="t">${esc(pLong(r.p))}</span><span class="v mono">${esc(fmtNum(r.budget, true))}</span>${bar(r)}<span class="k">${esc(earnedTxt(r))}${r.next3 > 0.5 ? ` · ${L('next 3 weeks', 'الأسابيع الثلاثة القادمة')} ${mono(fmtNum(r.next3))}` : ''}</span></summary>
+      <ul class="list citems">${r.items.map(itemRow).join('')}</ul>
+      <p class="crow"><button type="button" class="lnk" data-pfloor="${esc(r.p.k)}" aria-pressed="${S.floor === r.p.k}">${S.floor === r.p.k ? L('Show all floors on the model', 'إظهار كل الأدوار في النموذج') : L(`Show only this floor on the model`, 'إظهار هذا الدور وحده في النموذج')}</button></p>
+    </details>`).join('');
+  // 4. the next 3 weeks, week by week, with the work items behind each amount
+  const items = costItems(); let t0 = W.from - DAY;
+  const weeks = W.weeks.map((wk, i) => { const xs = items.map(w => ({ w, v: itemDue(w, wk.to) - itemDue(w, t0) })).filter(o => o.v > 1).sort((a, b) => b.v - a.v); t0 = wk.to; return { wk, i, v: C.weeks[i].v, xs }; });
+  const chip = x => `<button type="button" class="cchip" data-item="${esc(x.w.key)}" aria-pressed="${S.focusItem === x.w.key}">${esc(itemLabel(x.w))} ${mono(fmtNum(x.v))}</button>`;
+  const wk = `<ul class="cwk">${C.over > 0 ? `<li class="late"><div class="h"><span>${L(`Overdue, due before ${fmtD(W.from)}`, `متأخر، كان مستحقاً قبل ${fmtD(W.from)}`)}</span><span class="mono">${esc(fmtNum(C.over, true))}</span></div></li>` : ''}
+    ${weeks.map(o => `<li><div class="h"><span>${L('Week', 'الأسبوع')} ${o.i + 1} · ${esc(fmtRange(o.wk.from, o.wk.to))}</span><span class="mono">${esc(fmtNum(o.v, true))}</span></div>${o.xs.length ? `<div class="chips">${o.xs.slice(0, 6).map(chip).join('')}${o.xs.length > 6 ? `<span class="k">+${o.xs.length - 6}</span>` : ''}</div>` : `<p class="k">${L('Nothing on the model', 'لا شيء على النموذج')}</p>`}</li>`).join('')}
+    <li class="tot"><div class="h"><span>${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')}</span><span class="mono">${esc(fmtNum(C.next3, true))}</span></div></li></ul>`;
+  // 5. beside the model
+  const actRows = xs => `<table class="acts"><tbody>${xs.map(a => `<tr><td>${esc(aName(a))}<span class="id">${esc(a.short)}</span></td><td class="r mono">${esc(fmtNum(a.cost, true))}</td><td class="r">${esc(pct(a.act))}</td></tr>`).join('')}</tbody></table>`;
+  const besideRow = (k, name, r, xs) => `<details class="cfl" data-cf="${k}"${COST_OPEN.has(k) ? ' open' : ''}><summary><span class="t">${esc(name)}</span><span class="v mono">${esc(fmtNum(r.budget, true))}</span>${bar(r)}<span class="k">${esc(earnedTxt(r))} · ${esc(AR() ? cnt(xs.length, 'activity') : plural(xs.length, 'activity', 'activities'))}</span></summary>${actRows(xs)}</details>`;
+  const beside = (C.offList.length ? besideRow('off', L('Structure with no element in the model', 'الهيكل بلا عناصر في النموذج'), C.off, C.offList) : '') +
+    C.other.map(r => besideRow('o:' + r.g.k, L(r.g.name, r.g.ar), r, r.xs)).join('');
+  return `${top}
+    <h3 class="hh">${L('Where the programme cost is', 'أين تقع تكلفة البرنامج')}</h3>${split}
+    <h3 class="hh">${L('On the model, by floor and work item', 'على النموذج، حسب الدور والبند')} · ${T_SAR()}</h3>
+    <p class="hint" style="margin:0 0 6px">${L('Open a floor, then tap a work item to show it on the model with its cost. Tap an element for its own share.', 'افتح دوراً ثم اضغط على بند لعرضه في النموذج مع تكلفته. اضغط على عنصر لرؤية حصته.')}</p>${floors}
+    <h3 class="hh">${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')} · ${T_SAR()}</h3>${wk}
     <h3 class="hh">${L('Planned and earned cost', 'التكلفة المخططة والمكتسبة')}</h3>${costChart()}
-    <h3 class="hh">${L('Coming cost', 'التكلفة القادمة')} · ${T_SAR()}</h3>${wk}
-    <h3 class="hh">${L('Cost by floor', 'التكلفة حسب الدور')} · ${T_SAR()}</h3><p class="hint" style="margin:0 0 4px">${L('Tap a floor to show only it on the model.', 'اضغط على دور لعرضه وحده في النموذج.')}</p>${fl}
-    <p class="hint" style="margin-top:10px">${L(`From the budgeted cost of each structural activity in the floor-order programme, ${DATA.meta.programme || ''}. Each group (for example ground floor columns) carries its activities' cost, spread over its elements by volume: tap an element to see its share. ${C.offModel > 0 ? `${fmtSAR(C.offModel, true)} is in activities with no element in the model (for example excavation and waterproofing): it counts in the totals but not on the model.` : ''}`,
-      `من التكلفة المعتمدة لكل نشاط إنشائي في البرنامج الزمني حسب ترتيب الأدوار. كل مجموعة (مثل أعمدة الدور الأرضي) تحمل تكلفة أنشطتها موزعة على عناصرها حسب الحجم: اضغط على أي عنصر لرؤية حصته. ${C.offModel > 0 ? `${fmtSAR(C.offModel, true)} في أنشطة بلا عناصر في النموذج (مثل الحفر والعزل): تُحسب في الإجماليات لا على النموذج.` : ''}`)}</p>`;
+    <h3 class="hh">${L('Beside the model', 'خارج النموذج')} · ${T_SAR()}</h3>${beside}
+    <p class="hint" style="margin-top:10px">${L(`Budgeted cost of each activity in the floor-order programme, ${esc(DATA.meta.programme || '')}. A work item (for example ground floor columns) carries its activities' cost; an activity shared by several work items is split between them by volume, and each work item's cost is spread over its elements by volume. Earned is cost times actual %. Plan to date is what the programme as issued planned by now.`,
+      `التكلفة المعتمدة لكل نشاط في البرنامج الزمني حسب ترتيب الأدوار. يحمل كل بند (مثل أعمدة الدور الأرضي) تكلفة أنشطته؛ والنشاط المشترك بين عدة بنود يُقسم بينها حسب الحجم، وتُوزع تكلفة كل بند على عناصره حسب الحجم. المكتسب هو التكلفة مضروبة في نسبة الإنجاز الفعلية. والمخطط حتى الآن هو ما خطط له البرنامج كما صدر حتى اليوم.`)}</p>`;
+}
+// The card for a work item tapped in the cost view: its cost, earned and the activities behind it.
+function renderItemCostCard(card, w) {
+  const W = windows().three, r = partFig(w.parts, W, DATA.asOf), st = itemStateText(w), pc = Math.round(r.budget > 0 ? r.earned / r.budget * 100 : 0);
+  const rows = w.parts.map(x => `<tr><td>${esc(sLabel(x.a.stage))}<span class="id">${esc(x.a.short)}</span></td><td>${esc(fmtRange(x.a.start, x.a.finish))}</td><td class="r mono">${esc(fmtNum(x.c, true))}</td><td class="r">${esc(pct(x.a.act))}</td></tr>`).join('');
+  const shared = w.parts.filter(x => x.c < x.a.cost - 0.5);
+  const fig = (k, v, s) => `<div><span class="kl">${k}</span><b class="mono">${esc(fmtNum(v, true))}</b>${s ? `<span class="k">${s}</span>` : ''}</div>`;
+  card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>
+    <h3>${esc(pLong(PKG[w.pkg]))} · ${esc(wName(w))}</h3>
+    <div class="k">${esc(nEl(w.els.length))}${w.m3 ? ` · ${esc(fmtM3(w.m3))} ${L('concrete', 'خرسانة')}` : ''}</div>
+    <div class="st"><i style="background:var(${st.c})"></i>${esc(st.label)}</div>
+    <div class="cfig">${fig(`${L('Cost', 'التكلفة')} · ${T_SAR()}`, r.budget)}${fig(L('Earned', 'المكتسب'), r.earned, `${pc}%`)}${fig(L('Plan to date', 'المخطط حتى الآن'), r.planned)}${fig(L('Next 3 weeks', 'الأسابيع الثلاثة'), r.next3)}</div>
+    <h4>${L('Activities', 'الأنشطة')} · ${T_SAR()}</h4>
+    <table class="acts"><thead><tr><th>${L('Stage', 'المرحلة')}</th><th>${L('Dates', 'التواريخ')}</th><th class="r">${L('Cost', 'التكلفة')}</th><th class="r">${L('Actual', 'الفعلي')}</th></tr></thead><tbody>${rows}</tbody></table>
+    ${shared.length ? `<p class="k" style="margin:6px 0 0">${L(`Shared with other work items, split by volume: ${shared.map(x => `${x.a.short} ${fmtNum(x.c, true)} of ${fmtNum(x.a.cost, true)}`).join(', ')}.`, `مشتركة مع بنود أخرى ومقسومة حسب الحجم: ${shared.map(x => `${x.a.short} ${fmtNum(x.c, true)} من ${fmtNum(x.a.cost, true)}`).join('، ')}.`)}</p>` : ''}
+    <p class="k" style="margin:6px 0 0">${L('Tap an element of it for its own share.', 'اضغط على أحد عناصره لرؤية حصته.')}</p>
+    <div class="row"><button type="button" data-clear>${L('Show everything', 'إظهار الكل')}</button></div>`;
+  card.classList.add('on');
+  $('#stage').classList.add('carded');
 }
 
 /* Look-ahead windows: weeks run Friday to Thursday, in step with the programme's weekly (Thursday) data date. */
@@ -1087,7 +1187,7 @@ function computeChecks() {
     out.push({ kind: 'data', id: 'data:' + a.id, x: keys, y: [], act: a.id, title: L(`Dates to check: ${a.short}, ${what}`, `تواريخ للمراجعة: ${a.short}، ${what}`),
       text: L(`In the programme ${listJoin(probs)}.`, `في البرنامج الزمني ${listJoin(probs)}.`), legend: [['--form', L('Elements of this activity', 'عناصر هذا النشاط')]] });
   }
-  for (const w of Object.values(WORK)) if (w.els.length && !w.acts.length)
+  for (const w of Object.values(WORK)) if (w.els.length && !w.acts.length && !w.out)
     out.push({ kind: 'info', id: 'info:' + w.key, x: [w.key], y: [], title: L(`${w.name} has no activity in the programme`, `${wName(w)}: لا يوجد نشاط في البرنامج الزمني`),
       text: L(`${plural(w.els.length, 'element')} in the model, shown as "not in the programme".`, `${cnt(w.els.length, 'element')} في النموذج، تظهر بلون "غير موجود في البرنامج الزمني".`), legend: [['--form', wName(w)]] });
   for (const w of Object.values(WORK)) if (w.upper && w.els.length) {
@@ -1097,9 +1197,6 @@ function computeChecks() {
         : `${w.els.length === 1 ? 'It sits' : 'They sit'} between ${FLOORLV[w.pkg][0]} and ${FLOORLV[w.pkg][1]}, above the ${bm.name.toLowerCase()}, so ${w.els.length === 1 ? 'it' : 'they'} cannot go up with them. The 5D shows ${w.els.length === 1 ? 'it' : 'them'} with the ${PKG[w.pkg].long.toLowerCase()} columns. Confirm which activity covers them.`,
       legend: [['--form', wName(w)]] });
   }
-  if (WORK['RF/BLK'].els.length)
-    out.push({ kind: 'info', id: 'info:RF/BLK', x: ['RF/BLK'], y: [], title: L('Roof siporex blocks have no activity of their own', 'بلوك سيبوركس السطح ليس له نشاط مستقل'),
-      text: L('The 5D shows them with the roof hordi slab (RF.13 to RF.16).', 'يعرضه النموذج مع بلاطة هوردي السطح (RF.13 إلى RF.16).'), legend: [['--form', L('Roof siporex blocks', 'بلوك سيبوركس السطح')]] });
   return out;
 }
 
@@ -1147,10 +1244,10 @@ function legendDefs() {
     { k: 'wkstarting', label: L(`Starting by ${fmtD(w.to)}`, `يبدأ حتى ${fmtD(w.to)}`), s: L(`Starting by ${fmtD(w.to)}`, `يبدأ حتى ${fmtD(w.to)}`), c: '--next' },
     { k: 'dim', label: T_ELSE(), c: 'ghost' },
   ]; }
-  if (S.mode === 'cost') { const C = costFig(), W = windows().three; const ip = sum(Object.values(WORK), w => w.els.length ? itemEarned(w) : 0); return [
+  if (S.mode === 'cost') { const W = windows().three, n3 = sum(costItems(), w => itemDue(w, W.to)); return [
     { k: 'cbuilt', label: L('Built: cost earned', 'منفّذ: تكلفة مكتسبة'), s: L('Built', 'منفّذ'), c: '--built' },
     { k: 'cprog', label: L('Under way: part of the cost earned', 'قيد التنفيذ: جزء من التكلفة مكتسب'), s: L('Under way', 'قيد التنفيذ'), c: '--form' },
-    { k: 'cnext', label: L(`Planned in the next 3 weeks, to ${fmtD(W.to)}: ${fmtSAR(C.next3)}`, `مخطط في الأسابيع الثلاثة القادمة حتى ${fmtD(W.to)}: ${fmtSAR(C.next3)}`), s: L(`Next 3 weeks · ${fmtSAR(C.next3)}`, `3 أسابيع · ${fmtSAR(C.next3)}`), c: '--wk2' },
+    { k: 'cnext', label: L(`Planned in the next 3 weeks, to ${fmtD(W.to)}: ${fmtSAR(n3)} on the model`, `مخطط في الأسابيع الثلاثة القادمة حتى ${fmtD(W.to)}: ${fmtSAR(n3)} على النموذج`), s: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), c: '--wk2' },
     { k: 'clater', label: L('Later', 'لاحقاً'), s: L('Later', 'لاحقاً'), c: 'ghost' },
     { k: 'nolink', label: T_NOPROG(), s: L('Not in the programme', 'خارج البرنامج'), c: 'ghost' },
   ]; }
@@ -1240,7 +1337,7 @@ async function loadModel(onp = () => {}) {
     for (let v = e.vo; v < e.vo + e.vn; v++) for (let k = 0; k < 3; k++) { const c = pos[3 * v + k]; if (c < a[k]) a[k] = c; if (c > b[k]) b[k] = c; }
     e.min = a; e.max = b; e.n = n; e.layer = layer.k;
     e.m3 = NOT_CONCRETE.test(e.t || '') ? 0 : (+e.v || 0);
-    const w = WORK[e.w]; if (w) { w.els.push(n); w.m3 += e.m3; }
+    e.w = groupOf(e); const w = WORK[e.w]; if (w) { w.els.push(n); w.m3 += e.m3; }
   });
   return { info: mj.info, H, pos, gidx, els, layers: [layer.k], cx, cz, box: { minX: minX - cx, maxX: maxX - cx, minY, maxY, minZ: minZ - cz, maxZ: maxZ - cz } };
 }
@@ -2018,15 +2115,15 @@ function renderKpis() {
       sub: `${fin != null ? `${mono(new Date(fin).getUTCFullYear())} · ` : ''}${L('contract', 'العقد')} ${mono(fmtD(bl))}`,
       tip: L(`The programme forecasts the finish on ${fmtD(fin, true)}; the contract finish is ${fmtD(bl, true)}.`, `تتوقع البرنامج الزمني الانتهاء في ${fmtD(fin, true)}؛ والانتهاء حسب الخطة ${fmtD(bl, true)}.`) },
   ];
-  if (M && ELCOST) { // 5D: structural cost, a second row (v12)
+  if (M && ELCOST) { // 5D: programme cost, a second row (v12; whole programme since v13)
     const C = costFig(), gap = C.earned - C.planned;
     cells.push(
       { bad: gap < -0.05 * C.budget, label: `${L('Cost earned', 'التكلفة المكتسبة')} · ${T_SAR()}`, tag: behind, value: fmtNum(C.earned),
-        sub: `${mono(Math.round(C.earned / C.budget * 100) + '%')} ${L('of', 'من')} ${mono(fmtNum(C.budget))}`, tip: L('Structural work: budgeted cost of each activity times its actual %, with the site updates.', 'الأعمال الإنشائية: التكلفة المعتمدة لكل نشاط مضروبة في نسبة إنجازه الفعلية، مع تحديثات الموقع.'), go: 'cost' },
+        sub: `${mono(Math.round(C.earned / C.budget * 100) + '%')} ${L('of', 'من')} ${mono(fmtNum(C.budget))}`, tip: L('Whole programme: budgeted cost of each activity times its actual %, with the site updates.', 'البرنامج كاملاً: التكلفة المعتمدة لكل نشاط مضروبة في نسبة إنجازه الفعلية، مع تحديثات الموقع.'), go: 'cost' },
       { bad: false, label: `${L('Planned to date', 'المخطط حتى الآن')} · ${T_SAR()}`, value: fmtNum(C.planned), sub: `${mono((gap >= 0 ? '+' : '−') + fmtNum(Math.abs(gap)))} ${gap >= 0 ? L('ahead of plan', 'متقدم على الخطة') : L('behind plan', 'خلف الخطة')}`,
         tip: L('What the floor-order programme, as issued, planned to have earned by now.', 'ما خطّط البرنامج الزمني حسب ترتيب الأدوار، كما صدر، لاكتسابه حتى الآن.'), go: 'cost' },
       { bad: false, label: `${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')} · ${T_SAR()}`, value: fmtNum(C.next3), sub: C.over > 0 ? `${L('incl.', 'منها')} ${mono(fmtNum(C.over))} ${L('overdue', 'متأخر')}` : L('planned cost', 'تكلفة مخططة'),
-        tip: L('Structural cost planned to be earned in the next 3 weeks on the current dates.', 'التكلفة الإنشائية المخطط اكتسابها في الأسابيع الثلاثة القادمة حسب التواريخ الحالية.'), go: 'cost' });
+        tip: L('Cost planned to be earned in the next 3 weeks on the current dates.', 'التكلفة المخطط اكتسابها في الأسابيع الثلاثة القادمة حسب التواريخ الحالية.'), go: 'cost' });
   }
   const anyTag = cells.some(c => c.bad || c.good);
   $('#kpis').innerHTML = cells.map(c => `<div class="kpi${c.bad ? ' bad' : ''}${c.go ? ' go' : ''}" title="${esc(c.tip)}"${c.go ? ` data-view-go="${c.go}" role="button" tabindex="0"` : ''}><span class="kl">${c.label}</span>${anyTag ? `<span class="kt${c.bad ? '' : c.good ? ' good' : ' none'}">${esc(c.bad || c.good ? c.tag : '—')}</span>` : ''}<b>${esc(c.value)}</b><span class="ks">${c.sub}</span></div>`).join('');
@@ -2216,12 +2313,20 @@ function problemList() {
     const pins = sleevePins(), miss = pins.filter(o => o.group === 'svmiss'), soon = pins.filter(o => o.group === 'svpend' && o.due != null && o.due <= W3.to);
     if (miss.length) { const n = sum(miss, o => o.idx.length); P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`,
       text: L(`${listJoin(miss.map(o => itemLabel(o.w)))}: the concrete is cast, but sleeves.csv still says pending.`, `${listJoin(miss.map(o => itemLabel(o.w)))}: صُبّت الخرسانة وما زال sleeves.csv يقول بانتظار التركيب.`) }); }
-    if (soon.length) { const n = sum(soon, o => o.idx.length); P.push({ sev: 'check', id: 'pb:svsoon', view: 'sleeves', title: AR() ? `جلب للتركيب قبل الصب: ${n}` : `${plural(n, 'sleeve')} to fix before the ${soon.length === 1 ? 'pour' : 'pours'}`,
-      text: soon.slice(0, 3).map(o => L(`${itemLabel(o.w)}: ${plural(o.idx.length, 'sleeve')} before ${fmtD(o.due)}`, `${itemLabel(o.w)}: ${cnt(o.idx.length, 'sleeve')} قبل ${fmtD(o.due)}`)).join(L('; ', '؛ ')) + (soon.length > 3 ? L(`; and ${soon.length - 3} more pours`, `؛ و${soon.length - 3} صبات أخرى`) : '') + L('. Not marked provided yet.', '. لم تُسجَّل كمركّبة بعد.') }); }
   }
   for (const r of healthRows()) if (r.lv === 'warn' || r.lv === 'bad') P.push({ ...r, sev: r.lv === 'bad' ? 'act' : 'check' });
   const rank = { act: 0, check: 1 };
   return P.sort((a, b) => rank[a.sev] - rank[b.sev]);
+}
+// Coming up, not a problem: sleeves to fix before the pours of the next 3 weeks.
+function reminderList() {
+  const R = [], W3 = windows().three;
+  if (SLV.list.length) {
+    const soon = sleevePins().filter(o => o.group === 'svpend' && o.due != null && o.due <= W3.to);
+    if (soon.length) { const n = sum(soon, o => o.idx.length); R.push({ sev: 'note', id: 'rm:svsoon', view: 'sleeves', title: AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${soon.length === 1 ? 'pour' : 'pours'}`,
+      text: soon.slice(0, 3).map(o => L(`${itemLabel(o.w)}: ${plural(o.idx.length, 'sleeve')} before ${fmtD(o.due)}`, `${itemLabel(o.w)}: ${cnt(o.idx.length, 'sleeve')} قبل ${fmtD(o.due)}`)).join(L('; ', '؛ ')) + (soon.length > 3 ? L(`; and ${soon.length - 3} more pours`, `؛ و${soon.length - 3} صبات أخرى`) : '') + '.' }); }
+  }
+  return R;
 }
 // The programme's own points (columns before their slab, odd dates, model items without an activity): for the planner.
 const plannerList = () => CHECKS.map(c => ({ sev: c.kind === 'info' ? 'note' : 'plan', id: c.id, title: c.title, text: c.text, keys: c.x, ctx: c.y, legend: c.legend, fix: c.fix || null, ey: L('Programme check', 'تدقيق البرنامج الزمني') }));
@@ -2238,13 +2343,14 @@ function pbRow(p, open) {
 function renderProblems() {
   const box = $('#probSec'); if (!box || !DATA) return;
   const open = new Set([...box.querySelectorAll('details[data-k]')].filter(d => d.open).map(d => d.dataset.k)); // keep what was opened
-  const P = problemList(), plan = plannerList(), fine = healthRows().filter(r => r.lv === 'ok' || r.lv === 'info');
+  const P = problemList(), plan = plannerList(), rem = reminderList(), fine = healthRows().filter(r => r.lv === 'ok' || r.lv === 'info');
   const act = P.filter(p => p.sev === 'act'), chk = P.filter(p => p.sev === 'check'), n = P.length;
   if (plan.some(p => p.id === S.focusCheck)) open.add('plan');
   const grp = (k, xs) => xs.length ? `<li class="pbg ${k}">${SEV[k]()}</li>${xs.map(p => pbRow(p, open)).join('')}` : '';
   const pn = plan.filter(p => p.sev === 'plan').length;
   box.innerHTML = `<h2><span>${L('Problems', 'المشكلات')}</span><small class="pbn ${act.length ? 'bad' : n ? 'warn' : 'ok'}">${n ? L(`${n} to look at`, `${n} للمتابعة`) : L('none', 'لا توجد')}</small></h2>
     ${n ? `<ul class="pbl">${grp('act', act)}${grp('check', chk)}</ul>` : `<p class="pbok"><span class="ic" aria-hidden="true">✓</span><span>${L('Nothing to look at in the programme, the site updates or the links to the model.', 'لا شيء يحتاج متابعة في البرنامج الزمني أو تحديثات الموقع أو روابط النموذج.')}</span></p>`}
+    ${rem.length ? `<ul class="pbl rem"><li class="pbg note">${L('Coming up', 'قادم')}</li>${rem.map(p => pbRow(p, open)).join('')}</ul>` : ''}
     ${plan.length ? `<details class="pbd" data-k="plan"${open.has('plan') ? ' open' : ''}><summary>${L('For the planner', 'للمخطِّط')}<span class="n">${pn ? L(`${pn} in the programme`, `${pn} في البرنامج`) : ''}${pn && plan.length > pn ? ' · ' : ''}${plan.length > pn ? (AR() ? cnt(plan.length - pn, 'note') : plural(plan.length - pn, 'note')) : ''}</span></summary><ul class="pbl">${plan.map(p => pbRow(p, open)).join('')}</ul></details>` : ''}
     <details class="pbd" data-k="fine"${open.has('fine') ? ' open' : ''}><summary>${L('Other checks: all fine', 'باقي الفحوصات: سليمة')}<span class="n">${fine.length}</span></summary><ul class="health">${fine.map(r => `<li class="${r.lv}"><span class="ic" aria-label="${r.lv === 'ok' ? L('OK', 'سليم') : L('Note', 'ملاحظة')}">${r.lv === 'ok' ? '✓' : 'i'}</span><span><b>${esc(r.title)}</b>${r.html ? `<span class="m">${r.html}</span>` : ''}</span></li>`).join('')}</ul></details>`;
 }
@@ -2253,7 +2359,7 @@ function hlOf(p) { // a problem or programme check, in red on the model (and wha
     ey: p.ey || L('Problem', 'مشكلة'), text: p.text, fix: p.fix || null };
 }
 function showProblem(id) {
-  const p = [...problemList(), ...plannerList()].find(x => x.id === id); if (!p) return;
+  const p = [...problemList(), ...plannerList(), ...reminderList()].find(x => x.id === id); if (!p) return;
   if (p.view === 'delays') { if (delayOn()) setView('three'); else toggleDelays(true); return; }
   if (p.view) { setView(curView() === p.view ? 'three' : p.view); return; }
   if (!p.keys?.length) return;
@@ -2290,7 +2396,7 @@ function renderStamp() {
   }
   else if (changeOn()) t = `${head(L('Last week', 'الأسبوع الماضي'), `${L('Done since', 'المنجز منذ')} ${D(PREV.dataDate, true)}`)}<small>${L(`Programme ${esc(fmtD(PREV.dataDate))} to ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, plus site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `البرنامج الزمني من ${esc(fmtD(PREV.dataDate))} إلى ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   else if (delayOn()) t = `${head(L('Plan vs actual', 'المخطط والفعلي'), `${L('Top delays at', 'أكبر التأخيرات في')} ${D(DATA.dataDate, true)}`)}<small>${L('Days late against the plan, from the programme', 'أيام التأخير مقارنة بالخطة، من البرنامج الزمني')}</small>`;
-  else if (S.mode === 'cost') { const C = costFig(); t = `${head(L('Cost (5D)', 'التكلفة (5D)'), `${L('Earned', 'المكتسب')} ${esc(fmtSAR(C.earned))} ${L('of', 'من')} ${esc(fmtSAR(C.budget))}`)}<small>${L(`Structural work, programme costs at ${esc(fmtD(DATA.asOf))}. Plan to date ${esc(fmtSAR(C.planned))}; next 3 weeks ${esc(fmtSAR(C.next3))}`, `الأعمال الإنشائية، تكاليف البرنامج في ${esc(fmtD(DATA.asOf))}. المخطط حتى الآن ${esc(fmtSAR(C.planned))}؛ الأسابيع الثلاثة القادمة ${esc(fmtSAR(C.next3))}`)}</small>`; }
+  else if (S.mode === 'cost') { const C = costFig(); t = `${head(L('Cost (5D)', 'التكلفة (5D)'), `${L('Earned', 'المكتسب')} ${esc(fmtSAR(C.earned))} ${L('of', 'من')} ${esc(fmtSAR(C.budget))}`)}<small>${L(`Programme cost at ${esc(fmtD(DATA.asOf))}; plan to date ${esc(fmtSAR(C.planned))}. The model carries the structure, ${esc(fmtSAR(C.model.budget))}: tap a work item or an element for its cost`, `تكلفة البرنامج في ${esc(fmtD(DATA.asOf))}؛ المخطط حتى الآن ${esc(fmtSAR(C.planned))}. يحمل النموذج الهيكل، ${esc(fmtSAR(C.model.budget))}: اضغط على بند أو عنصر لرؤية تكلفته`)}</small>`; }
   else if (S.mode === 'pva') t = `${head(L('Plan vs actual', 'المخطط والفعلي'), D(DATA.dataDate, true))}<small>${L("Plan % (floor-order programme as issued) against the programme's actual %", 'نسبة الخطة مقابل النسبة الفعلية في البرنامج الزمني')}</small>`;
   else if (weekOn() && S.win === 'three') {
     const W = windows().three;
@@ -2438,8 +2544,8 @@ function weeklyText() {
   const fd = C && C.f1 != null && C.f0 != null ? Math.round((C.f1 - C.f0) / DAY) : null;
   if (DATA.fcFinish != null) out.push(L(`Forecast finish: ${fmtD(DATA.fcFinish, true)}${fd ? ` (${fd > 0 ? `${plural(fd, 'day')} later` : `${plural(-fd, 'day')} earlier`} than last week)` : ''}${DATA.blFinish != null ? `; contract finish ${fmtD(DATA.blFinish, true)}` : ''}.`,
     `الانتهاء المتوقع: ${fmtD(DATA.fcFinish, true)}${fd ? ` (${fd > 0 ? `بعد ${cnt(fd, 'day', true)}` : `قبل ${cnt(-fd, 'day', true)}`} مقارنة بالأسبوع الماضي)` : ''}${DATA.blFinish != null ? `؛ الخطة ${fmtD(DATA.blFinish, true)}` : ''}.`));
-  if (ELCOST) { const K = costFig(); out.push(L(`Structural cost: ${fmtSAR(K.earned)} earned of ${fmtSAR(K.budget)} (${Math.round(K.earned / K.budget * 100)}%), plan to date ${fmtSAR(K.planned)}; ${fmtSAR(K.next3)} planned in the next 3 weeks.`,
-    `تكلفة الهيكل: المكتسب ${fmtSAR(K.earned)} من ${fmtSAR(K.budget)} (${Math.round(K.earned / K.budget * 100)}%)، والمخطط حتى الآن ${fmtSAR(K.planned)}؛ والمخطط في الأسابيع الثلاثة القادمة ${fmtSAR(K.next3)}.`)); }
+  if (ELCOST) { const K = costFig(); out.push(L(`Cost: ${fmtSAR(K.earned)} earned of ${fmtSAR(K.budget)} (${Math.round(K.earned / K.budget * 100)}%), plan to date ${fmtSAR(K.planned)}; ${fmtSAR(K.next3)} planned in the next 3 weeks.`,
+    `التكلفة: المكتسب ${fmtSAR(K.earned)} من ${fmtSAR(K.budget)} (${Math.round(K.earned / K.budget * 100)}%)، والمخطط حتى الآن ${fmtSAR(K.planned)}؛ والمخطط في الأسابيع الثلاثة القادمة ${fmtSAR(K.next3)}.`)); }
   if (cc.tot) out.push(L(`Concrete cast: ${Math.round(cc.cast / cc.tot * 100)}% of ${fmtM3(cc.tot)} (plan ${Math.round(cc.plan / cc.tot * 100)}%).`, `الخرسانة المصبوبة: ${Math.round(cc.cast / cc.tot * 100)}% من ${fmtM3(cc.tot)} (المخطط ${Math.round(cc.plan / cc.tot * 100)}%).`));
   if (DATA.siteUsed.length) out.push(`${L('On site since the data date', 'في الموقع منذ تاريخ البيانات')}: ${DATA.siteUsed.map(u => `${siteWords(u)} (${fmtD(u.t)})`).join(L('; ', '؛ '))}.`);
   out.push('', L(`Next 3 weeks (${fmtRange(W.from, W.to, true)}):`, `الأسابيع الثلاثة القادمة (${fmtRange(W.from, W.to, true)}):`));
@@ -2739,13 +2845,19 @@ function renderCard() {
   const card = $('#card');
   if (S.selSleeve >= 0 && (sleeveOn() || (coordSlvOn() && slvFloor(S.selSleeve) === S.floor)) && SLV.status[S.selSleeve]) { renderSleeveCard(card); return; }
   if (coordOn() && S.mepSel >= 0 && MEP) { renderMepCard(card); return; }
+  if (S.sel < 0 && S.mode === 'cost' && S.focusItem && WORK[S.focusItem]?.cost > 0) { renderItemCostCard(card, WORK[S.focusItem]); return; }
   if (S.sel < 0) { card.classList.remove('on'); card.innerHTML = ''; $('#stage').classList.remove('carded'); return; }
   const e = M.els[S.sel]; const w = WORK[e.w];
   const st = stateText(w, S.sel); const pv = pva(w);
   const CAT_AR = { 'Structural Framing': 'إطار إنشائي (كمرات)', 'Walls': 'جدران', 'Structural Columns': 'أعمدة إنشائية', 'Floors': 'بلاطات', 'Structural Foundations': 'أساسات إنشائية', 'Stairs': 'درج', 'Generic Models': 'نماذج عامة' };
   const dims = [AR() ? (CAT_AR[e.c] || e.c) : e.c, e.l ? L('level ', 'المنسوب ') + e.l : null, e.b && e.tp ? `${e.b} ${L('to', 'إلى')} ${e.tp}` : null, e.q ? 'BOQ ' + e.q : null, e.mk && e.mk !== 'PLANTED COLUMN' ? L('mark ', 'العلامة ') + e.mk : (e.mk ? L('planted column', 'عمود مزروع') : null)].filter(Boolean);
-  const acts = linked(w);
-  const rows = acts.map(a => `<tr><td>${esc(sLabel(a.stage))}<span class="id">${esc(a.short)}</span></td><td>${esc(fmtRange(a.start, a.finish))}</td><td class="r">${esc(pct(a.plan))}</td><td class="r">${esc(pct(a.act))}${a.site ? '*' : ''}</td></tr>`).join('');
+  const acts = linked(w), inCost = S.mode === 'cost' && w.cost > 0;
+  const share = a => { const x = (w.parts || []).find(q => q.a === a); return x ? x.c * elVol(S.sel) / w.vol : 0; };
+  const rows = acts.map(a => `<tr><td>${esc(sLabel(a.stage))}<span class="id">${esc(a.short)}</span></td><td>${esc(fmtRange(a.start, a.finish))}</td><td class="r${inCost ? ' mono' : ''}">${esc(inCost ? fmtNum(share(a), true) : pct(a.plan))}</td><td class="r">${esc(pct(a.act))}${a.site ? '*' : ''}</td></tr>`).join('');
+  const elEarned = w.cost > 0 ? itemEarned(w) * elVol(S.sel) / w.vol : 0;
+  const costHtml = w.cost > 0 ? `<h4>${L('Cost', 'التكلفة')}</h4>
+    <p class="note">${L(`This element: <b class="mono">${esc(fmtSAR(ELCOST[S.sel], true))}</b>, earned <span class="mono">${esc(fmtSAR(elEarned, true))}</span>. It is its share by volume of ${esc(wName(w))}, <span class="mono">${esc(fmtSAR(w.cost, true))}</span> (earned <span class="mono">${esc(fmtSAR(itemEarned(w), true))}</span>).`,
+      `هذا العنصر: <b class="mono">${esc(fmtSAR(ELCOST[S.sel], true))}</b>، المكتسب <span class="mono">${esc(fmtSAR(elEarned, true))}</span>. وهي حصته حسب الحجم من ${esc(wName(w))}، <span class="mono">${esc(fmtSAR(w.cost, true))}</span> (المكتسب <span class="mono">${esc(fmtSAR(itemEarned(w), true))}</span>).`)}</p>` : '';
   const siteActs = acts.filter(a => a.site);
   const note = S.mode === 'pva' ? ({ late: L('Should be finished by the data date.', 'كان يجب أن ينتهي بحلول تاريخ البيانات.'), behind: L('Behind the plan.', 'خلف الخطة.'), ontrack: L('On plan.', 'حسب الخطة.') }[pv.s] || '')
     : cardT() != null ? L(`on ${fmtD(cardT(), true)}`, `في ${fmtD(cardT(), true)}`) : '';
@@ -2755,13 +2867,12 @@ function renderCard() {
     <div class="st"><i style="background:var(${st.c})"></i>${esc(st.label)}${note ? ` <span class="k" style="font-weight:500">· ${esc(note)}</span>` : ''}</div>
     ${st.item ? `<div class="k" title="${esc(L("The 5D fills each work item across the floor in step with its activities' %. Which elements are done on site may differ.", 'يملأ النموذج كل بند عبر الدور بحسب نسبة إنجاز أنشطته. قد تختلف العناصر المنفّذة فعلاً في الموقع.'))}">${L('Work item:', 'البند:')} ${esc(st.item)}</div>` : ''}
     ${siteActs.length ? `<p class="note"><span class="tag">${L('site update', 'تحديث الموقع')}</span> ${uniq(siteActs.map(a => `${esc(fmtD(a.site.t))}${a.site.by ? `${L(', ', '، ')}<bdi>${esc(a.site.by)}</bdi>` : ''}${a.site.note ? `: <bdi>${esc(a.site.note)}</bdi>` : ''}`)).join(' ')}</p>` : ''}
-    <h4>${L('Programme', 'البرنامج الزمني')}</h4>
-    ${acts.length ? `<table class="acts"><thead><tr><th>${L('Stage', 'المرحلة')}</th><th>${L('Dates', 'التواريخ')}</th><th class="r">${L('Plan', 'المخطط')}</th><th class="r">${L('Actual', 'الفعلي')}</th></tr></thead><tbody>${rows}</tbody></table>${siteActs.length ? `<p class="k" style="margin:4px 0 0">${L('* from a site update; the programme shows', '* من تحديث الموقع؛ البرنامج الزمني تُظهر')} ${esc(siteActs.map(a => `${a.short} ${pct(a.site.from)}`).join(L(', ', '، ')))}.</p>` : ''}` : `<p class="k">${L('This element has no matching activity in the programme yet.', 'لا يوجد لهذا العنصر نشاط مطابق في البرنامج الزمني بعد.')}</p>`}
+    ${inCost ? costHtml : ''}
+    <h4>${L('Programme', 'البرنامج الزمني')}${inCost ? ` · ${L('cost of this element', 'تكلفة هذا العنصر')}, ${T_SAR()}` : ''}</h4>
+    ${acts.length ? `<table class="acts"><thead><tr><th>${L('Stage', 'المرحلة')}</th><th>${L('Dates', 'التواريخ')}</th><th class="r">${inCost ? L('Cost', 'التكلفة') : L('Plan', 'المخطط')}</th><th class="r">${L('Actual', 'الفعلي')}</th></tr></thead><tbody>${rows}</tbody></table>${siteActs.length ? `<p class="k" style="margin:4px 0 0">${L('* from a site update; the programme shows', '* من تحديث الموقع؛ البرنامج الزمني تُظهر')} ${esc(siteActs.map(a => `${a.short} ${pct(a.site.from)}`).join(L(', ', '، ')))}.</p>` : ''}` : `<p class="k">${L('This element has no matching activity in the programme yet.', 'لا يوجد لهذا العنصر نشاط مطابق في البرنامج الزمني بعد.')}</p>`}
     <h4>${L('Quantities', 'الكميات')}</h4>
     <p class="note">${e.m3 ? L(`This element: ${esc(fmtM3(e.m3))} concrete. `, `هذا العنصر: ${esc(fmtM3(e.m3))} خرسانة. `) : (e.v ? L(`This element: ${esc(fmtM3(e.v))} (not concrete). `, `هذا العنصر: ${esc(fmtM3(e.v))} (ليست خرسانة). `) : '')}${L('Work item:', 'البند:')} ${cnt(w.els.length, 'element')}${w.m3 ? L(`, ${esc(fmtM3(w.m3))} concrete`, `، ${esc(fmtM3(w.m3))} خرسانة`) : ''}.</p>
-    ${w.cost > 0 ? `<h4>${L('Cost', 'التكلفة')}</h4>
-    <p class="note">${L(`This element: <b class="mono">${esc(fmtSAR(ELCOST[S.sel], true))}</b>, its share by volume of ${esc(wName(w))} (${esc(fmtSAR(w.cost, true))}). Earned so far: ${esc(fmtSAR(itemEarned(w) * elVol(S.sel) / w.vol, true))} here, ${esc(fmtSAR(itemEarned(w), true))} for the group.`,
-      `هذا العنصر: <b class="mono">${esc(fmtSAR(ELCOST[S.sel], true))}</b>، حصته حسب الحجم من ${esc(wName(w))} (${esc(fmtSAR(w.cost, true))}). المكتسب حتى الآن: ${esc(fmtSAR(itemEarned(w) * elVol(S.sel) / w.vol, true))} هنا، و${esc(fmtSAR(itemEarned(w), true))} للمجموعة.`)}</p>` : ''}
+    ${inCost ? '' : costHtml}
     <h4>${L('Inspections, photos and documents', 'طلبات الفحص والصور والمستندات')}</h4>
     ${docRows(w)}
     <div class="row"><button type="button" data-isolate="${esc(w.key)}">${L('Show this work item', 'إظهار هذا البند')}</button>${acts.length ? `<button type="button" data-update="${esc(w.key)}">${L('Update progress', 'تحديث الإنجاز')}</button>` : ''}${S.focus || S.hl ? `<button type="button" data-clear>${L('Show everything', 'إظهار الكل')}</button>` : ''}</div>`;
@@ -2792,6 +2903,7 @@ function setView(v) {
   S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; play(false);
   if (S.mode === 'time' && S.t == null) S.t = DATA.asOf;
   renderAll(); setPanelTab('sum', { keepScroll: true });
+  if (v === 'cost' && !narrow()) requestAnimationFrame(() => $('#modeBody')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })); // the cost breakdown in view
   if (coordOn() && S.floor !== 'ALL' && MEP) coordFly();
 }
 function renderViewBar() {
@@ -3339,6 +3451,7 @@ function bind() {
   document.addEventListener('pointerdown', e => { if (!$('#moreMenu').hidden && !e.target.closest('#moreMenu,#bMore')) closeMore(); });
   window.addEventListener('resize', closeMore);
   $('#legend').addEventListener('click', e => { const li = e.target.closest('li[data-k]'); if (li) toggleLegend(li.dataset.k); });
+  $('#modeBody').addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details[data-cf]')) { if (d.open) COST_OPEN.add(d.dataset.cf); else COST_OPEN.delete(d.dataset.cf); } }, true); // cost view: keep opened floors open
   $('#stamp').addEventListener('click', e => {
     const b = e.target.closest('button[data-k]'); if (b) { toggleLegend(b.dataset.k); return; }
     const dz = e.target.closest('button[data-disc]');
@@ -3387,7 +3500,7 @@ function bind() {
     const act = t.closest('button[data-act]');
     if (act) { focusAct(act.dataset.act); showStage(); return; }
     const item = t.closest('button[data-item]');
-    if (item) { const k = item.dataset.item; if (S.focusItem === k) { clearFocus(); return; } focusItems([k], itemLabel(WORK[k]), { item: k }); showStage(); return; }
+    if (item) { const k = item.dataset.item; if (S.focusItem === k) { clearFocus(); return; } if (S.mode === 'cost' && S.sel >= 0) { S.sel = -1; paintSelection(); } focusItems([k], itemLabel(WORK[k]), { item: k }); showStage(); return; }
     const site = t.closest('button[data-site]');
     if (site) {
       const i = +site.dataset.site; if (S.focusSite === i) { clearFocus(); return; }
@@ -3511,7 +3624,7 @@ function setLang(l) {
   applyLang();
   if (!DATA || !M || !three) return;
   reparseFiles(); applySite(); CHECKS = computeChecks();
-  if (S.focusCheck && S.hl) { const p = [...problemList(), ...plannerList()].find(x => x.id === S.focusCheck); if (p?.keys?.length) S.hl = hlOf(p); else { S.hl = null; S.focusCheck = null; } }
+  if (S.focusCheck && S.hl) { const p = [...problemList(), ...plannerList(), ...reminderList()].find(x => x.id === S.focusCheck); if (p?.keys?.length) S.hl = hlOf(p); else { S.hl = null; S.focusCheck = null; } }
   if (S.focusAct) { const a = DATA.acts.get(S.focusAct); if (a) S.focusLabel = `${a.short} ${aName(a)}`; }
   else if (S.focusItem) S.focusLabel = itemLabel(WORK[S.focusItem]);
   else if (S.focusSite != null) { const u = DATA.siteActive[S.focusSite]; if (u) S.focusLabel = `${L('Site update', 'تحديث الموقع')} ${fmtD(u.t)}`; }
@@ -3668,6 +3781,6 @@ $('#top').addEventListener('click', e => {
   if (t.closest('#bTheme')) { setTheme(THEME === 'dark' ? 'light' : 'dark'); return; }
   if (t.closest('#bRefresh')) refreshNow();
 });
-window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, curView, setView, problemList, plannerList };
+window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, curView, setView, problemList, plannerList, reminderList, costFig };
 applyLang();
 main();
