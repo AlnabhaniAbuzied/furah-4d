@@ -4,7 +4,8 @@
    shop drawings, procurement), five structural milestones (the basement with its foundations and walls, then each
    floor's frame, then the roof) and handover. Totals only, no BOQ lines. Site photos come from photos.json beside
    this page. The building stands on its site (site.js): excavation, hoarding, cabins, crane, machines and workers,
-   which follow the programme's dates; machines and people are illustrative. */
+   which follow the programme's dates; machines and people are illustrative. So is the slab formwork: props stand
+   under each slab from the day its formwork goes up to the day the programme removes it. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSite } from './site.js';
@@ -227,11 +228,22 @@ function prep(P, prevP) {
     m.acts = list; m.cost = sum(list, a => a.cost); m.del = sum(list, a => a.cost * a.act / 100); m.pct = m.cost ? 100 * m.del / m.cost : 0;
     m.s = Math.min(...list.map(a => a.s)); m.f = Math.max(...list.map(a => a.f)); m.tF = Math.max(...list.map(a => a.tF));
     m.st = m.pct >= 99.95 ? 'done' : m.pct > 0.05 ? 'prog' : m.s < wEnd ? 'next' : 'later';
+    // its concrete: the day of the last pour (and that day in the programme as issued), and whether the milestone
+    // ends on the removal of formwork
+    const cast = list.filter(a => a.stage === 'cast');
+    m.pour = cast.length ? Math.max(...cast.map(a => a.f)) : null; m.tPour = cast.length ? Math.max(...cast.map(a => a.tF)) : null;
+    m.poured = cast.length > 0 && cast.every(a => a.act >= 100);
+    m.endsOnStrip = list.length > 0 && list.filter(a => a.f === m.f).some(a => a.stage === 'strip');
   }
   const casts = acts.filter(a => a.stage === 'cast');
   D.castStart = Math.min(...casts.map(a => a.s)); D.castEnd = Math.max(...casts.map(a => a.f)) + DAY;
-  D.casts = casts;
+  D.casts = casts; D.lastPour = Math.max(...casts.map(a => a.f));
+  // a revision of the programme: the date and one line on what changed (programme.json meta, in both languages)
+  const note = String(meta.revisionNote || '').trim();
+  D.rev = note ? { date: parseIso(meta.revisionDate), note, noteAr: String(meta.revisionNoteAr || '').trim() || note } : null;
 }
+const revNote = () => L(D.rev.note, D.rev.noteAr);
+const revLead = y => (D.rev.date != null ? L(`Programme revised ${fmtD(D.rev.date, y)}`, `تحديث البرنامج الزمني في ${fmtD(D.rev.date, y)}`) : L('Programme revised', 'تحديث البرنامج الزمني'));
 // % complete of an activity at day t: actual up to the data date, then the forecast dates
 function valueAt(a, t) {
   const dd = D.dd;
@@ -337,7 +349,7 @@ function elemWhen(n) { // the day an element starts and the day it is built, fro
 }
 
 /* ---------- state ---------- */
-const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1 };
+const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0 };
 let three = null, site = null, PHOTOS = [];
 
 /* ---------- three.js scene ---------- */
@@ -578,7 +590,7 @@ function basementBox() { // the basement's footprint and depth (its elements on 
 function workAreas(st) { // where people work at this date: on the elements under way, grouped by the level they stand on
   const groups = new Map();
   M.els.forEach(e => {
-    if (e.hide || st[e.n] !== 'prog') return;
+    if (e.hide || st[e.n] !== 'prog' || (three?.shown && three.shown[e.n] < 0)) return;
     const upright = e.c === 'Structural Columns' || e.c === 'Walls';
     const y = upright ? e.min[1] : e.max[1], k = Math.round(y * 2) / 2;
     if (!groups.has(k)) groups.set(k, { y, n: 0, minX: 1e9, maxX: -1e9, minZ: 1e9, maxZ: -1e9 });
@@ -610,8 +622,9 @@ function siteState(t) {
     excav, fill, blind: v('FUR.M.C.SB.CW.02'), spoil: excav < 1 ? excav : clamp(1 - (t - excEnd) / (25 * DAY), 0, 1),
     setup: { fence: v('FUR.M.M.GE.GEN.04'), office: v('FUR.M.M.GE.GEN.02'), warehouse: v('FUR.M.M.GE.GEN.03'), generator: v('FUR.M.M.GE.GEN.05'), baladia: v('FUR.M.M.GE.GEN.07') },
     demob: v('FUR.M.C.GE.HND.05') >= 1,
-    structure: t >= excEnd && t <= D.castEnd + 7 * DAY,
-    crane: t >= excEnd && t <= D.castEnd + 5 * DAY,
+    structure: t >= excEnd && t <= Math.max(D.castEnd + 7 * DAY, D.structFinish + 2 * DAY),
+    crane: t >= excEnd && t <= Math.max(D.castEnd + 5 * DAY, D.structFinish + 2 * DAY), // it stays until the last formwork is down
+    props: propsAt(t),
     excavator: (excav > 0 && excav < 1) || filling ? 'dig' : excav >= 1 && t <= D.castEnd ? 'park' : null,
     tipper: (excav > 0 && excav < 1) || filling,
     mixer: t >= D.castStart && t <= D.castEnd,
@@ -621,6 +634,89 @@ function siteState(t) {
   };
 }
 function updateSite() { if (site && D) { site.update(siteState(S.t)); three.need = true; } }
+
+/* ---------- slab formwork on the model ---------- */
+// A suspended slab keeps its formwork from the programme's carpentry activity to its removal activity. The props are
+// placed from the model: on a grid under the slab, each one down to the floor below. Illustrative, like the site.
+const PROP_STEP = 1.5;
+let PROPS = [];
+function buildProps() {
+  const P = M.pos, I = M.gidx, faces = new Map();
+  const facesOf = e => { // an element's faces that look up and down, as triangles
+    let f = faces.get(e.n); if (f) return f;
+    const up = [], dn = [];
+    for (let j = e.io; j < e.io + e.in; j += 3) {
+      const a = I[j] * 3, b = I[j + 1] * 3, c = I[j + 2] * 3;
+      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (ny === 0 || Math.abs(ny) < 0.5 * Math.hypot(nx, ny, nz)) continue;
+      (ny > 0 ? up : dn).push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2]);
+    }
+    f = { up, dn }; faces.set(e.n, f); return f;
+  };
+  const faceY = (e, x, z, list, lowest, cap = Infinity) => { // the height of a face over the point (x, z): the lowest, or the highest one not above cap
+    if (x < e.min[0] || x > e.max[0] || z < e.min[2] || z > e.max[2]) return null;
+    let best = null;
+    for (let k = 0; k < list.length; k += 9) {
+      const x1 = list[k], z1 = list[k + 2], x2 = list[k + 3], z2 = list[k + 5], x3 = list[k + 6], z3 = list[k + 8];
+      const d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3); if (Math.abs(d) < 1e-9) continue;
+      const a = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, b = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, c = 1 - a - b;
+      if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
+      const y = a * list[k + 1] + b * list[k + 4] + c * list[k + 7];
+      if (y <= cap && (best == null || (lowest ? y < best : y > best))) best = y;
+    }
+    return best;
+  };
+  const deckEls = keys => keys.flatMap(k => (WORK[k]?.els || []).map(n => M.els[n])).filter(e => e.c === 'Floors' || e.c === 'Structural Framing');
+  // one deck of formwork per floor (its slabs, its hordi slab with the blocks, and its beams), and one each for the
+  // slab between L00 and L01 and for the ramp slab; the props follow the slab's formwork activities
+  const decks = [...['GF', '1ST', '2ND', 'RF'].map(p => [`${p}/SLAB`, `${p}/HRD`, `${p}/BLK`, `${p}/BEAM`]), ['GF/UB'], ['B1/RSLB']];
+  const bases = M.els.filter(e => !e.hide && (e.c === 'Floors' || e.c === 'Structural Foundations'));
+  const s = PROP_STEP, edge = 0.3, alongX = M.box.maxX - M.box.minX >= M.box.maxZ - M.box.minZ, out = [];
+  for (const keys of decks) {
+    const els = deckEls(keys); if (!els.some(e => e.c === 'Floors')) continue;
+    const under = (x, z) => { // the deck's underside over this point, and the slab there (none where a beam cuts through it)
+      let y = null, slab = null, ys = null;
+      for (const e of els) {
+        const v = faceY(e, x, z, facesOf(e).dn, true); if (v == null) continue;
+        if (y == null || v < y) y = v;
+        if (e.c === 'Floors' && (ys == null || v < ys)) { ys = v; slab = e; }
+      }
+      return y == null ? null : { y, slab };
+    };
+    const minX = Math.min(...els.map(e => e.min[0])), maxX = Math.max(...els.map(e => e.max[0])), minZ = Math.min(...els.map(e => e.min[2])), maxZ = Math.max(...els.map(e => e.max[2]));
+    const at = new Map();
+    for (let gx = Math.ceil((minX + edge) / s); gx * s <= maxX - edge; gx++) for (let gz = Math.ceil((minZ + edge) / s); gz * s <= maxZ - edge; gz++) {
+      const x = gx * s, z = gz * s, top = under(x, z);
+      if (!top || [[edge, 0], [-edge, 0], [0, edge], [0, -edge]].some(([dx, dz]) => !under(x + dx, z + dz))) continue; // under the deck, clear of its edge
+      const item = WORK[(top.slab ? top.slab.w : keys[0]).replace('/BLK', '/HRD')], acts = item ? linked(item) : [];
+      const form = acts.find(a => a.stage === 'form'), strip = acts.find(a => a.stage === 'strip'); if (!form || !strip) continue;
+      let y0 = null; // the floor it stands on
+      for (const f of bases) { if (f.min[1] > top.y - 1) continue; const y = faceY(f, x, z, facesOf(f).up, false, top.y - 1); if (y != null && (y0 == null || y > y0)) y0 = y; }
+      if (y0 == null || top.y - y0 > 5.5) continue;
+      at.set(`${gx},${gz}`, { x, z, y0, y1: top.y, gx, gz, form, strip, ms: item.ms, w: item.key });
+    }
+    const span = new Map(); // each item's extent along the building: its props go up and come down along it
+    for (const q of at.values()) { const c = alongX ? q.x : q.z, m = span.get(q.w) || [c, c]; span.set(q.w, [Math.min(m[0], c), Math.max(m[1], c)]); }
+    for (const q of at.values()) {
+      const [lo, hi] = span.get(q.w), nb = d => at.has(`${q.gx + d},${q.gz}`);
+      out.push({ x: q.x, z: q.z, y0: q.y0, y1: q.y1, hx0: nb(-1) ? s / 2 : 0.3, hx1: nb(1) ? s / 2 : 0.3, u: hi > lo ? ((alongX ? q.x : q.z) - lo) / (hi - lo) : 0, form: q.form, strip: q.strip, ms: q.ms, w: q.w });
+    }
+  }
+  PROPS = out; site.setProps(out);
+}
+function propsAt(t) { // the props standing on day t: put up as the formwork carpentry reaches them, taken down by its removal
+  S.propsOn = 0;
+  if (!PROPS.length || S.bare) return null;
+  const fm = S.focus && MSK[S.focus].model ? MSK[S.focus] : null, memo = new Map(), on = new Uint8Array(PROPS.length);
+  const val = a => { let v = memo.get(a); if (v == null) { v = valueAt(a, t) / 100; memo.set(a, v); } return v; };
+  PROPS.forEach((q, i) => {
+    if (fm && q.ms !== fm.k) return; // a milestone in focus shows its own formwork only
+    const up = val(q.form), down = val(q.strip);
+    if ((up >= 0.995 || up > q.u) && !(down >= 0.995 || down > q.u)) { on[i] = 1; S.propsOn++; }
+  });
+  return S.propsOn ? on : null;
+}
 
 /* ---------- milestone pins on the model ---------- */
 const v3 = new THREE.Vector3();
@@ -645,7 +741,7 @@ function placePins() {
   const proj = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
   const corners = [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]].map(([x, z]) => ({ x, z, p: proj(x, 4, z) }));
   const right = corners.reduce((p, q) => (q.p[0] > p.p[0] ? q : p)), left = corners.reduce((p, q) => (q.p[0] < p.p[0] ? q : p));
-  const useLeft = W - right.p[0] < 190 && left.p[0] > 190;
+  const useLeft = left.p[0] > 190 && (W - right.p[0] < 190 || (AR() && S.present >= 0 && W > 900)); // in an Arabic presentation the card sits on the right
   const cn = useLeft ? left : right;
   if (!box.children.length) {
     box.innerHTML = STRUCT.map(m => `<button type="button" class="pin" data-ms="${m.k}" style="--c:var(${m.c})">${badge(m)}<span class="plb"><b></b><span></span></span></button>`).join('');
@@ -661,14 +757,20 @@ function placePins() {
     if (!p.hidden) shown.push({ el: p, x: q[0], p: q[1] });
   });
   spread(shown.sort((a, b) => a.p - b.p), 30, 14, H - 14); // floors close together on screen (far views, phones): keep the pins apart
-  shown.forEach(({ el: p, x, p: y }) => {
+  shown.forEach(({ el: p }) => {
     const m = MSK[p.dataset.ms];
-    p.style.left = `${x}px`; p.style.top = `${y}px`;
-    p.classList.toggle('left', useLeft);
     p.classList.toggle('dim', !!fm && m !== fm);
     p.setAttribute('aria-pressed', String(S.focus === m.k));
-    p.querySelector('.plb b').textContent = msShort(m);
-    p.querySelector('.plb span').textContent = msStateShort(m);
+    const name = msShort(m), state = msStateShort(m), nb = p.querySelector('.plb b'), ns = p.querySelector('.plb span');
+    if (nb.textContent !== name) nb.textContent = name;
+    if (ns.textContent !== state) ns.textContent = state;
+  });
+  // a close view puts the corner at the edge of the stage: keep the badges inside it and turn the labels inwards
+  shown.forEach(v => { v.x = clamp(v.x, 19, W - 19); });
+  const cut = shown.some(v => (useLeft ? v.x + 13 - v.el.offsetWidth < 4 : v.x - 13 + v.el.offsetWidth > W - 4));
+  shown.forEach(({ el: p, x, p: y }) => {
+    p.style.left = `${x}px`; p.style.top = `${y}px`;
+    p.classList.toggle('left', useLeft !== cut);
   });
 }
 function msStateShort(m) {
@@ -730,24 +832,28 @@ function renderHero() {
   $('#heroLbl').textContent = L(`of the works delivered: ${sar(D.del)} of ${sar(D.total)}`, `من الأعمال منجزة: ${sar(D.del)} من ${sar(D.total)}`);
   $('#heroBar i').style.width = `${clamp(pct, 0, 100)}%`; $('#heroBar u').style.insetInlineStart = `${clamp(ppct, 0, 100)}%`;
   $('#heroBar').title = L(`Delivered ${pc(pct)}; the programme had ${pc(ppct)} by this date`, `المنجز ${pc(pct)}؛ المخطط حتى هذا التاريخ ${pc(ppct)}`);
-  const v = diff >= 1 ? ['', L('Ahead of programme', 'متقدم على البرنامج الزمني')] : diff <= -1 ? ['bad', L('Behind programme', 'متأخر عن البرنامج الزمني')] : ['even', L('On programme', 'حسب البرنامج الزمني')];
+  const v = diff >= 1 ? ['', L('Progress ahead of programme', 'الإنجاز متقدم على البرنامج الزمني')] : diff <= -1 ? ['bad', L('Progress behind programme', 'الإنجاز متأخر عن البرنامج الزمني')] : ['even', L('Progress on programme', 'الإنجاز حسب البرنامج الزمني')];
   $('#verdict').innerHTML = `<b class="${v[0]}">${esc(v[1])}</b><span>${esc(L(`the programme had ${pc(ppct)} done by this date (the line on the bar)`, `كان المخطط ${pc(ppct)} حتى هذا التاريخ (الخط على الشريط)`))}</span>`;
   const early = D.bl != null ? Math.round((D.bl - D.finish) / DAY) : null;
   const finSub = early == null ? '' : early > 0 ? L(`${days(early)} before the original programme (${fmtD(D.bl, true)})`, `قبل البرنامج الأصلي (${fmtD(D.bl, true)}) بـ ${days(early)}`)
     : early < 0 ? L(`${days(-early)} after the original programme (${fmtD(D.bl, true)})`, `بعد البرنامج الأصلي (${fmtD(D.bl, true)}) بـ ${days(-early)}`) : L('On the original programme date', 'في موعد البرنامج الأصلي');
   let sinceTxt = '';
-  if (D.prev) { const pd = sum(D.acts, a => a.cost * (D.prev.act.get(a.id) ?? a.act) / 100); sinceTxt = L(`+${sarM(D.del - pd)} since ${fmtD(D.prev.dd)}`, `+${sarM(D.del - pd)} منذ ${fmtD(D.prev.dd)}`); }
+  if (D.prev && D.prev.dd != null && D.prev.dd < D.dd) { const pd = sum(D.acts, a => a.cost * (D.prev.act.get(a.id) ?? a.act) / 100); if (D.del - pd >= 500) sinceTxt = L(`+${sarM(D.del - pd)} since ${fmtD(D.prev.dd)}`, `+${sarM(D.del - pd)} منذ ${fmtD(D.prev.dd)}`); }
   $('#kpis').innerHTML = [
     [L('Total value', 'القيمة الإجمالية'), sarM(D.total), L('The whole plan', 'كامل البرنامج'), ''],
     [L('Delivered', 'المنجز'), sarM(D.del), sinceTxt || pc(pct), ''],
     [L('Handover', 'التسليم'), fmtD(D.finish, true), finSub, early == null ? '' : early >= 0 ? 'good' : 'bad'],
   ].map(([k, v, s, c]) => `<div class="kpi"><span class="kl">${esc(k)}</span><b>${esc(v)}</b><span class="ks ${c}">${esc(s)}</span></div>`).join('');
-  // what was finished since the last update
-  const since = $('#since');
-  if (!D.prev) { since.innerHTML = ''; return; }
-  const done = D.acts.filter(a => a.act >= 100 && (D.prev.act.get(a.id) ?? 0) < 100 && a.ms !== 'S');
-  const groups = groupLines(done);
-  since.innerHTML = groups.length ? `<b>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما أُنجز منذ ${fmtD(D.prev.dd)}`))}</b><ul>${groups.slice(0, 4).map(g => `<li><span><b style="font-weight:500">${esc(msShort(MSK[g.ms]))}</b> · ${esc(g.part)}${g.stages ? ` <span style="color:var(--faint)">(${esc(g.stages)})</span>` : ''}</span></li>`).join('')}${groups.length > 4 ? `<li><span>${esc(L(`and ${groups.length - 4} more`, `و${groups.length - 4} أعمال أخرى`))}</span></li>` : ''}</ul>` : '';
+  // what is new at this update: the work finished since the last one, and a revision of the programme made since then
+  let news = '';
+  if (D.prev && D.prev.dd != null && D.prev.dd < D.dd) {
+    const done = D.acts.filter(a => a.act >= 100 && (D.prev.act.get(a.id) ?? 0) < 100 && a.ms !== 'S');
+    const groups = groupLines(done);
+    if (groups.length) news += `<div><b>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما أُنجز منذ ${fmtD(D.prev.dd)}`))}</b><ul>${groups.slice(0, 4).map(g => `<li><span><b style="font-weight:500">${esc(msShort(MSK[g.ms]))}</b> · ${esc(g.part)}${g.stages ? ` <span style="color:var(--faint)">(${esc(g.stages)})</span>` : ''}</span></li>`).join('')}${groups.length > 4 ? `<li><span>${esc(L(`and ${groups.length - 4} more`, `و${groups.length - 4} أعمال أخرى`))}</span></li>` : ''}</ul></div>`;
+  }
+  if (D.rev && D.rev.date != null && D.rev.date <= D.dd && D.rev.date > (D.prev?.dd ?? D.dd - 7 * DAY))
+    news += `<div><b>${esc(revLead(false))}</b><ul><li class="n"><span>${esc(revNote())}</span></li></ul></div>`;
+  $('#since').innerHTML = news;
 }
 function groupLines(list) { // activities -> one line per milestone and part, with their stages, biggest first
   const by = new Map();
@@ -782,35 +888,50 @@ function renderMilestones() {
   $$('#ms [data-play]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); playMilestone(b.dataset.play); }));
   $$('#ms .photos button[data-ph]').forEach(b => b.addEventListener('click', () => openPhotos(b.dataset.k, +b.dataset.ph)));
 }
+function msDates(m) { // the dates a client follows: the start, the last concrete pour and the finish; a date still ahead is set against the programme
+  const ahead = d => d > D.dd, rows = [];
+  if (m.k === 'H') {
+    rows.push([L('Last pour', 'آخر صبة'), D.lastPour], [L('Structure complete', 'اكتمال الهيكل'), D.structFinish],
+      [m.st === 'done' ? L('Handed over', 'تم التسليم') : L('Handover', 'التسليم'), m.f, m.st !== 'done' && D.bl != null ? D.bl : null]);
+  } else {
+    rows.push([L('Start', 'البداية'), m.s]);
+    if (m.model && m.pour != null) rows.push([m.poured ? L('Concrete finished', 'اكتمال الصب') : L('Last pour', 'آخر صبة'), m.pour, !m.poured && ahead(m.pour) ? m.tPour : null]);
+    rows.push([m.st === 'done' ? L('Finished', 'الانتهاء') : m.endsOnStrip ? L('Formwork out', 'فك الشدات') : L('Finish', 'الانتهاء'), m.f, m.st !== 'done' && ahead(m.f) ? m.tF : null]);
+  }
+  const vs = (d, ref) => {
+    const n = Math.round((d - ref) / DAY), tip = esc(L(`Programme: ${fmtD(ref, true)}`, `البرنامج: ${fmtD(ref, true)}`));
+    return n > 0 ? `<span class="bad" title="${tip}">${esc(L(`${days(n)} later`, `بعد الموعد بـ ${days(n)}`))}</span>` : n < 0 ? `<span class="good" title="${tip}">${esc(L(`${days(-n)} earlier`, `قبل الموعد بـ ${days(-n)}`))}</span>` : `<span title="${tip}">${esc(L('on time', 'في الموعد'))}</span>`;
+  };
+  const any = rows.some(r => r[2] != null);
+  const head = m.k === 'H' ? L('Against the original programme', 'مقارنةً بالبرنامج الأصلي') : L('Against the programme', 'مقارنةً بالبرنامج');
+  const why = m.k === 'H' && D.rev && m.st !== 'done' ? `<p class="why">${esc(revLead(true))}: ${esc(revNote())}</p>` : '';
+  return `<table class="dates">${any ? `<thead><tr><th scope="col" colspan="3">${esc(head)}</th></tr></thead>` : ''}<tbody>${rows.map(([k, d, ref]) => `<tr><th scope="row">${esc(k)}</th><td class="d">${esc(fmtD(d, true))}</td><td class="v">${ref != null ? vs(d, ref) : ''}</td></tr>`).join('')}</tbody></table>${why}`;
+}
 function msDetail(m) {
-  const late = Math.round((m.f - m.tF) / DAY);
-  const prog = m.k === 'S' ? '' : late > 0 ? `<small class="bad">${esc(L(`${days(late)} later`, `بعد الموعد بـ ${days(late)}`))}</small>` : late < 0 ? `<small class="good">${esc(L(`${days(-late)} earlier`, `قبل الموعد بـ ${days(-late)}`))}</small>` : `<small>${esc(L('on time', 'في الموعد'))}</small>`;
   const ph = photosOf(m.k);
-  const facts = [
-    [L('Start', 'البداية'), fmtD(m.s, true)],
-    [m.st === 'done' ? L('Finished', 'الانتهاء') : L('Finish (forecast)', 'الانتهاء (متوقع)'), fmtD(m.f, true)],
-    [L('Programme', 'البرنامج الزمني'), `${fmtD(m.tF, true)}`, prog],
-    [L('Value', 'القيمة'), sar(m.cost)],
-    [L('Delivered', 'المنجز'), sar(m.del)],
-    [L('Complete', 'نسبة الإنجاز'), pc(m.pct)],
-  ];
+  const facts = [[L('Value', 'القيمة'), sar(m.cost)], [L('Delivered', 'المنجز'), sar(m.del)], [L('Complete', 'نسبة الإنجاز'), pc(m.pct)]];
   const playable = m.model || m.k === 'S';
   return `<div class="mdet"><p>${esc(msNote(m))}</p>
-    <div class="facts">${facts.map(([k, v, x]) => `<div>${esc(k)}<b>${esc(v)}</b>${x || ''}</div>`).join('')}</div>
+    ${msDates(m)}
+    <div class="facts">${facts.map(([k, v]) => `<div>${esc(k)}<b>${esc(v)}</b></div>`).join('')}</div>
     ${ph.length ? `<div><div class="eyebrow" style="margin-bottom:6px">${esc(L('Site photos', 'صور الموقع'))}</div><div class="photos">${ph.slice(0, ph.length > 6 ? 5 : 6).map((p, i) => `<button type="button" data-k="${m.k}" data-ph="${i}" style="background-image:url('${esc(p.thumb || p.file)}')" aria-label="${esc(photoCap(p))}"><span>${esc(fmtD(p.t, true))}</span></button>`).join('')}${ph.length > 6 ? `<button type="button" class="more" data-k="${m.k}" data-ph="5">+${ph.length - 5}</button>` : ''}</div></div>` : ''}
     ${playable ? `<div class="btns"><button class="btn pri" type="button" data-play="${m.k}">${ICON.play}${esc(L('Watch it being built', 'شاهد مراحل التنفيذ'))}</button></div>` : ''}</div>`;
 }
-function nextLines() { // the next three weeks: one line per milestone and week, with its parts (biggest first), stages and first pour
+const dayList = ts => { // "14, 19 Dec": days of one month share its name
+  const out = []; ts.forEach((t, i) => { const nx = ts[i + 1]; out.push(nx != null && new Date(nx).getUTCMonth() === new Date(t).getUTCMonth() && !AR() ? String(new Date(t).getUTCDate()) : fmtD(t)); });
+  return out.join(L(', ', '، '));
+};
+function nextLines() { // the next three weeks: one line per milestone and week, with its parts (biggest first), stages and pour days
   return D.weeks.map((wk, i) => {
     const acts = D.acts.filter(a => a.act < 100 && a.ms !== 'S' && Math.max(a.s, D.dd) <= wk.to + DAY - 1 && a.f + DAY > wk.from && (i === 0 || Math.max(a.s, D.dd) >= wk.from));
     const by = new Map();
     for (const g of groupLines(acts)) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(g); }
     const lines = [...by].map(([ms, items]) => {
       const all = items.flatMap(g => g.acts);
-      const pour = all.filter(a => a.stage === 'cast').map(a => Math.max(a.s, wk.from)).filter(t => t <= wk.to);
+      const pours = [...new Set(all.filter(a => a.stage === 'cast' && a.f >= wk.from && a.f <= wk.to).map(a => a.f))].sort((x, y) => x - y);
       const st = [...new Set(items.flatMap(g => g.st))].sort((x, y) => STAGE[x].o - STAGE[y].o);
       return { ms, items, acts: all, parts: items.map(g => g.part), stages: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')),
-        pour: pour.length ? Math.min(...pour) : null, wk, key: `${i}|${ms}` };
+        pours, wk, key: `${i}|${ms}` };
     });
     return { ...wk, i, lines };
   });
@@ -831,7 +952,7 @@ function renderNext() {
   if (!W.some(w => w.lines.length)) { box.innerHTML = `<p class="empty">${esc(L('Nothing planned in the next three weeks.', 'لا أعمال مخططة في الأسابيع الثلاثة القادمة.'))}</p>`; return; }
   box.innerHTML = W.map(w => `<div class="wk">${esc(L(`Week ${w.i + 1}`, `الأسبوع ${w.i + 1}`))} <small>${esc(fmtRange(w.from, w.to, false))}</small></div>
     <ul class="nx">${w.lines.length ? w.lines.map(g => `<li><button type="button" data-nx="${esc(g.key)}" aria-pressed="${S.hlKey === g.key}" style="--c:var(${MSK[g.ms].c})">
-      <span class="sw"></span><span class="t">${esc(msShort(MSK[g.ms]))}</span>${g.pour ? `<span class="pour">${esc(L(`Pour ${fmtD(g.pour)}`, `صب ${fmtD(g.pour)}`))}</span>` : '<span></span>'}
+      <span class="sw"></span><span class="t">${esc(msShort(MSK[g.ms]))}</span>${g.pours.length ? `<span class="pour">${esc(L(`Pour ${dayList(g.pours)}`, `صب ${dayList(g.pours)}`))}</span>` : '<span></span>'}
       <span class="m">${partsHtml(g.parts)}</span>${g.stages ? `<span class="m s">${esc(g.stages)}</span>` : ''}</button></li>`).join('') : `<li class="empty" style="padding:6px 8px">${esc(L('No new work this week', 'لا أعمال جديدة هذا الأسبوع'))}</li>`}</ul>`).join('');
   const all = W.flatMap(w => w.lines);
   $$('#next [data-nx]').forEach(b => b.addEventListener('click', () => { const g = all.find(x => x.key === b.dataset.nx); if (g) highlight(g); }));
@@ -888,45 +1009,54 @@ function renderCurve() {
 function renderFoot() {
   const url = location.origin + location.pathname;
   $('#foot').textContent = L(
-    `Figures from the project programme, progress update of ${fmtD(D.dd, true)}. Each part's value is its total in the programme; the 3D shows the progress from the same programme. The site set-up, machines and people on the model are illustrative.`,
-    `الأرقام من البرنامج الزمني للمشروع، تحديث الإنجاز بتاريخ ${fmtD(D.dd, true)}. قيمة كل مرحلة هي إجماليها في البرنامج، والنموذج ثلاثي الأبعاد يعرض الإنجاز من البرنامج نفسه. تجهيزات الموقع والمعدات والعمال على النموذج للتوضيح فقط.`);
+    `Figures from the project programme, progress update of ${fmtD(D.dd, true)}. Each part's value is its total in the programme; the 3D shows the progress from the same programme. The site set-up, formwork, machines and people on the model are illustrative.`,
+    `الأرقام من البرنامج الزمني للمشروع، تحديث الإنجاز بتاريخ ${fmtD(D.dd, true)}. قيمة كل مرحلة هي إجماليها في البرنامج، والنموذج ثلاثي الأبعاد يعرض الإنجاز من البرنامج نفسه. تجهيزات الموقع والشدات والمعدات والعمال على النموذج للتوضيح فقط.`);
   $('#foot').insertAdjacentHTML('beforeend', `<span class="purl">${esc(L('Live page', 'الصفحة المباشرة'))}: <span dir="ltr">${esc(url)}</span></span>`);
 }
 function preparePrint() { // the printed page gets a still of the model (a WebGL canvas does not print) and the key under it
   if (!three || !M) return;
   const { renderer, camera, scene } = three, pc = $('#pc'), src = renderer.domElement;
-  renderer.setSize(1500, 700, false); camera.clearViewOffset(); camera.aspect = 1500 / 700; camera.updateProjectionMatrix();
+  renderer.setSize(1500, 640, false); camera.clearViewOffset(); camera.aspect = 1500 / 640; camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   pc.width = src.width; pc.height = src.height; pc.getContext('2d').drawImage(src, 0, 0);
   three.need = true; resize();
   const st = $('#stamp');
-  $('#pcap').innerHTML = `<b>${esc(st.querySelector('b')?.textContent)}</b><span>${esc(st.querySelector('.ey')?.textContent)}</span><span class="k">${st.querySelector('.k')?.innerHTML || ''}</span>`;
+  const s2 = st.querySelector('.s2')?.textContent;
+  $('#pcap').innerHTML = `<b>${esc(st.querySelector('b')?.textContent)}</b>${s2 ? `<span>${esc(s2)}</span>` : ''}<span>${esc(st.querySelector('.ey')?.textContent)}</span><span class="k">${st.querySelector('.k')?.innerHTML || ''}</span>`;
 }
 function renderStamp() {
   const st = $('#stamp'); if (!D) return;
   const t = S.t ?? D.dd, fm = S.focus ? MSK[S.focus] : null;
   const ey = t === D.dd ? L(`Progress at ${fmtD(t, true)}`, `الإنجاز حتى ${fmtD(t, true)}`) : t < D.dd ? L(`On site · ${fmtD(t, true)}`, `في الموقع · ${fmtD(t, true)}`) : L(`Planned for ${fmtD(t, true)}`, `المخطط في ${fmtD(t, true)}`);
-  let title;
+  let title, sub = '';
   if (S.hl) title = L(`Coming next: ${S.hlLabel}`, `القادم: ${S.hlLabel}`);
-  else if (fm) title = `${fm.n ? fm.n + '. ' : ''}${msName(fm)}`;
-  else title = nowText(t);
+  else if (fm) { title = `${fm.n ? fm.n + '. ' : ''}${msName(fm)}`; if (fm.model && waitsOnFormwork(fm, t)) sub = L(`Concrete cast, formwork in place until ${fmtD(fm.f)}`, `اكتمل الصب، والشدات قائمة حتى ${fmtD(fm.f)}`); }
+  else [title, sub] = nowText(t);
+  const fw = S.propsOn ? `<span><i class="fw"></i>${esc(L('Formwork in place', 'شدات قائمة'))}</span>` : '';
   const key = S.col === 'milestone' && !S.hl
-    ? STRUCT.map(m => `<span><i style="background:var(${m.c})"></i>${esc(msShort(m))}</span>`).join('') + `<span><i class="ghost"></i>${esc(L('Faint: still to build', 'الباهت: لم يُنفذ بعد'))}</span>`
+    ? STRUCT.map(m => `<span><i style="background:var(${m.c})"></i>${esc(msShort(m))}</span>`).join('') + fw + `<span><i class="ghost"></i>${esc(L('Faint: still to build', 'الباهت: لم يُنفذ بعد'))}</span>`
     : [['#c9c4b9', L('Built', 'تم التنفيذ')], ['#e9a23b', L('Under construction', 'قيد الإنشاء')], ['#2f6fdc', S.hl ? L('Highlighted', 'المحدد') : L('Next 3 weeks', 'خلال 3 أسابيع')], [null, L('Later', 'لاحقًا')]]
-      .map(([c, w]) => `<span>${c ? `<i style="background:${c}"></i>` : '<i class="ghost"></i>'}${esc(w)}</span>`).join('');
-  st.innerHTML = `<span class="ey">${esc(ey)}</span><b>${esc(title)}</b><div class="k">${key}</div>${fm || S.hl ? `<button class="x" type="button">${esc(L('Show the whole building', 'عرض المبنى كاملاً'))}</button>` : ''}`;
+      .map(([c, w]) => `<span>${c ? `<i style="background:${c}"></i>` : '<i class="ghost"></i>'}${esc(w)}</span>`).join('') + fw;
+  st.innerHTML = `<span class="ey">${esc(ey)}</span><b>${esc(title)}</b>${sub ? `<span class="s2">${esc(sub)}</span>` : ''}<div class="k">${key}</div>${fm || S.hl ? `<button class="x" type="button">${esc(L('Show the whole building', 'عرض المبنى كاملاً'))}</button>` : ''}`;
   const x = st.querySelector('.x'); if (x) x.onclick = () => { if (S.hl) clearHighlight(); else focusMilestone(null, true); };
 }
-function nowText(t) { // what is happening on site on day t
+// a floor whose concrete is all cast and that only waits for its formwork to come out
+const waitsOnFormwork = (m, t) => { const p = valueSum(m.acts, t) / m.cost; return p > 0.0005 && p < 0.9995 && m.acts.every(a => a.stage === 'strip' || valueAt(a, t) >= 100); };
+function nowText(t) { // what is happening on site on day t: [headline, second line]
   const exc = D.byId.get('FUR.M.C.SB.SC.01');
   const mob = MSK.S.acts.filter(a => a.id.startsWith('FUR.M.M.'));
-  if (t < Math.min(...mob.map(a => a.s))) return L('Before the start', 'قبل بدء الأعمال');
-  if (exc) { const v = valueAt(exc, t); if (v > 0 && v < 100) return L(`Excavation ${pc(v)}`, `الحفر ${pc(v)}`); if (v <= 0) return L('Setting up the site', 'تجهيز الموقع'); }
+  if (t < Math.min(...mob.map(a => a.s))) return [L('Before the start', 'قبل بدء الأعمال'), ''];
+  if (exc) { const v = valueAt(exc, t); if (v > 0 && v < 100) return [L(`Excavation ${pc(v)}`, `الحفر ${pc(v)}`), '']; if (v <= 0) return [L('Setting up the site', 'تجهيز الموقع'), '']; }
   const on = STRUCT.filter(m => { const p = valueSum(m.acts, t) / m.cost; return p > 0.0005 && p < 0.9995; });
-  if (on.length) return L(`Under way: ${on.map(m => msShort(m)).join(', ')}`, `قيد التنفيذ: ${on.map(m => msShort(m)).join('، ')}`);
-  if (t >= D.finish + DAY) return L('Structure complete and handed over', 'اكتمل الهيكل وتم التسليم');
-  if (t >= D.structFinish + DAY) return L('Structure complete', 'اكتمل الهيكل');
-  return L('The structure so far', 'الهيكل حتى الآن');
+  const wait = on.filter(m => waitsOnFormwork(m, t)), work = on.filter(m => !wait.includes(m));
+  const names = list => list.map(m => msShort(m)).join(L(', ', '، '));
+  const until = wait.length === 1 ? L(`, until ${fmtD(wait[0].f)}`, ` حتى ${fmtD(wait[0].f)}`) : '';
+  const waiting = wait.length ? L(`Formwork in place: ${names(wait)}${until}`, `بانتظار فك الشدات: ${names(wait)}${until}`) : '';
+  if (work.length) return [L(`Under way: ${names(work)}`, `قيد التنفيذ: ${names(work)}`), waiting];
+  if (wait.length) return [waiting, ''];
+  if (t >= D.finish + DAY) return [L('Structure complete and handed over', 'اكتمل الهيكل وتم التسليم'), ''];
+  if (t >= D.structFinish + DAY) return [L('Structure complete', 'اكتمل الهيكل'), ''];
+  return [L('The structure so far', 'الهيكل حتى الآن'), ''];
 }
 function renderPanel() { renderHeader(); renderHero(); renderMilestones(); renderNext(); renderCurve(); renderFoot(); renderStamp(); }
 
@@ -1016,29 +1146,34 @@ function buildSteps() {
   const steps = [{
     k: 'intro', c: '--accent', ey: L(`Structural works · progress at ${fmtD(D.dd, true)}`, `الأعمال الإنشائية · الإنجاز حتى ${fmtD(D.dd, true)}`),
     title: L('Al-Furaih Villa', 'فيلا الفريح'),
-    text: L(`<b>${pc(pct)} of the works delivered</b>, worth ${sar(D.del)} of ${sar(D.total)}. Handover is forecast for <b>${fmtD(D.finish, true)}</b>${early > 0 ? `, ${days(early)} before the original programme` : ''}.`,
-      `<b>${pc(pct)} من الأعمال منجزة</b> بقيمة ${sar(D.del)} من ${sar(D.total)}. التسليم المتوقع في <b>${fmtD(D.finish, true)}</b>${early > 0 ? `، قبل البرنامج الأصلي بـ ${days(early)}` : ''}.`),
+    text: L(`<b>${pc(pct)} of the works delivered</b>, worth ${sar(D.del)} of ${sar(D.total)}. Handover is forecast for <b>${fmtD(D.finish, true)}</b>${early > 0 ? `, ${days(early)} before the original programme` : early < 0 ? `, ${days(-early)} after the original programme (${fmtD(D.bl, true)})` : ''}.`,
+      `<b>${pc(pct)} من الأعمال منجزة</b> بقيمة ${sar(D.del)} من ${sar(D.total)}. التسليم المتوقع في <b>${fmtD(D.finish, true)}</b>${early > 0 ? `، قبل البرنامج الأصلي بـ ${days(early)}` : early < 0 ? `، بعد البرنامج الأصلي (${fmtD(D.bl, true)}) بـ ${days(-early)}` : ''}.`),
     figs: [fig(L('Total value', 'القيمة الإجمالية'), sarM(D.total)), fig(L('Delivered', 'المنجز'), sarM(D.del)), fig(L('Handover', 'التسليم'), fmtD(D.finish, true))],
     t: D.dd, focus: null, view: 'all',
   }];
   for (const m of MS) {
     const s = { k: m.k, c: m.c, ey: `${m.n ? L(`Milestone ${m.n} of 5`, `المرحلة ${m.n} من 5`) : m.k === 'S' ? L('Before the structure', 'قبل الهيكل') : L('After the structure', 'بعد الهيكل')} · ${L(...CHIP[m.st])}`,
       title: msName(m), text: esc(msNote(m)), photos: photosOf(m.k),
-      figs: [fig(L('Value', 'القيمة'), sar(m.cost)), fig(L('Complete', 'نسبة الإنجاز'), pc(m.pct)), fig(m.st === 'done' ? L('Finished', 'الانتهاء') : L('Finish', 'الانتهاء'), fmtD(m.f, true))],
+      figs: [fig(L('Value', 'القيمة'), sar(m.cost)), fig(L('Complete', 'نسبة الإنجاز'), pc(m.pct)), fig(m.st === 'done' ? L('Finished', 'الانتهاء') : m.endsOnStrip ? L('Formwork out', 'فك الشدات') : L('Finish', 'الانتهاء'), fmtD(m.f, true))],
       t: D.dd, focus: m.model ? m.k : null };
     if (m.k === 'S') { s.t = exc ? Math.round((exc.s + (exc.f - exc.s) * 0.55) / DAY) * DAY : D.dd; s.view = 'S'; s.bare = true; s.ey = L('Before the structure · Delivered', 'قبل الهيكل · مُنجز'); }
-    if (m.k === 'H') { s.t = D.finish + DAY; s.view = 'all'; }
+    if (m.k === 'H') {
+      s.t = D.finish + DAY; s.view = 'all';
+      if (m.st !== 'done' && D.rev) s.text += ` ${esc(revNote())}`;
+      if (m.st !== 'done') s.text += ` <b>${esc(L(`Last concrete pour ${fmtD(D.lastPour)}, last formwork out ${fmtD(D.structFinish)}, handover ${fmtD(m.f, true)}.`, `آخر صبة ${fmtD(D.lastPour)}، وآخر فك للشدات ${fmtD(D.structFinish)}، والتسليم ${fmtD(m.f, true)}.`))}</b>`;
+    }
+    if (m.model && m.pour != null && m.st !== 'done') s.figs.splice(2, 0, fig(m.poured ? L('Concrete finished', 'اكتمال الصب') : L('Last pour', 'آخر صبة'), fmtD(m.pour, true)));
     steps.push(s);
     if (m.k === '5') {
       const W = nextLines(), lines = W.flatMap(w => w.lines);
       const els = elsOf(lines.flatMap(g => g.acts));
-      const pours = lines.filter(g => g.pour).map(g => g.pour).sort((a, b) => a - b);
+      const pours = [...new Set(lines.flatMap(g => g.pours))].sort((a, b) => a - b);
       const per = new Map(); // milestone -> part -> value, over the three weeks
       for (const g of lines) { if (!per.has(g.ms)) per.set(g.ms, new Map()); const pm = per.get(g.ms); for (const it of g.items) pm.set(it.part, (pm.get(it.part) ?? 0) + it.cost); }
       const said = [...per].sort((a, b) => MSK[a[0]].i - MSK[b[0]].i).map(([k, pm]) => `${msShort(MSK[k])}: ${[...pm].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(L(', ', '، '))}`);
       steps.push({ k: 'next', c: '--next', ey: L(`Next 3 weeks · ${fmtRange(D.weeks[0].from, D.weeks[2].to, false)}`, `الأسابيع الثلاثة القادمة · ${fmtRange(D.weeks[0].from, D.weeks[2].to, false)}`),
         title: L('Coming next', 'الأعمال القادمة'),
-        text: esc(said.join('. ')) + '.' + (pours.length ? ` <b>${esc(L(`Concrete pours: ${[...new Set(pours)].map(t => fmtD(t)).join(', ')}.`, `صب الخرسانة: ${[...new Set(pours)].map(t => fmtD(t)).join('، ')}.`))}</b>` : ''),
+        text: esc(said.join('. ')) + '.' + (pours.length ? ` <b>${esc(L(`Concrete pours: ${dayList(pours)}.`, `صب الخرسانة: ${dayList(pours)}.`))}</b>` : ''),
         figs: [], t: D.dd, hl: els, hlLabel: L('next 3 weeks', 'الأسابيع الثلاثة القادمة') });
     }
   }
@@ -1222,6 +1357,7 @@ async function main() {
     M = await loadModel(p => { lbar.style.width = `${Math.round(p * 100)}%`; msgP.textContent = `${Math.round(p * 100)}%`; });
     prepSweep();
     initThree();
+    buildProps();
     paint(); updateTimeline(); renderStamp();
     $('#msg').hidden = true;
     if (S.focus) setTimeout(() => focusMilestone(S.focus, true, true), 150);
@@ -1229,6 +1365,6 @@ async function main() {
     $('#msg').innerHTML = `<p><b>${esc(L('The 3D model could not be shown', 'تعذّر عرض النموذج ثلاثي الأبعاد'))}</b>${esc(String(e.message || e))}</p>`;
     console.error(e);
   }
-  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, setT, focusMilestone, enterPresent, showStep, exitPresent };
+  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, setT, focusMilestone, enterPresent, showStep, exitPresent };
 }
 main();

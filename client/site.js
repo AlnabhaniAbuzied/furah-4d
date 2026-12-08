@@ -1,6 +1,6 @@
 /* The building site around the structure, for the client page (v2, 8 Dec 2026): ground and excavation, hoarding,
-   site cabins, materials, a tower crane, an excavator, trucks and workers. Low-poly shapes in flat colours with dark
-   edges, like a Revit shaded view. The page tells it the date (what is on site, how deep the pit is, where the work
+   site cabins, materials, a tower crane, an excavator, trucks, workers and the props of the slab formwork. Low-poly
+   shapes in flat colours with dark edges, like a Revit shaded view. The page tells it the date (what is on site, how deep the pit is, where the work
    is) with update(), and tick() moves the machines and people. Units are metres, y is up, the building is centred
    on x = z = 0 and its front (the street side) faces +z. */
 import * as THREE from 'three';
@@ -12,7 +12,7 @@ const C = {
   rust: 0x8a4a2a, ply: 0xcc9d5f, timber: 0xa8794a, panel: 0xecebe6, band: 0x34465c, post: 0x8c9197,
   drum: 0xe2622c, vest: 0xff7b1c, shirt: 0x35558a, pants: 0x2b3343, skin: 0xc58a5d, hatW: 0xf6f6f2, hatY: 0xffcf1a,
   tyre: 0x1f1f1f, hub: 0xbcbcbc, container: 0x4e6d8c, baladia: 0x5f8a6a, gen: 0xd9c12f, cabBlue: 0x2f5d9a,
-  tipper: 0xc78b2b, load: 0xa47b50, skip: 0x7d7f83,
+  tipper: 0xc78b2b, load: 0xa47b50, skip: 0x7d7f83, prop: 0xb5482e,
 };
 const STRATA = [[0, 0.45, C.top], [0.45, 1.9, C.sand], [1.9, 3.7, C.dense], [3.7, 99, C.rock]];
 
@@ -369,6 +369,32 @@ export function createSite(opt) {
   }
   const crew = Array.from({ length: 12 }, (_, i) => person(i % 4 === 0 ? C.hatY : C.hatW));
 
+  /* ---------- slab formwork ---------- */
+  // Props with a timber bearer on top, under a slab while its formwork is in. The page works out where they stand
+  // (under the slab, on the floor below) and tells update() which ones are in on that day.
+  let props = null;
+  function setProps(list) { // [{ x, z, y0, y1, hx0, hx1 }]: a prop from y0 up to the slab's underside y1, its bearer from x - hx0 to x + hx1
+    if (props) { root.remove(props.g); props.post.dispose(); props.head.dispose(); }
+    const g = new THREE.Group(); root.add(g);
+    const geo = new THREE.BoxGeometry(1, 1, 1), n = Math.max(1, list.length);
+    const post = new THREE.InstancedMesh(geo, mat(C.prop), n), head = new THREE.InstancedMesh(geo, mat(C.timber), n);
+    for (const m of [post, head]) { m.count = 0; m.frustumCulled = false; m.raycast = () => {}; g.add(m); }
+    props = { g, post, head, list };
+  }
+  const pM = new THREE.Matrix4(), pQ = new THREE.Quaternion(), pV = new THREE.Vector3(), pS = new THREE.Vector3();
+  function showProps(on) { // on: one flag per prop, or null for none
+    if (!props) return;
+    const { post, head, list } = props; let n = 0;
+    if (on) for (let i = 0; i < list.length; i++) {
+      if (!on[i]) continue;
+      const p = list[i], top = p.y1 - 0.16;
+      post.setMatrixAt(n, pM.compose(pV.set(p.x, (p.y0 + top) / 2, p.z), pQ, pS.set(0.13, Math.max(0.1, top - p.y0), 0.13)));
+      head.setMatrixAt(n, pM.compose(pV.set(p.x + (p.hx1 - p.hx0) / 2, p.y1 - 0.08, p.z), pQ, pS.set(p.hx0 + p.hx1, 0.16, 0.13)));
+      n++;
+    }
+    post.count = head.count = n; post.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true;
+  }
+
   /* ---------- state from the page ---------- */
   const S = { excav: 0, craneOn: false, target: null, travelY: B.maxY + 4, pour: false, exMode: null, mixer: false, cycle: 0, exT: 0, live: true };
   function place(w, area) {
@@ -389,6 +415,7 @@ export function createSite(opt) {
     S.exMode = gone ? null : st.excavator || null; ex.visible = !!S.exMode; if (S.exMode === 'park') setPose(POSE.park);
     tipper.visible = !!st.tipper && !gone;
     S.mixer = !!st.mixer && !gone; mixer.visible = S.mixer;
+    showProps(st.props || null);
     S.pour = !!st.pour; S.target = st.craneTarget || null;
     if (st.travelY) S.travelY = st.travelY;
     loadSteel.visible = !S.pour; loadSkip.visible = S.pour;
@@ -486,7 +513,7 @@ export function createSite(opt) {
   }
   void tmp;
   return {
-    group: root, update, tick, fence: F, pit: { topOff, bottom }, crane: crane.position.clone(), height: H,
+    group: root, update, tick, setProps, fence: F, pit: { topOff, bottom }, crane: crane.position.clone(), height: H,
     setEdgeColor(hex, op) { edgeMat.color.setHex(hex); edgeMat.opacity = op; },
   };
 }
