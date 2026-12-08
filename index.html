@@ -21,7 +21,7 @@
   --sans:Inter,"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
   --mono:"JetBrains Mono","IBM Plex Sans Arabic",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --bg:light-dark(#ffffff,#0b0b0b);--panel:light-dark(#ffffff,#0b0b0b);--stage:light-dark(#f4f4f2,#111111);--raise:light-dark(#ffffff,#161616);
-  --ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#575757,#a9a9a9);--faint:light-dark(#8a8a8a,#777777);
+  --ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#575757,#a9a9a9);--faint:light-dark(#6e6e6e,#8f8f8f);
   --line:light-dark(#e2e2df,#262626);--rule:light-dark(#0b0b0b,#4a4a4a);--edge:light-dark(#b9b9b6,#4f4f4f);
   --chip:light-dark(#f4f4f2,#171717);--chip-on:light-dark(#0b0b0b,#f4f4f4);--chip-on-ink:light-dark(#ffffff,#0b0b0b);
   --accent:#fbeb96;--accent-hi:#fff3b5;--accent-ink:#0b0b0b;--accent-edge:light-dark(#d8c35a,#fbeb96);
@@ -155,7 +155,11 @@ h1{font-size:30px;line-height:1.1;margin:0;font-weight:500;letter-spacing:-.02em
 .kpi .kt.none{visibility:hidden}
 .kpi b{display:block;margin-top:7px;font:500 22px/1.1 var(--mono);letter-spacing:-.03em;white-space:nowrap}
 .kpi .ks{display:block;margin-top:5px;font-size:11.5px;color:var(--mute);line-height:1.4}
-.kpi .ks .mono{color:var(--ink)}
+.kpi .ks .mono{color:var(--ink);white-space:nowrap}
+.kpi :is(.kl,.ks):has(.pc){align-self:stretch;overflow:hidden}
+.kpi .pc{display:flex;flex-wrap:wrap;margin-inline-start:-.9em}
+.kpi .pc > span{position:relative;margin-inline-start:.9em}
+.kpi .pc > span::before{content:'·';position:absolute;inset-inline-start:-.9em;width:.9em;text-align:center}
 /* sections */
 /* the side panel's own bar: Summary first, the rest one tap away */
 .pbar{position:sticky;top:-22px;z-index:5;flex:none;display:flex;gap:14px;margin:0 calc(-1 * var(--pp));padding:0 var(--pp);background:var(--panel);border-bottom:1px solid var(--rule);overflow-x:auto;scrollbar-width:none}
@@ -466,6 +470,7 @@ details code{font:12px var(--mono);background:var(--chip);padding:1px 5px;border
 #callouts[hidden]{display:none}
 #callouts svg{position:absolute;left:0;top:0;overflow:visible}
 #callouts line{stroke-width:1.5;opacity:.9}
+#callouts svg .tie{stroke-width:1.5}
 .pin{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:var(--c);color:var(--t,#fff);font:700 12.5px/1 var(--sans);display:grid;place-items:center;cursor:pointer;box-shadow:0 1px 5px rgb(0 0 0 / .35);padding:0}
 .call{position:absolute;pointer-events:auto;text-align:start;border:1px solid var(--line);border-inline-start:3px solid var(--c);background:color-mix(in srgb,var(--raise) 95%,transparent);border-radius:2px;padding:5px 8px 6px;font-size:12px;line-height:1.35;cursor:pointer;box-shadow:0 2px 8px rgb(0 0 0 / .12);backdrop-filter:blur(4px);color:var(--ink)}
 .call b{display:block;font-size:12.5px;font-weight:600;margin-bottom:1px}
@@ -639,6 +644,8 @@ pre.csv{text-align:left}
   .stamp small{font-size:11.5px}
   .stamp .k{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;pointer-events:auto;margin-inline-end:-10px;padding-inline-end:10px}
   .stamp .k::-webkit-scrollbar{display:none}
+  .stamp .k.more{-webkit-mask-image:linear-gradient(to left,transparent 0,#000 28px);mask-image:linear-gradient(to left,transparent 0,#000 28px)}
+  [dir=rtl] .stamp .k.more{-webkit-mask-image:linear-gradient(to right,transparent 0,#000 28px);mask-image:linear-gradient(to right,transparent 0,#000 28px)}
   .pbar{gap:16px;top:0}
   .floors{inset-inline:8px;bottom:calc(var(--tlh) + 8px);padding:3px;gap:2px;flex-direction:row;overflow-x:auto;scrollbar-width:none}
   .floors::-webkit-scrollbar{display:none}
@@ -676,6 +683,13 @@ pre.csv{text-align:left}
   #print.how h1{font-size:16pt}
 }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+@media (pointer:coarse){ /* touch screens: room for a finger on the small controls */
+  details.pbd > summary,details.more > summary,.ptab > details > summary{padding-block:9px}
+  .stamp .k button{min-height:34px}
+  button.cchip{min-height:34px;padding:7px 10px}
+  button[data-pfloor]{min-height:36px}
+  a[data-tour],a[data-howto]{display:inline-block;padding-block:9px}
+}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
