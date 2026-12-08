@@ -1,31 +1,46 @@
-# Al Furaih Villa: client milestone page
+# Al Furaih Villa: client progress page
 
 Public page for the client: https://alnabhaniabuzied.github.io/furah-4d/client/
 
-It shows the structural model coloured by milestone (built, in progress, coming next, later), each milestone's
-total and target date, a timeline with play, and the amount delivered so far. Milestone totals only: no BOQ lines,
-no activity costs, no Gantt chart and none of the team's internal checks. English and Arabic, desktop and phone.
+A short, presentable page for the client meeting: how much of the works is delivered (value and %), where the job
+stands against the programme, each milestone with its total, dates and site photos, what comes in the next three
+weeks, and the 3D model on its building site. Totals only: no BOQ lines, no activity costs, no Gantt chart and none
+of the team's internal checks. English and Arabic, dark and light, desktop and phone, and a Present mode.
+
+## What it reads
+- `../programme.json` (and `../programme-prev.json` for "since last update"): the team 5D programme with costs.
+  The page follows it by itself; there is no file of its own to rebuild each week.
+- `../model.json`: the structural model, shared with the team 4D/5D (same work item codes, `w`).
+- `photos.json`: site photos per milestone (see below).
+
+## The seven parts (the whole programme, SAR 1,974,341)
+- Site set-up, design and procurement: mobilisation, shop drawings and procurement.
+- 1 Basement, foundations and walls: substructure (SB, from the excavation on) and the basement (SP.B1).
+- 2 Ground floor frame: SP.GF. 3 First floor frame: SP.1ST. 4 Second floor frame: SP.2ND. 5 Roof: SP.RF.
+- Handover: the closing activities.
+
+A part's total is the sum of its activities' budgeted cost. "Delivered" is each activity's cost times its % complete
+at the data date; after the data date the rest is spread over the forecast dates. The plan line is the issued
+programme of 26 Nov 2026.
+
+## The building site (illustrative)
+`site.js` draws the site round the model: hoarding, cabins, materials, a tower crane, an excavator, trucks and
+workers, and the excavation with its soil layers. Their timing follows the programme (set-up, excavation, blinding,
+pours, demobilisation); the machines and people themselves are illustrative. The programme has no activity for the
+backfill round the basement, so it is shown over the 10 days before the manhole works start.
+
+## Site photos
+Put the pictures in `photos/` and list them in `photos.json`:
+
+    { "photos": [
+      { "milestone": "1", "file": "photos/basement-walls.jpg", "thumb": "photos/basement-walls-small.jpg",
+        "date": "2026-11-02", "caption": "Basement walls cast", "captionAr": "صب جدران القبو" }
+    ] }
+
+`milestone` is `S` (site set-up), `1` to `5`, or `H` (handover). `thumb` is optional (about 480 px wide keeps the page
+quick). Photos show under their milestone and in Present mode. Leave out faces and car plates.
 
 ## Files
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
-- `milestones.json`: milestone totals, dates, value curve by day and the casting date of each model work item.
-  Made from the P6 programme; holds no activity names or costs.
-- `ahc-logo.png`: the logo from the client deck.
-- `../model.json`: the structural model, shared with the team 4D (same work item codes, `w`).
-
-## Milestones (structural works only)
-1. Basement, foundations and walls: all substructure (SB) and half basement (SP.B1) activities
-2. Ground floor frame: SP.GF
-3. First floor frame: SP.1ST
-4. Second floor frame: SP.2ND
-5. Roof slab and parapet: SP.RF
-
-A milestone's total is the sum of its activities' budgeted cost in P6. "Delivered so far" is each activity's cost
-times its % complete at the data date. After the data date the remaining cost is spread over the planned dates.
-
-## Weekly update
-Run with the newest XER (in its own folder), then push:
-
-    python3 -I tools/build_milestones.py "<programme>.xer" milestones.json
-
-The data date, totals, dates and colours all follow from that one file.
+- `site.js`: the building site and its animation.
+- `photos.json`: the photo list. `ahc-logo.png`: the logo from the client deck.
