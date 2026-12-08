@@ -5,7 +5,8 @@ Public page for the client: https://alnabhaniabuzied.github.io/furah-4d/client/
 A short, presentable page for the client meeting: how much of the works is delivered (value and %), where the job
 stands against the programme, each milestone with its total, dates and site photos, what comes in the next three
 weeks, and the 3D model on its building site. Totals only: no BOQ lines, no activity costs, no Gantt chart and none
-of the team's internal checks. English and Arabic, dark and light, desktop and phone, and a Present mode.
+of the team's internal checks. English and Arabic, dark and light, desktop and phone, a Present mode, and a
+two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the model as it is on screen.
 
 ## What it reads
 - `../programme.json` (and `../programme-prev.json` for "since last update"): the team 5D programme with costs.
@@ -40,7 +41,14 @@ Put the pictures in `photos/` and list them in `photos.json`:
 `milestone` is `S` (site set-up), `1` to `5`, or `H` (handover). `thumb` is optional (about 480 px wide keeps the page
 quick). Photos show under their milestone and in Present mode. Leave out faces and car plates.
 
+## Sharing the link
+WhatsApp, Teams and email show `og.jpg` (1200 x 630) with the title when the link is shared. It shows the finished
+structure in the five milestone colours, with no figures, so it does not go out of date. On a phone, Share opens the
+phone's own share sheet; "Add to Home Screen" gives an app icon that opens the page full screen (`manifest.webmanifest`).
+
 ## Files
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
 - `site.js`: the building site and its animation.
 - `photos.json`: the photo list. `ahc-logo.png`: the logo from the client deck.
+- `og.jpg`: the link preview picture. `icon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: page and
+  home-screen icons (the logo on black). `manifest.webmanifest`: the home-screen app settings.
