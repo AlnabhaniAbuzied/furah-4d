@@ -122,6 +122,7 @@ const WORK = {
   'SB/SOG': { acts: [SB(18), SB(19), SB(20), SB(21)] }, 'SB/RAMP': { acts: [SB(22), SB(23), SB(24), SB(25)] }, 'SB/WTF': { acts: [SB(26), SB(27), SB(28), SB(29)] },
   'SB/WTW': { acts: [SB(30), SB(31), SB(32), SB(33)] }, 'SB/WTS': { acts: [SB(34), SB(35), SB(36), SB(37)] }, 'SB/MH': { acts: [SB(38), SB(39), SB(40), SB(41)] },
   'SB/WP': { acts: [A('SB.THE.02')], hide: true }, 'SB/WPPL': { acts: [A('SB.THE.04')], hide: true },
+  'SB/SPF': { acts: [] }, 'SB/SPW': { acts: [] }, 'SB/SPS': { acts: [] }, // the sump pit: its activities are set in prep()
   'B1/COL': { acts: range('B1', 1, 4) }, 'B1/RBM': { acts: range('B1', 5, 8) }, 'B1/WALL': { acts: range('B1', 9, 12) }, 'B1/RSLB': { acts: range('B1', 13, 16) }, 'B1/STR': { acts: [SP('B1', 17)] },
   ...floorItems('GF'), ...floorItems('1ST'), ...floorItems('2ND'),
   'RF/COL': { acts: range('RF', 1, 4) }, 'RF/BEAM': { acts: range('RF', 5, 8) }, 'RF/SLAB': { acts: range('RF', 9, 12) }, 'RF/HRD': { acts: range('RF', 13, 16) },
@@ -131,12 +132,15 @@ for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0];
 // as the team 5D v13 (8 Dec 2026): the 180 mm slab at +2.45 belongs with the beams between L00 and L01, two stair landing
 // beams belong with their stairs, and the L02 planter membranes are a finish outside the structural programme
 const REGROUP = { 5019836: 'GF/UB', 5148990: 'GF/STR', 5148998: '1ST/STR' };
-const groupOf = e => REGROUP[e.id] || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
+// the model export files the sump pit with the water tank; the plan gives it activities of its own from revision 3 (8 Dec 2026)
+const SUMP = { 'SB/WTF': 'SB/SPF', 'SB/WTW': 'SB/SPW', 'SB/WTS': 'SB/SPS' };
+const groupOf = e => REGROUP[e.id] || (/SUMP PIT/i.test(e.t || '') && SUMP[e.w]) || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
 const PART = { // what the client reads in "Coming next"
   'SB/PCC': ['blinding', 'خرسانة النظافة'], 'SB/FND': ['raft foundation', 'اللبشة'], 'SB/BLKF': ['raft edge protection', 'حماية أطراف اللبشة'], 'SB/GB': ['grade beams', 'الميدات'],
   'SB/SWALL': ['basement walls', 'جدران القبو'], 'SB/BLKW': ['wall protection', 'حماية الجدران'], 'SB/SOG': ['slab on grade', 'البلاطة الأرضية'], 'SB/RAMP': ['ramp', 'المنحدر'],
   'SB/WTF': ['water tank base', 'قاعدة خزان المياه'], 'SB/WTW': ['water tank walls', 'جدران خزان المياه'], 'SB/WTS': ['water tank slab', 'بلاطة خزان المياه'], 'SB/MH': ['manhole', 'غرفة التفتيش'],
   'SB/WP': ['waterproofing', 'العزل المائي'], 'SB/WPPL': ['manhole and planter waterproofing', 'عزل غرفة التفتيش وأحواض الزراعة'],
+  'SB/SPF': ['sump pit', 'حفرة تجميع المياه'], 'SB/SPW': ['sump pit', 'حفرة تجميع المياه'], 'SB/SPS': ['sump pit cover slab', 'غطاء حفرة تجميع المياه'],
   COL: ['columns and walls', 'الأعمدة والجدران'], BEAM: ['beams', 'الكمرات'], UB: ['beams', 'الكمرات'], SLAB: ['slabs', 'البلاطات'], HRD: ['hordi slab', 'بلاطة الهوردي'],
   BLK: ['hordi blocks', 'بلوك الهوردي'], STR: ['stairs', 'الدرج'], PAR: ['parapet', 'الدروة'], RBM: ['ramp beams', 'كمرات المنحدر'], WALL: ['walls and lift core', 'الجدران وبئر المصعد'],
   RSLB: ['ramp slab', 'بلاطة المنحدر'], 'RF/COL': ['lift walls', 'جدران المصعد'], 'GF/UB': ['intermediate beams and slab', 'الكمرات والبلاطة الوسطية'],
@@ -212,6 +216,11 @@ function prep(P, prevP) {
   const byId = new Map(acts.map(a => [a.id, a]));
   // from the 8 Dec 2026 programme the beams and slab between L00 and L01 have activities of their own (SP.GF.19 to .22)
   WORK['GF/UB'].acts = byId.has(SP('GF', 19)) ? range('GF', 19, 22) : range('GF', 1, 4);
+  // from revision 3 of the plan the sump pit has activities of its own (SB.CW.42 to .49: base and walls, then the cover
+  // slab); an earlier programme built it with the water tank
+  const sump = byId.has(SB(42)), sumpBase = [SB(42), SB(43), SB(44), SB(45)];
+  WORK['SB/SPF'].acts = sump ? sumpBase : WORK['SB/WTF'].acts; WORK['SB/SPW'].acts = sump ? sumpBase : WORK['SB/WTW'].acts;
+  WORK['SB/SPS'].acts = sump ? [SB(46), SB(47), SB(48), SB(49)] : WORK['SB/WTS'].acts;
   const total = sum(acts, a => a.cost);
   const start = Math.min(...acts.map(a => Math.min(a.s, a.tS)));
   const finish = Math.max(...acts.map(a => a.f)), tFinish = Math.max(...acts.map(a => a.tF));
@@ -838,7 +847,9 @@ function renderHero() {
   const finSub = early == null ? '' : early > 0 ? L(`${days(early)} before the original programme (${fmtD(D.bl, true)})`, `قبل البرنامج الأصلي (${fmtD(D.bl, true)}) بـ ${days(early)}`)
     : early < 0 ? L(`${days(-early)} after the original programme (${fmtD(D.bl, true)})`, `بعد البرنامج الأصلي (${fmtD(D.bl, true)}) بـ ${days(-early)}`) : L('On the original programme date', 'في موعد البرنامج الأصلي');
   let sinceTxt = '';
-  if (D.prev && D.prev.dd != null && D.prev.dd < D.dd) { const pd = sum(D.acts, a => a.cost * (D.prev.act.get(a.id) ?? a.act) / 100); if (D.del - pd >= 500) sinceTxt = L(`+${sarM(D.del - pd)} since ${fmtD(D.prev.dd)}`, `+${sarM(D.del - pd)} منذ ${fmtD(D.prev.dd)}`); }
+  // where an activity stood at the last update; one added to the programme since then is placed by its own dates
+  const prevPct = a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd);
+  if (D.prev && D.prev.dd != null && D.prev.dd < D.dd) { const pd = sum(D.acts, a => a.cost * prevPct(a) / 100); if (D.del - pd >= 500) sinceTxt = L(`+${sarM(D.del - pd)} since ${fmtD(D.prev.dd)}`, `+${sarM(D.del - pd)} منذ ${fmtD(D.prev.dd)}`); }
   $('#kpis').innerHTML = [
     [L('Total value', 'القيمة الإجمالية'), sarM(D.total), L('The whole plan', 'كامل البرنامج'), ''],
     [L('Delivered', 'المنجز'), sarM(D.del), sinceTxt || pc(pct), ''],
@@ -847,7 +858,7 @@ function renderHero() {
   // what is new at this update: the work finished since the last one, and a revision of the programme made since then
   let news = '';
   if (D.prev && D.prev.dd != null && D.prev.dd < D.dd) {
-    const done = D.acts.filter(a => a.act >= 100 && (D.prev.act.get(a.id) ?? 0) < 100 && a.ms !== 'S');
+    const done = D.acts.filter(a => a.act >= 100 && prevPct(a) < 100 && a.ms !== 'S');
     const groups = groupLines(done);
     if (groups.length) news += `<div><b>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما أُنجز منذ ${fmtD(D.prev.dd)}`))}</b><ul>${groups.slice(0, 4).map(g => `<li><span><b style="font-weight:500">${esc(msShort(MSK[g.ms]))}</b> · ${esc(g.part)}${g.stages ? ` <span style="color:var(--faint)">(${esc(g.stages)})</span>` : ''}</span></li>`).join('')}${groups.length > 4 ? `<li><span>${esc(L(`and ${groups.length - 4} more`, `و${groups.length - 4} أعمال أخرى`))}</span></li>` : ''}</ul></div>`;
   }
