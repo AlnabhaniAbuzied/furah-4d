@@ -75,15 +75,15 @@ button{font:inherit;color:inherit}
 .verdict b{font-weight:600;color:var(--good)}
 .verdict b.bad{color:var(--bad)}
 .verdict b.even{color:var(--ink)}
-.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:16px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:16px;container-type:inline-size}
 .kpi{padding:12px 10px 13px}
 .kpi:first-child{padding-inline-start:0}
 .kpi:last-child{padding-inline-end:0}
 .kpi + .kpi{border-inline-start:1px solid var(--line)}
 .kpi .kl{display:block;font-size:10.5px;font-weight:500;letter-spacing:.1em;text-transform:uppercase;color:var(--mute);line-height:1.3}
-.kpi b{display:block;margin-top:6px;font:500 19px/1.15 var(--mono);letter-spacing:-.03em;white-space:nowrap}
+.kpi b{display:block;margin-top:6px;font:500 19px/1.15 var(--mono);font-size:clamp(12px,5.4cqi,19px);letter-spacing:-.03em;white-space:nowrap}
 .kpi .ks{display:block;margin-top:5px;font-size:11.5px;color:var(--mute);line-height:1.4}
-:root[lang=ar] .kpi b{white-space:normal;font:600 16.5px/1.3 var(--sans);letter-spacing:0}
+:root[lang=ar] .kpi b{font:600 16.5px/1.3 var(--sans);font-size:clamp(12px,4.6cqi,16.5px);letter-spacing:0;white-space:normal}
 .kpi .ks.good{color:var(--good)}
 .kpi .ks.bad{color:var(--bad)}
 .since{margin:14px 0 0;font-size:13px;color:var(--mute);line-height:1.5}
