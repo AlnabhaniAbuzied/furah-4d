@@ -757,14 +757,20 @@ function placePins() {
     if (!p.hidden) shown.push({ el: p, x: q[0], p: q[1] });
   });
   spread(shown.sort((a, b) => a.p - b.p), 30, 14, H - 14); // floors close together on screen (far views, phones): keep the pins apart
-  shown.forEach(({ el: p, x, p: y }) => {
+  shown.forEach(({ el: p }) => {
     const m = MSK[p.dataset.ms];
-    p.style.left = `${x}px`; p.style.top = `${y}px`;
-    p.classList.toggle('left', useLeft);
     p.classList.toggle('dim', !!fm && m !== fm);
     p.setAttribute('aria-pressed', String(S.focus === m.k));
-    p.querySelector('.plb b').textContent = msShort(m);
-    p.querySelector('.plb span').textContent = msStateShort(m);
+    const name = msShort(m), state = msStateShort(m), nb = p.querySelector('.plb b'), ns = p.querySelector('.plb span');
+    if (nb.textContent !== name) nb.textContent = name;
+    if (ns.textContent !== state) ns.textContent = state;
+  });
+  // a close view puts the corner at the edge of the stage: keep the badges inside it and turn the labels inwards
+  shown.forEach(v => { v.x = clamp(v.x, 19, W - 19); });
+  const cut = shown.some(v => (useLeft ? v.x + 13 - v.el.offsetWidth < 4 : v.x - 13 + v.el.offsetWidth > W - 4));
+  shown.forEach(({ el: p, x, p: y }) => {
+    p.style.left = `${x}px`; p.style.top = `${y}px`;
+    p.classList.toggle('left', useLeft !== cut);
   });
 }
 function msStateShort(m) {
@@ -843,10 +849,10 @@ function renderHero() {
   if (D.prev && D.prev.dd != null && D.prev.dd < D.dd) {
     const done = D.acts.filter(a => a.act >= 100 && (D.prev.act.get(a.id) ?? 0) < 100 && a.ms !== 'S');
     const groups = groupLines(done);
-    if (groups.length) news += `<b>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما أُنجز منذ ${fmtD(D.prev.dd)}`))}</b><ul>${groups.slice(0, 4).map(g => `<li><span><b style="font-weight:500">${esc(msShort(MSK[g.ms]))}</b> · ${esc(g.part)}${g.stages ? ` <span style="color:var(--faint)">(${esc(g.stages)})</span>` : ''}</span></li>`).join('')}${groups.length > 4 ? `<li><span>${esc(L(`and ${groups.length - 4} more`, `و${groups.length - 4} أعمال أخرى`))}</span></li>` : ''}</ul>`;
+    if (groups.length) news += `<div><b>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما أُنجز منذ ${fmtD(D.prev.dd)}`))}</b><ul>${groups.slice(0, 4).map(g => `<li><span><b style="font-weight:500">${esc(msShort(MSK[g.ms]))}</b> · ${esc(g.part)}${g.stages ? ` <span style="color:var(--faint)">(${esc(g.stages)})</span>` : ''}</span></li>`).join('')}${groups.length > 4 ? `<li><span>${esc(L(`and ${groups.length - 4} more`, `و${groups.length - 4} أعمال أخرى`))}</span></li>` : ''}</ul></div>`;
   }
   if (D.rev && D.rev.date != null && D.rev.date <= D.dd && D.rev.date > (D.prev?.dd ?? D.dd - 7 * DAY))
-    news += `<b${news ? ' class="nx2"' : ''}>${esc(revLead(false))}</b><ul><li class="n"><span>${esc(revNote())}</span></li></ul>`;
+    news += `<div><b>${esc(revLead(false))}</b><ul><li class="n"><span>${esc(revNote())}</span></li></ul></div>`;
   $('#since').innerHTML = news;
 }
 function groupLines(list) { // activities -> one line per milestone and part, with their stages, biggest first
@@ -1010,7 +1016,7 @@ function renderFoot() {
 function preparePrint() { // the printed page gets a still of the model (a WebGL canvas does not print) and the key under it
   if (!three || !M) return;
   const { renderer, camera, scene } = three, pc = $('#pc'), src = renderer.domElement;
-  renderer.setSize(1500, 700, false); camera.clearViewOffset(); camera.aspect = 1500 / 700; camera.updateProjectionMatrix();
+  renderer.setSize(1500, 640, false); camera.clearViewOffset(); camera.aspect = 1500 / 640; camera.updateProjectionMatrix();
   renderer.render(scene, camera);
   pc.width = src.width; pc.height = src.height; pc.getContext('2d').drawImage(src, 0, 0);
   three.need = true; resize();

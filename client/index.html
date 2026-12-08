@@ -101,13 +101,12 @@ button{font:inherit;color:inherit}
 :root[lang=ar] .kpi b{font:600 16.5px/1.3 var(--sans);font-size:clamp(12px,4.6cqi,16.5px);letter-spacing:0;white-space:normal}
 .kpi .ks.good{color:var(--good)}
 .kpi .ks.bad{color:var(--bad)}
-.since{margin:14px 0 0;font-size:13px;color:var(--mute);line-height:1.5}
+.since{margin:14px 0 0;font-size:13px;color:var(--mute);line-height:1.5;display:grid;gap:10px}
 .since b{color:var(--ink);font-weight:600}
 .since ul{margin:6px 0 0;padding:0;list-style:none;display:grid;gap:3px}
 .since li{display:flex;gap:8px;align-items:baseline}
 .since li::before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--good);transform:translateY(-1px)}
 .since li.n::before{background:var(--mute)}
-.since b.nx2{display:block;margin-top:10px}
 /* sections */
 .sec{border-top:1px solid var(--rule);padding-top:14px}
 .sec h2{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;margin:0 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
@@ -373,8 +372,11 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .app,.app[class]{display:block;height:auto}
   .panel{overflow:visible;border:0;padding:16px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 28px;align-items:start}
   .panel > *{grid-column:1/-1}
-  .panel > .sec-next{grid-column:1}
+  .panel > .sec-next{grid-column:1;grid-row:span 2}
   .panel > .sec-curve{grid-column:2}
+  .panel > .foot{grid-column:2;align-self:end}
+  .since{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px}
+  .since > div:only-child{grid-column:1/-1}
   .hero h1 b{font-size:46px}
   .pshot{display:block;margin:0;break-inside:avoid}
   .pshot canvas{display:block;width:100%;height:auto;border:1px solid var(--line)}
