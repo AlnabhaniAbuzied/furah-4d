@@ -12,6 +12,8 @@ two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the
 - `../programme.json` (and `../programme-prev.json` for "since last update"): the team 5D programme with costs.
   The page follows it by itself; there is no file of its own to rebuild each week.
 - `../model.json`: the structural model, shared with the team 4D/5D (same work item codes, `w`).
+  The export files the sump pit with the water tank; the page gives it work items of its own (`SB/SPF`, `SB/SPW`,
+  `SB/SPS`), built by the sump pit activities `SB.CW.42` to `.49` once the programme has them (plan revision 3).
 - `photos.json`: site photos per milestone (see below).
 
 ## The seven parts (the whole programme, SAR 1,974,341)
@@ -19,6 +21,10 @@ two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the
 - 1 Basement, foundations and walls: substructure (SB, from the excavation on) and the basement (SP.B1).
 - 2 Ground floor frame: SP.GF. 3 First floor frame: SP.1ST. 4 Second floor frame: SP.2ND. 5 Roof: SP.RF.
 - Handover: the closing activities.
+
+Activities are counted into a part by the start of their id, so an activity added to the programme lands in its
+part by itself. "Since last update" compares with `programme-prev.json`; an activity that file does not have yet is
+placed by its own dates, so work finished long ago and only now given an activity is not listed as newly finished.
 
 A part's total is the sum of its activities' budgeted cost. "Delivered" is each activity's cost times its % complete
 at the data date; after the data date the rest is spread over the forecast dates. The plan line is the issued
