@@ -1,10 +1,20 @@
-# Al-Furaih Villa 4D
+# Al-Furaih Villa 5D
 
-A 4D view of the villa's structure that opens in any browser, on a computer or a phone, with nothing to install. Each element of the Revit structural model is coloured from the AHB project dashboard (`furah.html`): what is built, what is in progress, and what is planned for the coming weeks.
+A 5D view of the villa's structure that opens in any browser, on a computer or a phone, with nothing to install. Each element of the Revit structural model is coloured from our floor-order programme (`programme.json`): what is built, what is in progress, what is planned for the coming weeks, and what it costs.
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
-**Earlier versions** are kept as they were, in case they are needed again: v10.1 (2 Dec 2026, before the simpler first screen, the Problems box and the end of the site order) at https://alnabhaniabuzied.github.io/furah-4d/v10/, v9 (2 Dec 2026, before the three-colour site status key and the floor views in Coordination) at https://alnabhaniabuzied.github.io/furah-4d/v9/, and v8 (29 Nov 2026, before the Coordination tab) at https://alnabhaniabuzied.github.io/furah-4d/v8/.
+## v12, 8 Dec 2026: from 4D to 5D
+
+- **Our programme, not the plan dashboard.** Dates, logic and costs come from the floor-order P6 programme (project `FUR.BL.261126.D-FLOOR`: per level, slab and beam formwork, steel, one pour; then the columns; then the next level). It is built into `programme.json` beside the page, in the same shape as the dashboard's data (meta, weeks, scurve, activities). The page no longer reads the dashboard.
+- **Progress** at the 3 Dec 2026 data date is the planner's 3 Dec update, re-scheduled on our floor-order logic (P6-style forward and backward pass). After that, progress comes from `site-updates.csv` until the next programme update. `programme-prev.json` is the programme as issued (26 Nov 2026 data date), used for **Last week** and as **the plan** to measure against (Plan %, Plan vs actual, planned cost).
+- **Cost (5D).** Each structural activity's budgeted cost (from the P6 file, SAR 1,766,202 for the structure) is linked to its work items, the groups such as "ground floor columns", and spread over their elements by volume. Tap an element: the card shows its share, the group's cost and what is earned. The Summary has a second row: **Cost earned**, **Planned to date** and **Next 3 weeks**, each opening **Cost (5D)** under **More views**: the model coloured built / under way / next 3 weeks / later, the planned and earned cost curve, the cost of each of the next 3 weeks, and cost by floor (budget, earned, plan, next 3 weeks). **Copy weekly summary** adds a cost line.
+- Earned = cost x actual %. Planned = cost x the % the programme as issued had planned by that day. Structure only: substructure (SB) and superstructure (SP) activities. SAR 178,221 sits in activities with no element in the model (excavation, waterproofing and similar): it counts in the totals, not on the model.
+- To update: when the planner sends a new XER, Claude runs `build_programme.py` (in the project's `4d-viewer/build/programme/` folder) with our floor-order links and puts the new `programme.json` here, moving the old one to `programme-prev.json`.
+
+**Earlier versions** are kept as they were, in case they are needed again: v11 (3 Dec 2026, the last version that read the plan dashboard) at https://alnabhaniabuzied.github.io/furah-4d/v11/, v10.1 (2 Dec 2026, before the simpler first screen, the Problems box and the end of the site order) at https://alnabhaniabuzied.github.io/furah-4d/v10/, v9 (2 Dec 2026, before the three-colour site status key and the floor views in Coordination) at https://alnabhaniabuzied.github.io/furah-4d/v9/, and v8 (29 Nov 2026, before the Coordination tab) at https://alnabhaniabuzied.github.io/furah-4d/v8/.
+
+The notes below were written for v11, when the page read the plan dashboard. Where they say "dashboard", read "programme.json".
 
 It is written for three kinds of reader:
 
