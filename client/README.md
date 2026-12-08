@@ -24,11 +24,26 @@ A part's total is the sum of its activities' budgeted cost. "Delivered" is each 
 at the data date; after the data date the rest is spread over the forecast dates. The plan line is the issued
 programme of 26 Nov 2026.
 
+## Dates in a milestone
+Opened, a milestone shows the dates a client follows: its start, its last concrete pour and its finish (for a floor,
+the day its last formwork comes out). A date that is still ahead is set against the programme as issued ("13 days
+earlier", "1 day later"); the handover is set against the original programme date (`meta.blFinishISO`). A pour day is
+the day a casting activity finishes.
+
+When `programme.json` carries a revision (`meta.revisionDate`, `meta.revisionNote`, `meta.revisionNoteAr`), the page
+shows that one line to the client: under the key figures while the revision is newer than the last update, and under
+the handover dates. Keep the note client-safe: one plain sentence, no names.
+
 ## The building site (illustrative)
 `site.js` draws the site round the model: hoarding, cabins, materials, a tower crane, an excavator, trucks and
 workers, and the excavation with its soil layers. Their timing follows the programme (set-up, excavation, blinding,
 pours, demobilisation); the machines and people themselves are illustrative. The programme has no activity for the
 backfill round the basement, so it is shown over the 10 days before the manhole works start.
+
+Slab formwork: props with timber bearers stand under each suspended slab (the floors, the slab between L00 and L01,
+the ramp slab) from the slab's formwork activity to its formwork removal activity, on a 1.5 m grid down to the floor
+below (`buildProps` in `app.js`). While a floor's concrete is all cast and only its formwork removal is left, the
+label on the model reads "Formwork in place" with the date it comes out.
 
 ## Site photos
 Put the pictures in `photos/` and list them in `photos.json`:
