@@ -35,7 +35,7 @@ const T = {
   hFin: ['Handover', 'التسليم'], present: ['Present', 'عرض'], msHead: ['Milestones', 'المراحل'], msHint: ['Tap one to see it on the model', 'اضغط على مرحلة لعرضها على النموذج'],
   nextHead: ['Coming next', 'الأعمال القادمة'], curveHead: ['Value delivered over time', 'قيمة الأعمال المنجزة عبر الزمن'], curveUnit: ['SAR, cumulative', 'ر.س، تراكمي'],
   kDelivered: ['Delivered', 'المنجز'], kForecast: ['Forecast', 'المتوقع'], kPlanned: ['Programme', 'البرنامج الزمني'], cProgress: ['Progress', 'الإنجاز'],
-  cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share', 'مشاركة'], toStart: ['Start', 'البداية'],
+  cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share', 'مشاركة'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
   toToday: ['Progress date', 'تاريخ الإنجاز'], toEnd: ['Handover', 'التسليم'], exit: ['Exit', 'خروج'], loading: ['Loading the model', 'جارٍ تحميل النموذج'],
 };
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
@@ -407,22 +407,24 @@ function initThree() {
   applyTheme3D();
   const ro = new ResizeObserver(resize); ro.observe($('#stage')); ro.observe($('#tl')); resize();
   fitView(false);
-  let last = performance.now(), lastDraw = 0;
+  let last = performance.now();
+  three.lastTick = last; three.onScreen = true;
+  new IntersectionObserver(es => { three.onScreen = es[es.length - 1].isIntersecting; if (three.onScreen) three.need = true; }).observe(canvas);
   const loop = now => {
     requestAnimationFrame(loop);
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (S.playing) stepPlay(dt);
     controls.update();
-    const moving = S.live && !document.hidden && !reducedMotion();
-    if (moving && now - lastDraw >= (three.coarse ? 33 : 15)) { site.tick(Math.min(0.1, (now - (three.lastTick || now)) / 1000)); three.lastTick = now; three.need = true; }
+    const shown = three.onScreen && !document.hidden, moving = S.live && shown && !RM.matches;
+    if (moving && now - three.lastTick >= 33) { site.tick(Math.min(0.1, (now - three.lastTick) / 1000)); three.lastTick = now; three.need = true; }
     if (!moving) three.lastTick = now;
-    if (three.need) { three.need = false; lastDraw = now; renderer.render(scene, camera); placePins(); }
+    if (three.need && shown) { three.need = false; renderer.render(scene, camera); placePins(); }
   };
   requestAnimationFrame(loop);
   setupPicking(canvas);
   setTimeout(buildEdges, 60);
 }
-const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const RM = matchMedia('(prefers-reduced-motion: reduce)'), reducedMotion = () => RM.matches;
 async function buildEdges() {
   const edgePos = [], edgeRange = new Array(M.els.length);
   let ev = 0, t = performance.now();
@@ -460,6 +462,7 @@ function applyTheme3D() {
 function resize() {
   if (!three) return;
   const stage = $('#stage'), { renderer, camera } = three, w = stage.clientWidth, h = stage.clientHeight;
+  if (!w || !h) return; // hidden (printing)
   renderer.setSize(w, h, false);
   const tl = $('#tl'), bar = tl.offsetHeight + 14;
   stage.style.setProperty('--tlh', bar + 'px');
@@ -467,6 +470,7 @@ function resize() {
   if (fh < h) { camera.aspect = w / Math.max(1, fh); camera.setViewOffset(w, fh, 0, 0, w, h); }
   else { camera.clearViewOffset(); camera.aspect = w / Math.max(1, h); }
   camera.updateProjectionMatrix(); three.need = true;
+  if (D && $('#track').clientWidth !== renderTimeline.w) renderTimeline();
 }
 let camAnim = null;
 function moveCamera(pos, target, animate = true, dur = 750) {
@@ -620,6 +624,21 @@ function updateSite() { if (site && D) { site.update(siteState(S.t)); three.need
 
 /* ---------- milestone pins on the model ---------- */
 const v3 = new THREE.Vector3();
+function spread(items, gap, lo = -Infinity, hi = Infinity) { // items {p}, sorted by p: overlapping runs are spaced by gap around their mean
+  let groups = items.map(v => ({ list: [v], p0: v.p }));
+  for (let again = true; again; ) {
+    again = false;
+    for (let i = 1; i < groups.length; i++) {
+      const a = groups[i - 1], b = groups[i];
+      if (b.p0 < a.p0 + a.list.length * gap - 0.01) {
+        const list = a.list.concat(b.list), mean = sum(list, v => v.p) / list.length;
+        groups.splice(i - 1, 2, { list, p0: mean - (list.length - 1) * gap / 2 }); again = true; break;
+      }
+    }
+  }
+  for (const g of groups) { const span = (g.list.length - 1) * gap, p0 = clamp(g.p0, lo, Math.max(lo, hi - span)); g.list.forEach((v, j) => { v.p = p0 + j * gap; }); }
+  return items;
+}
 function placePins() {
   const box = $('#pins'); if (!three || !M) return;
   const stage = $('#stage'), W = stage.clientWidth, H = stage.clientHeight, cam = three.camera, b = M.box;
@@ -632,15 +651,19 @@ function placePins() {
     box.innerHTML = STRUCT.map(m => `<button type="button" class="pin" data-ms="${m.k}" style="--c:var(${m.c})">${badge(m)}<span class="plb"><b></b><span></span></span></button>`).join('');
     box.querySelectorAll('.pin').forEach(p => p.addEventListener('click', () => focusMilestone(p.dataset.ms)));
   }
-  const fm = S.focus && MSK[S.focus].model ? MSK[S.focus] : null;
+  const fm = S.focus && MSK[S.focus].model ? MSK[S.focus] : null, shown = [];
   box.querySelectorAll('.pin').forEach(p => {
     const m = MSK[p.dataset.ms];
     const hidden = !!fm && m.i > fm.i;
     const q = proj(cn.x + Math.sign(cn.x) * 1.2, m.lv, cn.z + Math.sign(cn.z) * 1.2);
     const off = q[2] > 1 || q[0] < -40 || q[0] > W + 40 || q[1] < 10 || q[1] > H - 10;
     p.hidden = hidden || off;
-    if (p.hidden) return;
-    p.style.left = `${q[0]}px`; p.style.top = `${q[1]}px`;
+    if (!p.hidden) shown.push({ el: p, x: q[0], p: q[1] });
+  });
+  spread(shown.sort((a, b) => a.p - b.p), 30, 14, H - 14); // floors close together on screen (far views, phones): keep the pins apart
+  shown.forEach(({ el: p, x, p: y }) => {
+    const m = MSK[p.dataset.ms];
+    p.style.left = `${x}px`; p.style.top = `${y}px`;
     p.classList.toggle('left', useLeft);
     p.classList.toggle('dim', !!fm && m !== fm);
     p.setAttribute('aria-pressed', String(S.focus === m.k));
@@ -735,7 +758,7 @@ function groupLines(list) { // activities -> one line per milestone and part, wi
   }
   return [...by.values()].map(g => {
     const st = [...new Set(g.acts.map(a => a.stage))].filter(s => s !== 'other' && !(s === 'wp' && /waterproof|عزل/i.test(g.part))).sort((x, y) => STAGE[x].o - STAGE[y].o);
-    return { ...g, stages: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')) };
+    return { ...g, st, stages: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')) };
   }).sort((x, y) => MSK[x.ms].i - MSK[y.ms].i || y.cost - x.cost);
 }
 function msWhen(m) {
@@ -777,16 +800,29 @@ function msDetail(m) {
     ${ph.length ? `<div><div class="eyebrow" style="margin-bottom:6px">${esc(L('Site photos', 'صور الموقع'))}</div><div class="photos">${ph.slice(0, ph.length > 6 ? 5 : 6).map((p, i) => `<button type="button" data-k="${m.k}" data-ph="${i}" style="background-image:url('${esc(p.thumb || p.file)}')" aria-label="${esc(photoCap(p))}"><span>${esc(fmtD(p.t, true))}</span></button>`).join('')}${ph.length > 6 ? `<button type="button" class="more" data-k="${m.k}" data-ph="5">+${ph.length - 5}</button>` : ''}</div></div>` : ''}
     ${playable ? `<div class="btns"><button class="btn pri" type="button" data-play="${m.k}">${ICON.play}${esc(L('Watch it being built', 'شاهد مراحل التنفيذ'))}</button></div>` : ''}</div>`;
 }
-function nextLines() { // the next three weeks, one line per milestone and part
+function nextLines() { // the next three weeks: one line per milestone and week, with its parts (biggest first), stages and first pour
   return D.weeks.map((wk, i) => {
     const acts = D.acts.filter(a => a.act < 100 && a.ms !== 'S' && Math.max(a.s, D.dd) <= wk.to + DAY - 1 && a.f + DAY > wk.from && (i === 0 || Math.max(a.s, D.dd) >= wk.from));
-    const lines = groupLines(acts).map(g => {
-      const pour = g.acts.filter(a => a.stage === 'cast').map(a => Math.max(a.s, wk.from)).filter(t => t <= wk.to);
-      const els = new Set(); for (const a of g.acts) for (const w of itemsOfAct(a.id)) for (const n of w.els) els.add(n);
-      return { ...g, pour: pour.length ? Math.min(...pour) : null, els, key: `${i}|${g.ms}|${g.part}` };
+    const by = new Map();
+    for (const g of groupLines(acts)) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(g); }
+    const lines = [...by].map(([ms, items]) => {
+      const all = items.flatMap(g => g.acts);
+      const pour = all.filter(a => a.stage === 'cast').map(a => Math.max(a.s, wk.from)).filter(t => t <= wk.to);
+      const st = [...new Set(items.flatMap(g => g.st))].sort((x, y) => STAGE[x].o - STAGE[y].o);
+      return { ms, items, acts: all, parts: items.map(g => g.part), stages: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')),
+        pour: pour.length ? Math.min(...pour) : null, wk, key: `${i}|${ms}` };
     });
     return { ...wk, i, lines };
   });
+}
+function elsOf(acts) { // the model elements of these activities (asked when needed: the list is drawn before the model has loaded)
+  const els = new Set(); for (const a of acts) for (const w of itemsOfAct(a.id)) for (const n of w.els) els.add(n);
+  return els;
+}
+function partsHtml(parts, n = 3) { // "a, b, c +2 more": the biggest parts, then how many others
+  const sep = L(', ', '، ');
+  if (parts.length <= n + 1) return esc(parts.join(sep));
+  return `${esc(parts.slice(0, n).join(sep))} <span class="more">${esc(L(`+${parts.length - n} more`, `و${parts.length - n} أعمال أخرى`))}</span>`;
 }
 function renderNext() {
   const W = nextLines();
@@ -794,18 +830,18 @@ function renderNext() {
   const box = $('#next');
   if (!W.some(w => w.lines.length)) { box.innerHTML = `<p class="empty">${esc(L('Nothing planned in the next three weeks.', 'لا أعمال مخططة في الأسابيع الثلاثة القادمة.'))}</p>`; return; }
   box.innerHTML = W.map(w => `<div class="wk">${esc(L(`Week ${w.i + 1}`, `الأسبوع ${w.i + 1}`))} <small>${esc(fmtRange(w.from, w.to, false))}</small></div>
-    <ul class="nx">${w.lines.length ? w.lines.slice(0, 5).map(g => `<li><button type="button" data-nx="${esc(g.key)}" aria-pressed="${S.hlKey === g.key}" style="--c:var(${MSK[g.ms].c})">
-      <span class="sw"></span><span class="t">${esc(msShort(MSK[g.ms]))} · ${esc(g.part)}</span>${g.pour ? `<span class="pour">${esc(L(`Pour ${fmtD(g.pour)}`, `صب ${fmtD(g.pour)}`))}</span>` : '<span></span>'}
-      ${g.stages ? `<span class="m">${esc(g.stages)}</span>` : ''}</button></li>`).join('') : `<li class="empty" style="padding:6px 8px">${esc(L('No new work this week', 'لا أعمال جديدة هذا الأسبوع'))}</li>`}
-      ${w.lines.length > 5 ? `<li class="empty" style="padding:4px 8px;font-size:12px">${esc(L(`and ${w.lines.length - 5} more`, `و${w.lines.length - 5} أعمال أخرى`))}</li>` : ''}</ul>`).join('');
+    <ul class="nx">${w.lines.length ? w.lines.map(g => `<li><button type="button" data-nx="${esc(g.key)}" aria-pressed="${S.hlKey === g.key}" style="--c:var(${MSK[g.ms].c})">
+      <span class="sw"></span><span class="t">${esc(msShort(MSK[g.ms]))}</span>${g.pour ? `<span class="pour">${esc(L(`Pour ${fmtD(g.pour)}`, `صب ${fmtD(g.pour)}`))}</span>` : '<span></span>'}
+      <span class="m">${partsHtml(g.parts)}</span>${g.stages ? `<span class="m s">${esc(g.stages)}</span>` : ''}</button></li>`).join('') : `<li class="empty" style="padding:6px 8px">${esc(L('No new work this week', 'لا أعمال جديدة هذا الأسبوع'))}</li>`}</ul>`).join('');
   const all = W.flatMap(w => w.lines);
   $$('#next [data-nx]').forEach(b => b.addEventListener('click', () => { const g = all.find(x => x.key === b.dataset.nx); if (g) highlight(g); }));
 }
 function highlight(g) {
-  if (S.hlKey === g.key || !g.els.size) { clearHighlight(); return; }
-  stopPresentIfAny(); S.focus = null; S.hl = g.els; S.hlKey = g.key; S.hlLabel = `${msShort(MSK[g.ms])} · ${g.part}`; S.t = D.dd;
+  const els = elsOf(g.acts);
+  if (S.hlKey === g.key || !els.size) { clearHighlight(); return; }
+  stopPresentIfAny(); S.focus = null; S.hl = els; S.hlKey = g.key; S.hlLabel = `${msShort(MSK[g.ms])} · ${fmtRange(g.wk.from, g.wk.to, false)}`; S.t = D.dd;
   paint(); updateTimeline(); renderStamp(); renderNextPressed();
-  const [a, b] = boxOf([...g.els]); flyToBox(a, b, 1.5);
+  const [a, b] = boxOf([...els]); flyToBox(a, b);
 }
 function clearHighlight() { S.hl = null; S.hlKey = null; S.hlLabel = ''; paint(); renderStamp(); renderNextPressed(); }
 const renderNextPressed = () => $$('#next [data-nx]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.nx === S.hlKey)));
@@ -850,9 +886,21 @@ function renderCurve() {
   svg.querySelector('.hit').addEventListener('pointerleave', () => { hx.setAttribute('visibility', 'hidden'); tip.hidden = true; });
 }
 function renderFoot() {
+  const url = location.origin + location.pathname;
   $('#foot').textContent = L(
     `Figures from the project programme, progress update of ${fmtD(D.dd, true)}. Each part's value is its total in the programme; the 3D shows the progress from the same programme. The site set-up, machines and people on the model are illustrative.`,
     `الأرقام من البرنامج الزمني للمشروع، تحديث الإنجاز بتاريخ ${fmtD(D.dd, true)}. قيمة كل مرحلة هي إجماليها في البرنامج، والنموذج ثلاثي الأبعاد يعرض الإنجاز من البرنامج نفسه. تجهيزات الموقع والمعدات والعمال على النموذج للتوضيح فقط.`);
+  $('#foot').insertAdjacentHTML('beforeend', `<span class="purl">${esc(L('Live page', 'الصفحة المباشرة'))}: <span dir="ltr">${esc(url)}</span></span>`);
+}
+function preparePrint() { // the printed page gets a still of the model (a WebGL canvas does not print) and the key under it
+  if (!three || !M) return;
+  const { renderer, camera, scene } = three, pc = $('#pc'), src = renderer.domElement;
+  renderer.setSize(1500, 700, false); camera.clearViewOffset(); camera.aspect = 1500 / 700; camera.updateProjectionMatrix();
+  renderer.render(scene, camera);
+  pc.width = src.width; pc.height = src.height; pc.getContext('2d').drawImage(src, 0, 0);
+  three.need = true; resize();
+  const st = $('#stamp');
+  $('#pcap').innerHTML = `<b>${esc(st.querySelector('b')?.textContent)}</b><span>${esc(st.querySelector('.ey')?.textContent)}</span><span class="k">${st.querySelector('.k')?.innerHTML || ''}</span>`;
 }
 function renderStamp() {
   const st = $('#stamp'); if (!D) return;
@@ -917,7 +965,10 @@ function renderTimeline() {
   const tr = $('#track'), pos = t => `${clamp((t - D.T0) / (D.T1 - D.T0) * 100, 0, 100)}%`;
   tr.querySelectorAll('.mk,.ms2,.mo').forEach(n => n.remove());
   let html = `<span class="mk" style="left:${pos(D.dd)}"><b>${esc(fmtD(D.dd))}</b></span>`;
-  for (const m of MS) html += `<span class="ms2${m.n ? '' : ' k0'}" style="left:${pos(m.f)};--c:var(${m.c})" title="${esc(msName(m))}">${m.n || (m.k === 'S' ? ICON.check : ICON.flag)}</span>`;
+  const tw = tr.clientWidth, dots = MS.map(m => ({ m, p: clamp((m.f - D.T0) / (D.T1 - D.T0), 0, 1) * tw }));
+  if (tw > 0) spread(dots, 17, 8, tw - 8);
+  for (const { m, p } of dots) html += `<span class="ms2${m.n ? '' : ' k0'}" style="left:${tw > 0 ? `${p.toFixed(1)}px` : pos(m.f)};--c:var(${m.c})" title="${esc(msName(m))}">${m.n || (m.k === 'S' ? ICON.check : ICON.flag)}</span>`;
+  renderTimeline.w = tw;
   const d = new Date(D.T0); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
   for (let t = d.getTime(); t < D.T1; ) { html += `<span class="mo" style="left:${pos(t)}">${esc(fmtMon(t))}</span>`; const n = new Date(t); n.setUTCMonth(n.getUTCMonth() + 1); t = n.getTime(); }
   tr.insertAdjacentHTML('beforeend', html);
@@ -980,11 +1031,14 @@ function buildSteps() {
     steps.push(s);
     if (m.k === '5') {
       const W = nextLines(), lines = W.flatMap(w => w.lines);
-      const els = new Set(); lines.forEach(g => g.els.forEach(n => els.add(n)));
+      const els = elsOf(lines.flatMap(g => g.acts));
       const pours = lines.filter(g => g.pour).map(g => g.pour).sort((a, b) => a - b);
+      const per = new Map(); // milestone -> part -> value, over the three weeks
+      for (const g of lines) { if (!per.has(g.ms)) per.set(g.ms, new Map()); const pm = per.get(g.ms); for (const it of g.items) pm.set(it.part, (pm.get(it.part) ?? 0) + it.cost); }
+      const said = [...per].sort((a, b) => MSK[a[0]].i - MSK[b[0]].i).map(([k, pm]) => `${msShort(MSK[k])}: ${[...pm].sort((a, b) => b[1] - a[1]).slice(0, 3).map(x => x[0]).join(L(', ', '، '))}`);
       steps.push({ k: 'next', c: '--next', ey: L(`Next 3 weeks · ${fmtRange(D.weeks[0].from, D.weeks[2].to, false)}`, `الأسابيع الثلاثة القادمة · ${fmtRange(D.weeks[0].from, D.weeks[2].to, false)}`),
         title: L('Coming next', 'الأعمال القادمة'),
-        text: esc(lines.slice(0, 4).map(g => `${msShort(MSK[g.ms])}: ${g.part}`).join(L('; ', '؛ '))) + (pours.length ? `. <b>${esc(L(`Concrete pours: ${[...new Set(pours)].map(t => fmtD(t)).join(', ')}`, `صب الخرسانة: ${[...new Set(pours)].map(t => fmtD(t)).join('، ')}`))}</b>` : ''),
+        text: esc(said.join('. ')) + '.' + (pours.length ? ` <b>${esc(L(`Concrete pours: ${[...new Set(pours)].map(t => fmtD(t)).join(', ')}.`, `صب الخرسانة: ${[...new Set(pours)].map(t => fmtD(t)).join('، ')}.`))}</b>` : ''),
         figs: [], t: D.dd, hl: els, hlLabel: L('next 3 weeks', 'الأسابيع الثلاثة القادمة') });
     }
   }
@@ -996,13 +1050,13 @@ function buildSteps() {
 const presentStep = () => STEPS[S.present];
 function enterPresent() {
   if (!three) return;
-  STEPS = buildSteps(); S.present = 0; document.body.classList.add('presenting'); $('#present').hidden = false;
+  STEPS = buildSteps(); S.present = 0; document.body.classList.add('presenting'); $('#present').hidden = false; renderPresentBtn();
   try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) { /* not allowed */ }
   setTimeout(() => { resize(); showStep(0); }, 80);
 }
 function exitPresent() {
   if (S.present < 0) return;
-  S.present = -1; S.bare = false; stopPlay(); document.body.classList.remove('presenting'); $('#present').hidden = true;
+  S.present = -1; S.bare = false; stopPlay(); document.body.classList.remove('presenting'); $('#present').hidden = true; renderPresentBtn();
   if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
   S.hl = null; S.hlKey = null; S.focus = null; setT(D.dd, { force: true }); renderStamp(); setTimeout(() => { resize(); fitView(); }, 80);
 }
@@ -1074,11 +1128,20 @@ function applyLang() {
   const root = document.documentElement;
   root.lang = LANG; root.dir = AR() ? 'rtl' : 'ltr';
   $$('[data-t]').forEach(n => { const v = T[n.dataset.t]; if (v) n.textContent = L(v[0], v[1]); });
-  $('#bLang').textContent = AR() ? 'English' : 'العربية';
+  $('#bLang').textContent = AR() ? 'English' : 'العربية'; $('#bLang').lang = AR() ? 'en' : 'ar';
+  renderPresentBtn();
+  $('#c').setAttribute('aria-label', L('3D model of the building and its site', 'نموذج ثلاثي الأبعاد للمبنى وموقعه'));
+  for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#tlR', 'Date', 'التاريخ']]) $(id).setAttribute('aria-label', L(en, ar));
   $('#bTheme').textContent = THEME === 'dark' ? L('Light', 'فاتح') : L('Dark', 'داكن');
   document.title = L('Al-Furaih Villa · Progress', 'فيلا الفريح · تقرير الإنجاز');
   renderLive();
   $$('#colSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.col === S.col)));
+}
+function renderPresentBtn() {
+  const on = S.present >= 0, b = $('#bPresent');
+  b.querySelector('.l').textContent = on ? L('Exit', 'خروج') : L('Present', 'عرض');
+  b.querySelector('svg').innerHTML = on ? '<path d="M3 3h8v8H3z"/>' : '<path d="M3 1.5l9 5.5-9 5.5z"/>';
+  b.setAttribute('aria-label', on ? L('Exit the presentation', 'إنهاء العرض') : L('Present', 'عرض'));
 }
 function setLang(l) {
   LANG = l; store.set('furClient.lang', l); applyLang();
@@ -1106,7 +1169,13 @@ function bind() {
   $('#bLive').onclick = () => { S.live = !S.live; renderLive(); if (three) three.need = true; };
   $$('#colSeg button').forEach(b => b.onclick = () => { S.col = b.dataset.col; $$('#colSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); paint(); renderStamp(); saveHash(); });
   $('#bReset').onclick = () => { stopPlay(); S.hl = null; S.hlKey = null; S.focus = null; S.open = null; select(-1); setT(D.dd, { force: true }); renderMilestones(); renderNextPressed(); renderStamp(); fitView(); };
-  $('#bShare').onclick = async () => { saveHash(); try { await navigator.clipboard.writeText(location.href); toast(L('Link copied', 'تم نسخ الرابط')); } catch (e) { toast(location.href); } };
+  $('#bShare').onclick = async () => {
+    saveHash();
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: document.title, url: location.href }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+    try { await navigator.clipboard.writeText(location.href); toast(L('Link copied', 'تم نسخ الرابط')); } catch (e) { toast(location.href); }
+  };
+  $('#bPrint').onclick = () => window.print();
+  addEventListener('beforeprint', preparePrint);
   $('#bPlay').onclick = () => { if (S.playing) stopPlay(); else { if (S.t >= D.T1) S.t = D.T0; S.playTo = null; startPlay(); } };
   $('#tlR').addEventListener('input', e => { stopPlay(); setT(tOf(+e.target.value)); });
   $('#bStart').onclick = () => { stopPlay(); setT(D.T0); };

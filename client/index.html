@@ -5,7 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Al-Furaih Villa · Progress</title>
 <meta name="robots" content="noindex">
-<meta name="description" content="Al-Furaih Villa: structural works progress by milestone, on the 3D model.">
+<meta name="description" content="Al-Furaih Villa: where the work stands. Each milestone with its value and dates, what is delivered and what comes next, on the 3D model.">
+<meta name="theme-color" content="#000000">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Al-Furaih Villa">
+<meta property="og:title" content="Al-Furaih Villa · Progress">
+<meta property="og:description" content="Where the work stands: each milestone with its value and dates, what is delivered and what comes next, on the 3D model.">
+<meta property="og:url" content="https://alnabhaniabuzied.github.io/furah-4d/client/">
+<meta property="og:image" content="https://alnabhaniabuzied.github.io/furah-4d/client/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Al-Furaih Villa structure on the 3D model, coloured by milestone">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -17,7 +32,7 @@
   --sans:Inter,"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
   --mono:"JetBrains Mono","IBM Plex Sans Arabic",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   --bg:light-dark(#ffffff,#0b0b0b);--panel:light-dark(#ffffff,#0b0b0b);--stage:light-dark(#eef1f4,#14181d);--raise:light-dark(#ffffff,#161616);
-  --ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#575757,#a9a9a9);--faint:light-dark(#8a8a8a,#777777);
+  --ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#575757,#a9a9a9);--faint:light-dark(#6e6e6e,#8c8c8c);
   --line:light-dark(#e2e2df,#262626);--rule:light-dark(#0b0b0b,#4a4a4a);--edge:light-dark(#b9b9b6,#4f4f4f);
   --chip:light-dark(#f4f4f2,#171717);
   --accent:#fbeb96;--accent-hi:#fff3b5;--accent-ink:#0b0b0b;--accent-edge:light-dark(#d8c35a,#fbeb96);
@@ -153,8 +168,10 @@ button{font:inherit;color:inherit}
 .nx button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .nx .sw{width:10px;height:10px;border-radius:50%;margin-top:5px;background:var(--c)}
 .nx .t{font-size:13.5px;font-weight:500;line-height:1.35}
-.nx .m{grid-column:2/4;font-size:12px;color:var(--mute);line-height:1.4}
-.nx .pour{font:600 10px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--prog);border:1px solid currentColor;padding:3px 5px;border-radius:2px;white-space:nowrap;margin-top:2px}
+.nx .m{grid-column:2/4;font-size:12.5px;color:var(--mute);line-height:1.4}
+.nx .m.s{font-size:11.5px;color:var(--faint)}
+.nx .more{color:var(--faint);white-space:nowrap}
+.nx .pour{font:600 10px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:light-dark(#9a5b00,var(--prog));border:1px solid currentColor;padding:3px 5px;border-radius:2px;white-space:nowrap;margin-top:2px}
 :root[lang=ar] .nx .pour{font-family:var(--sans);letter-spacing:0;font-size:11px}
 .empty{color:var(--mute);font-size:13px;margin:0}
 /* value chart */
@@ -208,14 +225,15 @@ button{font:inherit;color:inherit}
 .seg button{border:0;border-radius:0;min-height:32px;background:transparent;backdrop-filter:none}
 .seg button + button{border-inline-start:1px solid var(--edge)}
 #pins{position:absolute;inset:0;pointer-events:none;z-index:2}
-.pin{position:absolute;display:flex;align-items:center;gap:6px;transform:translate(-13px,-50%);pointer-events:auto;cursor:pointer;border:0;background:none;padding:0;color:var(--ink);white-space:nowrap}
+.pin{position:absolute;display:flex;align-items:center;gap:6px;transform:translate(-13px,-50%);pointer-events:auto;cursor:pointer;border:0;background:none;padding:0;color:var(--ink);white-space:nowrap;direction:ltr}
 .pin.left{flex-direction:row-reverse;transform:translate(calc(-100% + 13px),-50%)}
 .pin .num{width:26px;height:26px;border:2px solid #fff;box-shadow:0 1px 5px rgb(0 0 0 / .35);font-size:12.5px}
-.pin .plb{font-size:12px;line-height:1.25;background:color-mix(in srgb,var(--raise) 92%,transparent);border:1px solid var(--line);border-inline-start:3px solid var(--c);padding:4px 8px;border-radius:2px;box-shadow:0 2px 8px rgb(0 0 0 / .12);text-align:start}
-.pin.left .plb{border-inline-start:1px solid var(--line);border-inline-end:3px solid var(--c)}
+.pin .plb{font-size:12px;line-height:1.25;background:color-mix(in srgb,var(--raise) 92%,transparent);border:1px solid var(--line);border-left:3px solid var(--c);padding:4px 8px;border-radius:2px;box-shadow:0 2px 8px rgb(0 0 0 / .12);text-align:start}
+.pin.left .plb{border-left:1px solid var(--line);border-right:3px solid var(--c)}
+[dir=rtl] .pin .plb{direction:rtl}
 .pin .plb b{font-weight:600}
 .pin .plb span{color:var(--mute);margin-inline-start:6px;font-family:var(--mono);font-size:11.5px}
-.pin[aria-pressed=true] .lb{box-shadow:0 0 0 1px var(--ink),0 2px 8px rgb(0 0 0 / .12)}
+.pin[aria-pressed=true] .plb{box-shadow:0 0 0 1px var(--ink),0 2px 8px rgb(0 0 0 / .12)}
 .pin.dim{opacity:.45}
 .card{position:absolute;inset-inline-end:14px;bottom:calc(var(--tlh) + 14px);width:min(360px,calc(100% - 28px));max-height:calc(100% - var(--tlh) - 90px);overflow:auto;background:var(--raise);border:1px solid var(--line);border-radius:3px;box-shadow:0 10px 30px rgb(0 0 0 / .22);padding:14px 16px;z-index:4}
 .card h3{margin:0 0 3px;margin-inline-end:34px;font-size:16px;line-height:1.3;font-weight:600}
@@ -308,6 +326,7 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .stamp b{font-size:14px}
   .tools{top:auto;bottom:calc(var(--tlh) + 8px);inset-inline-end:8px;max-width:calc(100% - 16px)}
   .tools .tl2,.tools .tl3{display:none}
+  .tools #bShare{display:inline-flex}
   .card{inset-inline:8px;width:auto;bottom:calc(var(--tlh) + 8px);max-height:62%}
   .tl{left:8px;right:8px;bottom:8px;padding:8px 10px 6px}
   .tl .d{font-size:15px;min-width:0}
@@ -323,6 +342,40 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .lb .pv,.lb .nx2{top:auto;bottom:64px;transform:none}
 }
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+/* the printed page (or PDF): light, one column, a still of the model under the headline */
+.pshot,.purl{display:none}
+@media print{
+  @page{size:A4;margin:12mm 13mm}
+  :root,:root[data-theme]{color-scheme:light}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  html,body,body[class]{height:auto !important;overflow:visible !important;display:block !important;background:#fff;font-size:13px}
+  .topbar{background:none;color:var(--ink);border-bottom:2px solid var(--ink);padding:0 0 10px;min-height:0}
+  .brand img{filter:invert(1);height:24px}
+  .brand .cl{display:inline-block}
+  .hmeta{display:flex !important;gap:22px}
+  .hmeta .m3{display:grid !important}
+  .hmeta dt{color:var(--mute)}
+  .hmeta dd{color:var(--ink)}
+  .hbtns,.work,.present,.toast,.lb,.msg,.mdet .btns,[data-t=msHint]{display:none !important}
+  .app,.app[class]{display:block;height:auto}
+  .panel{overflow:visible;border:0;padding:16px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 28px;align-items:start}
+  .panel > *{grid-column:1/-1}
+  .panel > .sec-next{grid-column:1}
+  .panel > .sec-curve{grid-column:2}
+  .hero h1 b{font-size:46px}
+  .pshot{display:block;margin:0;break-inside:avoid}
+  .pshot canvas{display:block;width:100%;height:auto;border:1px solid var(--line)}
+  .pshot figcaption{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-top:6px;font-size:12px;color:var(--mute)}
+  .pshot figcaption b{color:var(--ink);font-weight:600}
+  .pshot .k{display:flex;flex-wrap:wrap;gap:4px 12px;margin-inline-start:auto}
+  .pshot .k span{display:inline-flex;align-items:center;gap:5px}
+  .pshot .k i{width:10px;height:10px;border-radius:1px;display:inline-block;border:1px solid rgb(0 0 0 / .15)}
+  .pshot .k i.ghost{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--ghost) 3px 4px);border-color:var(--ghost)}
+  .hero,.kpis,.ms > li,.nx li,.curvefig,.mtot,.sec-curve{break-inside:avoid}
+  .sec h2,.wk{break-after:avoid}
+  .mrow{padding:6px 4px 7px}
+  .purl{display:inline;margin-inline-start:6px;font-family:var(--mono);font-size:11px;color:var(--mute)}
+}
 </style>
 </head>
 <body>
@@ -334,9 +387,9 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
     <div class="m3"><dt data-t="hFin">Handover</dt><dd id="hFin">—</dd></div>
   </dl>
   <div class="hbtns">
-    <button class="hb" id="bLang" type="button">العربية</button>
+    <button class="hb" id="bLang" type="button" lang="ar">العربية</button>
     <button class="hb" id="bTheme" type="button">Light</button>
-    <button class="hb pri" id="bPresent" type="button"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5l9 5.5-9 5.5z"/></svg><span class="l" data-t="present">Present</span></button>
+    <button class="hb pri" id="bPresent" type="button" aria-label="Present"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5l9 5.5-9 5.5z"/></svg><span class="l">Present</span></button>
   </div>
 </header>
 <div class="app">
@@ -349,16 +402,17 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
       <div class="kpis" id="kpis"></div>
       <div class="since" id="since"></div>
     </section>
+    <figure class="pshot" aria-hidden="true"><canvas id="pc" width="2" height="1"></canvas><figcaption id="pcap"></figcaption></figure>
     <section class="sec">
       <h2><span data-t="msHead">Milestones</span><small data-t="msHint">Tap one to see it on the model</small></h2>
       <ol class="ms" id="ms"></ol>
       <div class="mtot" id="msTot"></div>
     </section>
-    <section class="sec">
+    <section class="sec sec-next">
       <h2><span data-t="nextHead">Coming next</span><small id="nextWin"></small></h2>
       <div id="next"></div>
     </section>
-    <section class="sec">
+    <section class="sec sec-curve">
       <h2><span data-t="curveHead">Value delivered over time</span><small data-t="curveUnit">SAR, cumulative</small></h2>
       <div class="ckey"><span><i></i><b data-t="kDelivered">Delivered</b></span><span><i class="fc"></i><span data-t="kForecast">Forecast</span></span><span><i class="pl"></i><span data-t="kPlanned">Programme</span></span></div>
       <div class="curvefig" id="curve"></div>
@@ -367,7 +421,7 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   </aside>
   <main class="work" id="work">
     <div class="stage" id="stage">
-      <canvas id="c" aria-label="3D model of the building and its site"></canvas>
+      <canvas id="c" role="img" aria-label="3D model of the building and its site"></canvas>
       <div id="pins"></div>
       <div class="stamp" id="stamp"></div>
       <div class="tools" id="tools">
@@ -375,6 +429,7 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
         <span class="seg tl3" role="group" id="colSeg"><button type="button" data-col="progress" aria-pressed="true" data-t="cProgress">Progress</button><button type="button" data-col="milestone" aria-pressed="false" data-t="cMilestone">Milestones</button></span>
         <button type="button" id="bReset" data-t="reset">Reset view</button>
         <button type="button" id="bShare" class="tl2" data-t="share">Share</button>
+        <button type="button" id="bPrint" class="tl2" data-t="print">Print</button>
       </div>
       <div class="card" id="card" role="dialog" aria-live="polite" hidden></div>
       <div class="tl" id="tl">
