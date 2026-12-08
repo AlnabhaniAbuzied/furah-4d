@@ -4,6 +4,14 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+## v13.2, 8 Dec 2026: clearer colours and figures (site audit)
+
+- **Next week:** work due before the week that is not past its date yet is now amber, "Due before 16 Dec" (on 8 Dec, for example, the manhole steel fixing, due 14 Dec). Red is kept for work past its date and not reported done ("Overdue"). The list and **Copy list** split the two the same way.
+- **Plan vs actual:** days late are now exact: each work item's forecast finish against its finish in the programme as issued (the manhole steel fixing was due 2 Dec and is forecast for 14 Dec: 12 days late). Before, the figure was estimated from the plan % ("about" or "at least"), and the text wrongly said it compared with the contract finish.
+- **Numbers on the model** no longer sit on top of each other: a number that would cover another moves to the nearest free place, with a short line back to the point it marks.
+- **Summary tiles:** the forecast finish says how many days it is ahead of the contract finish (3 days on 8 Dec). The figures wrap between their parts, never in the middle of a date or after a dot. The Arabic forecast finish says "contract" (العقد) where it said "plan".
+- **Phones:** bigger tap areas for the colour key, the folded sections, the floor rows and the links, and the colour key fades at its edge when there is more to scroll. The faint grey text has more contrast in both light and dark mode.
+
 ## v13.1, 8 Dec 2026: the coming sleeves on their own
 
 - **Coming up → Show** now opens the MEP sleeves view with only the sleeves to fix before the pours of the next 3 weeks (7 on 8 Dec: 2 in the manhole, pour 15 Dec, and 5 in the beams and slab between L00 and L01, pour 21 Dec). The pours they go in are drawn solid, the rest of the structure see-through, and the other sleeves are hidden. Nabhani, 8 Dec 2026: the reminder named the coming sleeves but Show opened all 126.
@@ -25,7 +33,7 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 - Earned = cost x actual %. Planned = cost x the % the programme as issued had planned by that day. Structure only: substructure (SB) and superstructure (SP) activities. SAR 178,221 sits in activities with no element in the model (excavation, waterproofing and similar): it counts in the totals, not on the model.
 - To update: when the planner sends a new XER, Claude runs `build_programme.py` (in the project's `4d-viewer/build/programme/` folder) with our floor-order links and puts the new `programme.json` here, moving the old one to `programme-prev.json`.
 
-**Earlier versions** are kept as they were, in case they are needed again: v13 (8 Dec 2026, before the coming sleeves could be shown on their own) at https://alnabhaniabuzied.github.io/furah-4d/v13/, v12 (8 Dec 2026, the first 5D, before the site progress of 8 Dec and the new cost view) at https://alnabhaniabuzied.github.io/furah-4d/v12/, v11 (3 Dec 2026, the last version that read the plan dashboard) at https://alnabhaniabuzied.github.io/furah-4d/v11/, v10.1 (2 Dec 2026, before the simpler first screen, the Problems box and the end of the site order) at https://alnabhaniabuzied.github.io/furah-4d/v10/, v9 (2 Dec 2026, before the three-colour site status key and the floor views in Coordination) at https://alnabhaniabuzied.github.io/furah-4d/v9/, and v8 (29 Nov 2026, before the Coordination tab) at https://alnabhaniabuzied.github.io/furah-4d/v8/.
+**Earlier versions** are kept as they were, in case they are needed again: v13.1 (8 Dec 2026, before the amber "due" colour in Next week, the exact days late and the numbers kept apart) at https://alnabhaniabuzied.github.io/furah-4d/v13/, v12 (8 Dec 2026, the first 5D, before the site progress of 8 Dec and the new cost view) at https://alnabhaniabuzied.github.io/furah-4d/v12/, v11 (3 Dec 2026, the last version that read the plan dashboard) at https://alnabhaniabuzied.github.io/furah-4d/v11/, v10.1 (2 Dec 2026, before the simpler first screen, the Problems box and the end of the site order) at https://alnabhaniabuzied.github.io/furah-4d/v10/, v9 (2 Dec 2026, before the three-colour site status key and the floor views in Coordination) at https://alnabhaniabuzied.github.io/furah-4d/v9/, and v8 (29 Nov 2026, before the Coordination tab) at https://alnabhaniabuzied.github.io/furah-4d/v8/.
 
 The notes below were written for v11, when the page read the plan dashboard. Where they say "dashboard", read "programme.json".
 
@@ -165,11 +173,11 @@ The MEP comes from the Revit models through `mep.json`, made by a script run in 
 ## Sharing a view and weekly reports
 
 - **Last week** shows what was built since the previous weekly dashboard update, numbered on the model.
-- **Next week** greys out everything except next week's work and numbers it on the model.
+- **Next week** greys out everything except next week's work and numbers it on the model: work starting in the week in blue, work in progress in orange, work due before the week in amber, and work past its date in red.
 - **Next 3 weeks** shows the work of the next three weeks, each piece coloured by the week its concrete is cast (or the week it starts), with what is built in green and anything overdue in red.
 - **MEP sleeves** shows the sleeves still to provide, numbered by pour.
 - **Copy weekly summary** (in What changed this week) gives a short text update: progress against plan, the week's change, the forecast finish, the pours of the next 3 weeks and the sleeves to provide, with the link.
-- **Plan vs actual** lists the **Top delays**: work behind the baseline plan, the most days late first. Days late compare the dashboard's forecast finish with the baseline.
+- **Plan vs actual** lists the **Top delays**: work behind the plan, the most days late first. Days late compare each work item's forecast finish with its finish in the programme as issued.
 - **Share**, at the top of the model, saves the current view as an A4 PDF or a picture with the AHB title block (project, view, data date, issue date), ready for the weekly report. **Copy link** gives a link that opens exactly what you see: the colours, floor, week, date, language and camera angle.
 - **Reset** brings the whole building and the default view back.
 

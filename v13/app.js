@@ -29,7 +29,7 @@ const LAST_GOOD_KEY = 'fur4d.lastGood'; // the last programme data read successf
 const PREV_KEY = 'fur4d.prev';          // the programme of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v13';
+const VERSION = 'v13.1';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -303,7 +303,7 @@ const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().replace(/\.$/
 const S = {
   mode: 'status', floor: 'ALL', only: false, ghost: true, wp: false, win: 'three', useSite: true,
   focus: null, focusLabel: '', focusAct: null, focusItem: null, focusSite: null, focusCheck: null, hl: null,
-  sel: -1, legendFilter: null, t: null, playing: false, weekFocus: true, delayFocus: false, changeFocus: false, sleeveFocus: false, selSleeve: -1, pins: null, pinMap: null,
+  sel: -1, legendFilter: null, t: null, playing: false, weekFocus: true, delayFocus: false, changeFocus: false, sleeveFocus: false, svSoon: false, selSleeve: -1, pins: null, pinMap: null,
   ptab: 'sum',
   mepOff: new Set(), strSee: false, cSlvOff: false, cSlvN: 0, mepSel: -1, mepCol: null, mepSys: null, mepPct: null, mepErr: null, // coordination
 };
@@ -1109,6 +1109,13 @@ function sleevePins() {
   });
   return out;
 }
+// "Coming up": the pours up to the end of the next 3 weeks that still have sleeves to fix (the reminder in Problems), soonest first.
+const soonPins = (pins = sleevePins()) => { const to = windows().three.to; return pins.filter(o => o.group === 'svpend' && o.due != null && o.due <= to); };
+const svSoonOn = () => sleeveOn() && S.svSoon;
+function svPins() { // the pins of the sleeve view: every pour with sleeves to provide, or only the coming ones
+  if (!svSoonOn()) return sleevePins();
+  const out = soonPins(); out.forEach((o, i) => { o.n = i + 1; }); return out;
+}
 const sleeveRowText = o => o.group === 'svmiss' ? L(`${plural(o.idx.length, 'sleeve')} to check: the pour is cast while the register says pending`, `${cnt(o.idx.length, 'sleeve')} للتحقق: صُبّت الخرسانة والسجل يقول بانتظار التركيب`)
   : `${AR() ? cnt(o.idx.length, 'sleeve') : plural(o.idx.length, 'sleeve')}: ${sleeveSizes(o.idx)}`;
 function sleevePinText(o) {
@@ -1517,7 +1524,7 @@ function paint() {
   setStrClip(null); if (three.csleeves) three.csleeves.visible = false;
   if (S.mode === 'status') { const w = curWin(); S.next = { t: w.to + DAY, ids: new Set(lookAhead(w).map(x => x.a.id)) }; }
   sleeveStatus();
-  S.pins = sleeveOn() ? sleevePins() : weekOn() ? weekItems() : delayOn() ? delayItems() : changeOn() ? changeItems() : null;
+  S.pins = sleeveOn() ? svPins() : weekOn() ? weekItems() : delayOn() ? delayItems() : changeOn() ? changeItems() : null;
   S.pinMap = S.pins ? new Map(S.pins.map(o => [o.w.key, o])) : null;
   const solid = [], ghost = [];
   const counts = {};
@@ -1528,6 +1535,7 @@ function paint() {
     const ks = classOf(w), one = typeof ks === 'string', keyAt = j => one ? ks : ks[j];
     for (let j = 0; j < w.els.length; j++) { const k = keyAt(j); counts[k] = (counts[k] || 0) + 1; S.elKey.set(w.els[j], k); }
     const asked = (S.hl && S.hl.map.has(w.key)) || (S.focus && S.focus.has(w.key));
+    const soonPour = !S.hl && !S.focus && !S.legendFilter && svSoonOn() && S.pinMap.has(w.key); // "Coming up": the pours the sleeves go in
     if (w.wp && !S.wp && !asked) continue;
     if (!floorVisible(w.pkg) && !asked) continue;
     for (let j = 0; j < w.els.length; j++) {
@@ -1537,6 +1545,7 @@ function paint() {
       if (S.hl) vis = asked ? 1 : 2;
       else if (S.focus) vis = asked ? 1 : 2;
       else if (S.legendFilter) vis = S.legendFilter === key ? 1 : 2;
+      else if (soonPour) vis = 1;
       else vis = ghostKey ? (S.ghost ? 2 : 0) : 1;
       if (vis === 0) continue;
       const col = colorFor(key, defs), e = M.els[n];
@@ -1592,8 +1601,9 @@ function paintSleeves(counts, defs) {
   const mesh = three && three.sleeves; if (!mesh) return;
   const on = sleeveOn(); mesh.visible = on; SLV.shown = [];
   if (!on) return;
+  const only = svSoonOn() ? new Set((S.pins || []).flatMap(o => o.idx)) : null; // "Coming up": the other sleeves are hidden and not counted
   SLV.list.forEach((s, i) => {
-    const g = SV_GROUP[SLV.status[i]?.s];
+    const g = only && !only.has(i) ? null : SV_GROUP[SLV.status[i]?.s];
     if (g) counts[g] = (counts[g] || 0) + 1;
     const show = !!g && floorVisible(s.pour.split('/')[0]) && (!S.legendFilter || S.legendFilter === g) && (!S.focus || S.focus.has(s.pour));
     SLV.shown[i] = show;
@@ -2310,7 +2320,7 @@ function problemList() {
   if (late > 0) P.push({ sev: 'act', id: 'pb:late', view: 'delays', title: L(`Finish forecast ${plural(late, 'day')} late`, `الانتهاء المتوقع متأخر ${cnt(late, 'day', true)}`),
     text: L(`${fmtD(fin, true)} against the contract finish ${fmtD(bl, true)}. Done ${p2(k.actCum)} against ${p2(k.planCum)} planned.`, `${fmtD(fin, true)} مقابل ${fmtD(bl, true)} في الخطة. المنجز ${p2(k.actCum)} مقابل ${p2(k.planCum)} مخطط.`) });
   if (SLV.list.length) {
-    const pins = sleevePins(), miss = pins.filter(o => o.group === 'svmiss'), soon = pins.filter(o => o.group === 'svpend' && o.due != null && o.due <= W3.to);
+    const miss = sleevePins().filter(o => o.group === 'svmiss');
     if (miss.length) { const n = sum(miss, o => o.idx.length); P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`,
       text: L(`${listJoin(miss.map(o => itemLabel(o.w)))}: the concrete is cast, but sleeves.csv still says pending.`, `${listJoin(miss.map(o => itemLabel(o.w)))}: صُبّت الخرسانة وما زال sleeves.csv يقول بانتظار التركيب.`) }); }
   }
@@ -2320,10 +2330,10 @@ function problemList() {
 }
 // Coming up, not a problem: sleeves to fix before the pours of the next 3 weeks.
 function reminderList() {
-  const R = [], W3 = windows().three;
+  const R = [];
   if (SLV.list.length) {
-    const soon = sleevePins().filter(o => o.group === 'svpend' && o.due != null && o.due <= W3.to);
-    if (soon.length) { const n = sum(soon, o => o.idx.length); R.push({ sev: 'note', id: 'rm:svsoon', view: 'sleeves', title: AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${soon.length === 1 ? 'pour' : 'pours'}`,
+    const soon = soonPins();
+    if (soon.length) { const n = sum(soon, o => o.idx.length); R.push({ sev: 'note', id: 'rm:svsoon', view: 'sleeves', soon: true, title: AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${soon.length === 1 ? 'pour' : 'pours'}`,
       text: soon.slice(0, 3).map(o => L(`${itemLabel(o.w)}: ${plural(o.idx.length, 'sleeve')} before ${fmtD(o.due)}`, `${itemLabel(o.w)}: ${cnt(o.idx.length, 'sleeve')} قبل ${fmtD(o.due)}`)).join(L('; ', '؛ ')) + (soon.length > 3 ? L(`; and ${soon.length - 3} more pours`, `؛ و${soon.length - 3} صبات أخرى`) : '') + '.' }); }
   }
   return R;
@@ -2331,7 +2341,7 @@ function reminderList() {
 // The programme's own points (columns before their slab, odd dates, model items without an activity): for the planner.
 const plannerList = () => CHECKS.map(c => ({ sev: c.kind === 'info' ? 'note' : 'plan', id: c.id, title: c.title, text: c.text, keys: c.x, ctx: c.y, legend: c.legend, fix: c.fix || null, ey: L('Programme check', 'تدقيق البرنامج الزمني') }));
 const SEV = { act: () => L('Act now', 'يتطلب إجراءً الآن'), check: () => L('To check', 'للتحقق'), plan: () => L('For the planner', 'للمخطِّط'), note: () => L('Note', 'ملاحظة') };
-function pbOn(p) { return p.view === 'delays' ? delayOn() : p.view ? curView() === p.view : S.focusCheck === p.id; }
+function pbOn(p) { return p.view === 'delays' ? delayOn() : p.view ? curView() === p.view && (p.view !== 'sleeves' || !!p.soon === !!S.svSoon) : S.focusCheck === p.id; }
 function pbRow(p, open) {
   const on = pbOn(p);
   const btn = p.retry ? `<button class="btn sm" type="button" data-retry>${L('Try now', 'حاول الآن')}</button>`
@@ -2361,7 +2371,11 @@ function hlOf(p) { // a problem or programme check, in red on the model (and wha
 function showProblem(id) {
   const p = [...problemList(), ...plannerList(), ...reminderList()].find(x => x.id === id); if (!p) return;
   if (p.view === 'delays') { if (delayOn()) setView('three'); else toggleDelays(true); return; }
-  if (p.view) { setView(curView() === p.view ? 'three' : p.view); return; }
+  if (p.view) {
+    if (pbOn(p)) { setView('three'); return; }
+    if (p.view === 'sleeves') { if (sleeveOn()) setSvSoon(!!p.soon); else toggleSleeves(true, !!p.soon); return; }
+    setView(p.view); return;
+  }
   if (!p.keys?.length) return;
   if (S.focusCheck === p.id) { clearFocus(); return; }
   const wasCoord = coordOn(); if (wasCoord) S.mode = 'status'; // the coordination view has no programme colours
@@ -2390,6 +2404,10 @@ function renderStamp() {
   if (S.hl) t = head(esc(S.hl.ey || L('Programme check', 'تدقيق البرنامج الزمني')), esc(S.hl.label));
   else if (coordOn()) t = coordStampHead(head);
   else if (S.mode === 'time') t = `${head(L('4D timeline', 'الخط الزمني 4D'), `<span class="mono">${esc(fmtDW(S.t))}</span>`)}<small>${L(`Programme dates: recorded to ${esc(fmtD(DATA.dataDate))}, forecast after`, `تواريخ البرنامج الزمني: مسجّلة حتى ${esc(fmtD(DATA.dataDate))}، ومتوقعة بعده`)}</small>`;
+  else if (svSoonOn()) {
+    const pins = S.pins || [], n = sum(pins, o => o.idx.length);
+    t = `${head(L('MEP sleeves · coming up', 'جلب MEP · القادمة'), AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${pins.length === 1 ? 'pour' : 'pours'}`)}<small>${L(`Only the pours up to ${esc(fmtD(windows().three.to))}; the other sleeves are hidden`, `الصبات حتى ${esc(fmtD(windows().three.to))} فقط؛ باقي الجلب مخفية`)}</small>`;
+  }
   else if (sleeveOn()) {
     const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [];
     t = `${head(L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية'), L(`${plural(n, 'sleeve')} to provide`, `${cnt(n, 'sleeve')} للتركيب`))}<small>${L(`${SLV.list.length} round sleeves from the structural model, drawn larger than real size${pins.length ? `. Next pour: ${esc(fmtD(pins[0].due))}` : ''}`, `${SLV.list.length} جلبة دائرية من النموذج الإنشائي، مرسومة أكبر من حجمها الحقيقي${pins.length ? `. الصبة التالية: ${esc(fmtD(pins[0].due))}` : ''}`)}</small>`;
@@ -2430,10 +2448,10 @@ function renderLegend() {
   }
   if (coordOn()) { renderCoordLegend(); renderStamp(); return; }
   const defs = legendDefs();
-  $('#legTitle').textContent = sleeveOn() ? L('Focus: MEP sleeves', 'التركيز: جلب MEP') : weekOn() ? L(`Focus: ${curWin().name}`, `التركيز: ${curWin().name}`) : delayOn() ? L('Focus: top delays', 'التركيز: أكبر التأخيرات') : changeOn() ? L(`Focus: done since ${prevDate()}`, `التركيز: المنجز منذ ${prevDate()}`)
+  $('#legTitle').textContent = svSoonOn() ? L('Focus: sleeves for the coming pours', 'التركيز: جلب الصبات القادمة') : sleeveOn() ? L('Focus: MEP sleeves', 'التركيز: جلب MEP') : weekOn() ? L(`Focus: ${curWin().name}`, `التركيز: ${curWin().name}`) : delayOn() ? L('Focus: top delays', 'التركيز: أكبر التأخيرات') : changeOn() ? L(`Focus: done since ${prevDate()}`, `التركيز: المنجز منذ ${prevDate()}`)
     : { status: L('Site status colours', 'ألوان حالة الموقع'), pva: L('Plan vs actual colours', 'ألوان المخطط مقابل الفعلي'), time: L('Status on the chosen date', 'الحالة في التاريخ المختار') }[S.mode];
   $('#legNote').textContent = S.legendFilter ? L('tap again to show all', 'اضغط مرة أخرى لإظهار الكل') : L('tap a colour to show only those', 'اضغط على لون لإظهار عناصره فقط');
-  $('#legend').innerHTML = defs.filter(d => (S.counts?.[d.k] || 0) > 0 || ['built', 'notcast', 'next', 'none', 'ontrack', 'behind', 'notdue', 'dim', 'wkw1', 'wkw2', 'wkw3', 'svpend', 'svprov', 'svcast'].includes(d.k)).map(d => {
+  $('#legend').innerHTML = defs.filter(d => (S.counts?.[d.k] || 0) > 0 || !svSoonOn() && ['built', 'notcast', 'next', 'none', 'ontrack', 'behind', 'notdue', 'dim', 'wkw1', 'wkw2', 'wkw3', 'svpend', 'svprov', 'svcast'].includes(d.k)).map(d => {
     const n = S.counts?.[d.k] || 0;
     const sw = d.c === 'ghost' ? '<span class="sw ghost"></span>' : `<span class="sw" style="background:var(${d.c})"></span>`;
     return `<li role="button" tabindex="0" data-k="${d.k}" aria-pressed="${S.legendFilter === d.k}">${sw}<span>${esc(d.label)}</span></li>`;
@@ -2441,6 +2459,7 @@ function renderLegend() {
   const tabName = L('Summary', 'الملخص');
   const across = L(" Each work item fills in across the floor in step with its activities' %, so a part-done floor shows part of its elements done; which elements are done on site may differ.", ' يمتلئ كل بند عبر الدور بحسب نسبة إنجاز أنشطته، فيظهر الدور المنفّذ جزئياً بجزء من عناصره؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع.');
   $('#legHint').textContent = weekOn() && S.win === 'three' ? L(`Each piece of work takes the colour of the week its concrete is cast in, or the week it starts if it is not cast within these 3 weeks. Numbers on the model match the list in the ${tabName} tab.`, `يأخذ كل عمل لون الأسبوع الذي تُصب فيه خرسانته، أو أسبوع بدئه إن لم يُصب خلال هذه الأسابيع الثلاثة. الأرقام على النموذج تطابق القائمة في قسم «${tabName}».`)
+    : svSoonOn() ? L('Sleeves are drawn larger than real size so they can be seen. Only the sleeves for the pours of the next 3 weeks are shown, in the pours they go in; the numbers match the list. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. تظهر فقط جلب صبات الأسابيع الثلاثة القادمة، داخل الصبات التي تُركَّب فيها؛ والأرقام تطابق القائمة. اضغط على جلبة لعرض تفاصيلها.')
     : sleeveOn() ? L('Sleeves are drawn larger than real size so they can be seen. Numbers mark the pours that still have sleeves to confirm. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. الأرقام تشير إلى الصبات التي ما زالت فيها جلب بانتظار التأكيد. اضغط على جلبة لعرض تفاصيلها.')
     : pinsOn() ? L(`Numbers on the model match the list in the ${tabName} tab. Tap a number to see that work alone.`, `الأرقام على النموذج تطابق القائمة في قسم «${tabName}». اضغط على رقم لعرض ذلك العمل وحده.`) : {
     status: L(`From each activity's % complete in the programme${DATA.siteUsed.length ? ', updated with the site updates' : ''}.`, `من نسبة إنجاز كل نشاط في البرنامج الزمني${DATA.siteUsed.length ? '، مع تحديثات الموقع' : ''}.`) + across,
@@ -2657,7 +2676,8 @@ function renderSleeves() {
   box.hidden = false;
   const by = { pending: [], provided: [], cast: [], missed: [], notneeded: [] };
   SLV.status.forEach((st, i) => by[st.s].push(i));
-  const pins = sleevePins(), on = sleeveOn(), next = pins.find(o => o.group === 'svpend');
+  const soon = svSoonOn(), pins = svPins(), on = sleeveOn(), next = pins.find(o => o.group === 'svpend');
+  const sp = soon ? pins : soonPins(), nSoon = sum(sp, o => o.idx.length), W3 = windows().three;
   const n = k => by[k].length;
   const parts = [n('pending') && L(`${n('pending')} to provide before their pours`, `${n('pending')} للتركيب قبل صباتها`), n('provided') && L(`${n('provided')} provided`, `${n('provided')} مركّبة`),
     n('cast') && L(`${n('cast')} in concrete already cast`, `${n('cast')} في خرسانة مصبوبة`), n('missed') && L(`${n('missed')} to check`, `${n('missed')} للتحقق`), n('notneeded') && L(`${n('notneeded')} not needed`, `${n('notneeded')} غير مطلوبة`)].filter(Boolean);
@@ -2667,29 +2687,37 @@ function renderSleeves() {
   const byPour = k => { const g = new Map(); for (const i of by[k]) { const p = SLV.list[i].pour; g.set(p, [...(g.get(p) || []), i]); } return [...g].sort((a, b) => PKG[a[0].split('/')[0]].i - PKG[b[0].split('/')[0]].i); };
   const done = k => n(k) ? `<details class="more"><summary>${{ provided: L('Provided', 'مركّبة'), cast: L('In concrete already cast', 'في خرسانة مصبوبة'), notneeded: L('Not needed', 'غير مطلوبة') }[k]} (${n(k)})</summary><ul class="plain">${byPour(k).map(([p, xs]) => `<li>${esc(WORK[p] ? itemLabel(WORK[p]) : p)}: ${esc(sleeveSizes(xs))} <span class="svtags">${xs.map(i => `<i>${esc(SLV.list[i].id)}</i>`).join(' ')}</span></li>`).join('')}</ul></details>` : '';
   box.innerHTML = `<h2><span>${L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية')}</span><small>${L('builder work, from the structural model', 'أعمال الفتحات، من النموذج الإنشائي')}</small></h2>
-    <p class="sum">${L(`${SLV.list.length} round sleeves: ${esc(listJoin(parts))}.`, `${SLV.list.length} جلبة دائرية: ${esc(listJoin(parts))}.`)}${next ? ' ' + L(`Next: ${esc(itemLabel(next.w))}, ${plural(next.idx.length, 'sleeve')}${next.due != null ? ` before the pour on ${esc(fmtD(next.due, true))}` : ''}.`, `التالي: ${esc(itemLabel(next.w))}، ${cnt(next.idx.length, 'sleeve')}${next.due != null ? ` قبل الصب في ${esc(fmtD(next.due, true))}` : ''}.`) : ''}</p>
-    <div class="acts-row"><button class="btn" type="button" data-copy-sleeves>${L('Copy list', 'نسخ القائمة')}</button></div>
+    ${soon ? `<p class="sum">${L(`Coming up: ${plural(nSoon, 'sleeve')} to fix before the ${pins.length === 1 ? 'pour' : 'pours'} of the next 3 weeks, up to ${esc(fmtD(W3.to, true))}. The other sleeves are hidden.`, `قادم: ${cnt(nSoon, 'sleeve')} للتركيب قبل صبات الأسابيع الثلاثة القادمة، حتى ${esc(fmtD(W3.to, true))}. باقي الجلب مخفية.`)}</p>`
+    : `<p class="sum">${L(`${SLV.list.length} round sleeves: ${esc(listJoin(parts))}.`, `${SLV.list.length} جلبة دائرية: ${esc(listJoin(parts))}.`)}${next ? ' ' + L(`Next: ${esc(itemLabel(next.w))}, ${plural(next.idx.length, 'sleeve')}${next.due != null ? ` before the pour on ${esc(fmtD(next.due, true))}` : ''}.`, `التالي: ${esc(itemLabel(next.w))}، ${cnt(next.idx.length, 'sleeve')}${next.due != null ? ` قبل الصب في ${esc(fmtD(next.due, true))}` : ''}.`) : ''}</p>`}
+    <div class="acts-row">${nSoon ? `<button class="btn${soon ? ' on' : ''}" type="button" data-svsoon aria-pressed="${soon}">${soon ? L('Show all sleeves', 'إظهار كل الجلب') : L(`Only the coming pours (${nSoon})`, `الصبات القادمة فقط (${nSoon})`)}</button>` : ''}<button class="btn" type="button" data-copy-sleeves>${L('Copy list', 'نسخ القائمة')}</button></div>
     ${pins.length ? `<ul class="list">${pins.map(row).join('')}</ul>` : `<p class="empty">${L('No sleeves are waiting for a pour.', 'لا توجد جلب بانتظار الصب.')}</p>`}
-    ${done('provided')}${done('cast')}${done('notneeded')}
+    ${soon ? '' : done('provided') + done('cast') + done('notneeded')}
     ${SLV.problems.length ? `<ul class="probs">${SLV.problems.slice(0, 6).map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <p class="hint">${L('Sleeves are fixed with the formwork and steel, and checked before each pour. Mark them in <code>sleeves.csv</code> (date, sleeve, status, by, note): one line can name a sleeve (GF-07), a pour (GF/BEAM) or a floor (GF).', 'تُركَّب الجلب مع الشدات والحديد وتُفحص قبل كل صبة. سجّلها في <code>sleeves.csv</code> (date, sleeve, status, by, note): يمكن أن يذكر السطر جلبة (GF-07) أو صبة (GF/BEAM) أو دوراً (GF).')}${SLV.info?.rect ? ' ' + L(`The ${SLV.info.rect} rectangular openings are not included yet.`, `الفتحات المستطيلة (${SLV.info.rect}) غير مشمولة بعد.`) : ''}</p>`;
 }
 function sleevesText() {
-  const pins = sleevePins(); const cnts = k => SLV.status.filter(x => x.s === k).length;
-  const out = [L(`Al-Furaih Villa: MEP sleeves to provide before the pours, ${fmtD(localToday(), true)}`, `فيلا الفريح: جلب الأعمال الكهروميكانيكية المطلوب تركيبها قبل الصب، ${fmtD(localToday(), true)}`),
+  const soon = svSoonOn(), pins = svPins(); const cnts = k => SLV.status.filter(x => x.s === k).length;
+  const out = [soon ? L(`Al-Furaih Villa: MEP sleeves to fix before the coming pours (up to ${fmtD(windows().three.to, true)}), ${fmtD(localToday(), true)}`, `فيلا الفريح: جلب الأعمال الكهروميكانيكية المطلوب تركيبها قبل الصبات القادمة (حتى ${fmtD(windows().three.to, true)})، ${fmtD(localToday(), true)}`)
+    : L(`Al-Furaih Villa: MEP sleeves to provide before the pours, ${fmtD(localToday(), true)}`, `فيلا الفريح: جلب الأعمال الكهروميكانيكية المطلوب تركيبها قبل الصب، ${fmtD(localToday(), true)}`),
     L(`From the structural model (${SLV.list.length} round sleeves) and the programme of ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `, with site updates to ${fmtD(DATA.asOf, true)}` : ''}.`, `من النموذج الإنشائي (${SLV.list.length} جلبة دائرية) والبرنامج الزمني بتاريخ ${fmtD(DATA.dataDate, true)}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${fmtD(DATA.asOf, true)}` : ''}.`), ''];
   for (const o of pins) out.push(`${o.n}. ${itemLabel(o.w)}: ${o.due != null ? L(`pour ${fmtD(o.due)}, `, `الصب ${fmtD(o.due)}، `) : ''}${sleeveRowText(o)}: ${o.idx.map(i => SLV.list[i].id).join(L(', ', '، '))}`);
   if (!pins.length) out.push(L('No sleeves are waiting for a pour.', 'لا توجد جلب بانتظار الصب.'));
-  out.push('', L(`Provided: ${cnts('provided')}. In concrete already cast: ${cnts('cast')}.`, `مركّبة: ${cnts('provided')}. في خرسانة مصبوبة: ${cnts('cast')}.`));
+  if (!soon) out.push('', L(`Provided: ${cnts('provided')}. In concrete already cast: ${cnts('cast')}.`, `مركّبة: ${cnts('provided')}. في خرسانة مصبوبة: ${cnts('cast')}.`));
   if (SLV.info?.rect) out.push(L(`The ${SLV.info.rect} rectangular openings are not included yet.`, `الفتحات المستطيلة (${SLV.info.rect}) غير مشمولة بعد.`));
   out.push('', L(`5D view: ${shareUrl()}`, `رابط النموذج: ${shareUrl()}`));
   return out.join('\n');
 }
-function toggleSleeves(on = !S.sleeveFocus) {
-  S.sleeveFocus = on; S.selSleeve = -1;
+function toggleSleeves(on = !S.sleeveFocus, soon = false) {
+  S.sleeveFocus = on; S.svSoon = on && soon; S.selSleeve = -1;
   if (on) { S.mode = 'status'; S.weekFocus = false; S.changeFocus = false; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; S.sel = -1; play(false); }
   renderAll(); if (on) setPanelTab('sum', { keepScroll: true });
   if (on) { const ps = SLV.list.filter((s, i) => SLV.shown[i]).map(s => s.p3); if (ps.length) flyToBox(ps); showStage(); }
+}
+function setSvSoon(on) { // in the sleeve view: only the sleeves for the coming pours, or all of them again
+  S.svSoon = on; S.selSleeve = -1; S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.legendFilter = null;
+  paint(); rerenderLists(); saveHash();
+  const ps = SLV.list.filter((s, i) => SLV.shown[i]).map(s => s.p3); if (ps.length) flyToBox(ps);
+  showStage();
 }
 function renderFloors() {
   $('#floors').innerHTML = [{ k: 'ALL', name: 'All', note: 'The whole structure', ar: 'الكل', noteAr: 'الهيكل كاملاً' }, ...[...PKGS].reverse()].map(p => `<button type="button" data-floor="${p.k}" aria-pressed="${S.floor === p.k}" title="${esc(pNote(p))}">${esc(pName(p))}</button>`).join('');
@@ -3398,6 +3426,7 @@ function viewHash() {
   if (S.only) p.set('only', '1');
   if (delayOn()) p.set('focus', 'delays');
   if (sleeveOn() && S.selSleeve >= 0) p.set('sv', SLV.list[S.selSleeve].id);
+  if (svSoonOn()) p.set('soon', '1');
   if (S.mode === 'time' && S.t != null) p.set('date', isoDay(S.t));
   if (coordOn() && S.strSee) p.set('see', '1');
   if (coordOn() && S.cSlvOff) p.set('sl', '0');
@@ -3420,7 +3449,7 @@ function readHash() { // returns the camera to restore, if any
   const v = ['site', 'next', 'three', 'done', 'sleeves', 'pva', 'time', 'coord', 'cost'].includes(p.get('view')) ? p.get('view') : old || 'three';
   S.mode = ['pva', 'time', 'coord', 'cost'].includes(v) ? v : 'status';
   S.weekFocus = v === 'next' || v === 'three'; S.win = v === 'next' ? 'next' : 'three';
-  S.delayFocus = fo === 'delays' && S.mode === 'pva'; S.changeFocus = v === 'done'; S.sleeveFocus = v === 'sleeves';
+  S.delayFocus = fo === 'delays' && S.mode === 'pva'; S.changeFocus = v === 'done'; S.sleeveFocus = v === 'sleeves'; S.svSoon = S.sleeveFocus && p.get('soon') === '1';
   S.strSee = p.get('see') === '1'; S.cSlvOff = p.get('sl') === '0'; S.mepOff = new Set((p.get('off') || '').split('.').filter(k => /^(MDR|MWS|MHV|ELP|ELC)$/.test(k)));
   if (PKG[p.get('floor')]) S.floor = p.get('floor');
   S.only = p.get('only') === '1'; $('#tOnly').checked = S.only;
@@ -3483,6 +3512,7 @@ function bind() {
     if (t.closest('button[data-delays]')) { toggleDelays(); return; }
     if (t.closest('button[data-changes]')) { setView('done'); return; }
     if (t.closest('button[data-copy-week]')) { if (!PREV || PREV.forDate !== DATA.dataDate) await loadPrev(); const ok = await copyText(weeklyText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
+    if (t.closest('button[data-svsoon]')) { setSvSoon(!S.svSoon); return; }
     if (t.closest('button[data-copy-sleeves]')) { const ok = await copyText(sleevesText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
     if (t.closest('button[data-copy-delays]')) { const ok = await copyText(delaysText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
     if (t.closest('[data-retry]')) { e.preventDefault(); toast(L('Trying the programme again…', 'جارٍ إعادة محاولة قراءة البرنامج الزمني…')); refresh(true); return; }
