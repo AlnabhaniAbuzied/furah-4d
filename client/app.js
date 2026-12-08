@@ -235,7 +235,10 @@ function prep(P, prevP) {
 // % complete of an activity at day t: actual up to the data date, then the forecast dates
 function valueAt(a, t) {
   const dd = D.dd;
-  if (a.act >= 100) { const e = Math.max(a.s + DAY / 2, Math.min(a.f + DAY, dd)); return t >= e ? 100 : t <= a.s ? 0 : 100 * (t - a.s) / (e - a.s); }
+  if (a.act >= 100) { // done: complete by the data date at the latest (also when it started on that day)
+    const e = Math.min(dd, Math.max(a.s + DAY / 2, a.f + DAY)), s0 = Math.min(a.s, e - DAY / 2);
+    return t >= e ? 100 : t <= s0 ? 0 : 100 * (t - s0) / (e - s0);
+  }
   if (t <= dd) { if (a.act <= 0) return 0; if (t >= dd) return a.act; if (t <= a.s) return 0; return a.act * (t - a.s) / (dd - a.s); }
   const s = Math.max(a.s, dd), e = Math.max(s + DAY, a.f + DAY);
   if (t >= e) return 100;
