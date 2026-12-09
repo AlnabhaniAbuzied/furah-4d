@@ -29,7 +29,7 @@ const LAST_GOOD_KEY = 'fur4d.lastGood'; // the last programme data read successf
 const PREV_KEY = 'fur4d.prev';          // the programme of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v14';
+const VERSION = 'v15';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -153,6 +153,9 @@ const WORK = {
   'SB/WTF': { name: 'Water tank and pump room raft', acts: [SB(26), SB(27), SB(28), SB(29)] },
   'SB/WTW': { name: 'Water tank and pump room walls', acts: [SB(30), SB(31), SB(32), SB(33)] },
   'SB/WTS': { name: 'Water tank and pump room slabs', acts: [SB(34), SB(35), SB(36), SB(37)] },
+  'SB/SPF': { name: 'Sump pit raft', acts: [SB(42), SB(43), SB(44), SB(45)] }, // v15, plan revision 4: the sump pit has its own activities
+  'SB/SPW': { name: 'Sump pit walls', acts: [SB(42), SB(43), SB(44), SB(45)] },
+  'SB/SPS': { name: 'Sump pit cover slab', acts: [SB(46), SB(47), SB(48), SB(49)] },
   'SB/MH': { name: 'Manhole', acts: [SB(38), SB(39), SB(40), SB(41)] },
   'SB/WP': { name: 'Basement waterproofing membrane', acts: [A('SB.THE.02')], wp: true },
   'SB/WPPL': { name: 'Manhole and planter waterproofing', acts: [A('SB.THE.04')], wp: true },
@@ -166,18 +169,21 @@ const WORK = {
   'RF/BEAM': { name: 'Beams at roof level', acts: range('RF', 5, 8) },
   'RF/SLAB': { name: 'Solid slabs at roof level', acts: range('RF', 9, 12) },
   'RF/HRD': { name: 'Hordi slab at roof level', acts: range('RF', 13, 16) },
-  'RF/BLK': { name: 'Siporex blocks in the roof hordi slab', acts: [SP('RF', 13)] }, // laid on the hordi formwork: the roof has no blocks activity of its own
+  'RF/BLK': { name: 'Siporex blocks in the roof hordi slab', acts: [SP('RF', 21)] }, // v15, plan revision 4: SP.RF.21, laid the day after the roof hordi formwork starts
   'RF/PAR': { name: 'Roof parapet', acts: range('RF', 17, 20) },
   '2ND/WPPL': { name: 'Planter waterproofing at L02', acts: [], wp: true, out: true }, // a finish, outside the structural programme
 };
 // Model groups put right on 8 Dec 2026 (v13): the 180 mm slab at +2.45 between L00 and L01 goes with the beams there;
 // the beams under the stair landings go with their stairs; the planter membranes at L02 (floor and walls) are one group.
 const REGROUP = { 5019836: 'GF/UB', 5148990: 'GF/STR', 5148998: '1ST/STR' };
-const groupOf = e => REGROUP[e.id] || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
+// v15, plan revision 4: the sump pit elements (type "... (SUMP PIT)", exported under the water tank groups) follow SB.CW.42-49.
+const SUMP = { 'SB/WTF': 'SB/SPF', 'SB/WTW': 'SB/SPW', 'SB/WTS': 'SB/SPS' };
+const groupOf = e => REGROUP[e.id] || (SUMP[e.w] && /SUMP PIT/i.test(e.t || '') ? SUMP[e.w] : null) || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
 const WORK_AR = {
   'SB/PCC': 'خرسانة النظافة تحت الأساسات', 'SB/FND': 'أساس اللبشة', 'SB/BLKF': 'حماية أطراف اللبشة وطبقة التسوية', 'SB/GB': 'الميدات',
   'SB/SWALL': 'الجدران الاستنادية للقبو', 'SB/BLKW': 'بلوك حماية جدران القبو', 'SB/SOG': 'البلاطة الأرضية', 'SB/RAMP': 'المنحدر',
   'SB/WTF': 'لبشة خزان المياه وغرفة المضخات', 'SB/WTW': 'جدران خزان المياه وغرفة المضخات', 'SB/WTS': 'بلاطات خزان المياه وغرفة المضخات',
+  'SB/SPF': 'لبشة حفرة التجميع (السمب)', 'SB/SPW': 'جدران حفرة التجميع (السمب)', 'SB/SPS': 'بلاطة غطاء حفرة التجميع (السمب)',
   'SB/MH': 'غرفة التفتيش', 'SB/WP': 'غشاء العزل المائي للقبو', 'SB/WPPL': 'عزل غرفة التفتيش وأحواض الزراعة',
   'B1/COL': 'أعمدة القبو من B00 إلى L00', 'B1/RBM': 'كمرات المنحدر', 'B1/WALL': 'جدران القبو وبئر المصعد من B00 إلى L00', 'B1/RSLB': 'بلاطة المنحدر', 'B1/STR': 'درج القبو',
   'RF/COL': 'جدران المصعد فوق السطح', 'RF/BEAM': 'كمرات منسوب السطح', 'RF/SLAB': 'بلاطات مصمتة منسوب السطح', 'RF/HRD': 'بلاطة هوردي منسوب السطح',

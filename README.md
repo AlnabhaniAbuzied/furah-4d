@@ -4,6 +4,14 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+## v15, 9 Dec 2026: revision 4 of the plan
+
+- Runs on revision 4 of the floor-order plan (approved by Nabhani on 9 Dec): forecast finish 23 Feb 2027, 4 working days after the 17 Feb contract finish (revision 2: 24 Feb).
+- The sump pit has its own activities now: its raft and walls follow SB.CW.42 to 45 and its cover slab SB.CW.46 to 49 (all finished Sep to Oct 2026). Their cost (SAR 9,187) moved out of the water tank activities SB.CW.26 to 37 by model volume; the total is unchanged.
+- The roof hordi Siporex blocks follow their own activity, SP.RF.21 (24 Jan 2027), not the roof hordi formwork.
+- Last week's file (3 Dec) holds the sump pit activities at 100% with the same costs, so What changed this week compares like with like.
+- Handover: the test records now run alongside demobilization (GE.HND.06 20 Feb); the ramp formwork removals move to 12 and 13 Dec.
+
 ## v14, 8 Dec 2026: revision 2 of the plan, and what sets the finish date
 
 - **The 5D now runs on revision 2 of the floor-order plan** (data date 8 Dec 2026). Nabhani, 8 Dec 2026: the slab formwork stays in 14 working days after each pour, on every slab. The forecast finish is **24 Feb 2027**, 7 days (5 working days) after the contract finish of 17 Feb; v13 showed 14 Feb. Pours are 2 to 3 days earlier than in v13: beams and slab between L00 and L01 on 19 Dec, L01 on 29 Dec, L02 on 14 Jan, the roof on 27 Jan. Slab formwork removals are later: 5 Jan between L00 and L01, 16 to 19 Jan at L01, 1 to 3 Feb at L02 and 14 to 15 Feb at the roof. Handover runs 16 to 24 Feb. Progress, cost (SAR 1,974,341) and the plan % are unchanged.
