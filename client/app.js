@@ -221,6 +221,9 @@ function prep(P, prevP) {
   const sump = byId.has(SB(42)), sumpBase = [SB(42), SB(43), SB(44), SB(45)];
   WORK['SB/SPF'].acts = sump ? sumpBase : WORK['SB/WTF'].acts; WORK['SB/SPW'].acts = sump ? sumpBase : WORK['SB/WTW'].acts;
   WORK['SB/SPS'].acts = sump ? [SB(46), SB(47), SB(48), SB(49)] : WORK['SB/WTS'].acts;
+  // from revision 4 the roof hordi blocks have an activity of their own (SP.RF.21), as on the floors below (SP.xx.14);
+  // before that they went up with the roof hordi formwork (SP.RF.13)
+  WORK['RF/BLK'].acts = byId.has(SP('RF', 21)) ? [SP('RF', 21)] : [SP('RF', 13)];
   const total = sum(acts, a => a.cost);
   const start = Math.min(...acts.map(a => Math.min(a.s, a.tS)));
   const finish = Math.max(...acts.map(a => a.f)), tFinish = Math.max(...acts.map(a => a.tF));
@@ -862,7 +865,8 @@ function renderHero() {
     const groups = groupLines(done);
     if (groups.length) news += `<div><b>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما أُنجز منذ ${fmtD(D.prev.dd)}`))}</b><ul>${groups.slice(0, 4).map(g => `<li><span><b style="font-weight:500">${esc(msShort(MSK[g.ms]))}</b> · ${esc(g.part)}${g.stages ? ` <span style="color:var(--faint)">(${esc(g.stages)})</span>` : ''}</span></li>`).join('')}${groups.length > 4 ? `<li><span>${esc(L(`and ${groups.length - 4} more`, `و${groups.length - 4} أعمال أخرى`))}</span></li>` : ''}</ul></div>`;
   }
-  if (D.rev && D.rev.date != null && D.rev.date <= D.dd && D.rev.date > (D.prev?.dd ?? D.dd - 7 * DAY))
+  // a revision made since the last update is news, also when it is dated after the data date (issued the next day)
+  if (D.rev && D.rev.date != null && D.rev.date > (D.prev?.dd ?? D.dd - 7 * DAY))
     news += `<div><b>${esc(revLead(false))}</b><ul><li class="n"><span>${esc(revNote())}</span></li></ul></div>`;
   $('#since').innerHTML = news;
 }
