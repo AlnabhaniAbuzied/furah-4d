@@ -14,6 +14,7 @@ two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the
 - `../model.json`: the structural model, shared with the team 4D/5D (same work item codes, `w`).
   The export files the sump pit with the water tank; the page gives it work items of its own (`SB/SPF`, `SB/SPW`,
   `SB/SPS`), built by the sump pit activities `SB.CW.42` to `.49` once the programme has them (plan revision 3).
+  The roof hordi blocks (`RF/BLK`) follow `SP.RF.21` once the programme has it (plan revision 4), else `SP.RF.13`.
 - `photos.json`: site photos per milestone (see below).
 
 ## The seven parts (the whole programme, SAR 1,974,341)
@@ -37,8 +38,8 @@ earlier", "1 day later"); the handover is set against the original programme dat
 the day a casting activity finishes.
 
 When `programme.json` carries a revision (`meta.revisionDate`, `meta.revisionNote`, `meta.revisionNoteAr`), the page
-shows that one line to the client: under the key figures while the revision is newer than the last update, and under
-the handover dates. Keep the note client-safe: one plain sentence, no names.
+shows that one line to the client: under the key figures while the revision is newer than the last update (also when
+it is dated after the data date), and under the handover dates. Keep the note client-safe: one plain sentence, no names.
 
 ## The building site (illustrative)
 `site.js` draws the site round the model: hoarding, cabins, materials, a tower crane, an excavator, trucks and
