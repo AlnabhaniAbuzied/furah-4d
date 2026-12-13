@@ -154,20 +154,67 @@ export function createSite(opt) {
       if (front === 'z1') house(x0 + o, x1 - o, z0 + o, z1 - s, floors); else house(x0 + o, x1 - o, z0 + s, z1 - o, floors);
     };
     const D = PL.maxZ - PL.minZ, Wd = 22;
-    // beside us on our street (east on the left, west on the right), and the row behind
-    plot(PL.minX - W - Wd, PL.minX - W, PL.minZ, PL.maxZ, N.east ?? 2);
-    plot(PL.maxX + W, PL.maxX + W + Wd, PL.minZ, PL.maxZ, N.west ?? 2);
-    plot(PL.minX - W - 2 * Wd, PL.minX - W - Wd, PL.minZ, PL.maxZ, 2, 'z1', [1]);
-    plot(PL.maxX + W + Wd, PL.maxX + W + 2 * Wd, PL.minZ, PL.maxZ, 2, 'z1', [3]);
-    plot(PL.minX, PL.maxX, PL.minZ - W - D, PL.minZ - W, N.rear ?? 2, 'z0');
-    plot(PL.minX - W - Wd, PL.minX - W, PL.minZ - W - D, PL.minZ - W, 2, 'z0', [0]);
-    plot(PL.maxX + W, PL.maxX + W + Wd, PL.minZ - W - D, PL.minZ - W, 2, 'z0', [0]);
-    // across the street, either side of the side street (its corners cut back at the splays)
-    if (SS) {
-      const zb = zS + D;
-      walls([[SS.l, zS], [SS.x0, zS + SS.dl], [SS.x0, zb], [SS.l - Wd, zb], [SS.l - Wd, zS]]); house(SS.l - Wd + 2, SS.x0 - 2.5, zS + 3, zb - 2, 2);
-      walls([[SS.r + Wd, zS], [SS.r + Wd, zb], [SS.x1, zb], [SS.x1, zS + SS.dr], [SS.r, zS]]); house(SS.x1 + 2.5, SS.r + Wd - 2, zS + 3, zb - 2, 2);
-      plot(SS.l - 2 * Wd - W, SS.l - Wd - W, zS, zb, 2, 'z0'); plot(SS.r + Wd + W, SS.r + 2 * Wd + W, zS, zb, 2, 'z0');
+    if (CX.blocks && CX.blocks.length) massing(CX.blocks, CX.roads || []); // the real surroundings, when the page has them
+    else {
+      // beside us on our street (east on the left, west on the right), and the row behind
+      plot(PL.minX - W - Wd, PL.minX - W, PL.minZ, PL.maxZ, N.east ?? 2);
+      plot(PL.maxX + W, PL.maxX + W + Wd, PL.minZ, PL.maxZ, N.west ?? 2);
+      plot(PL.minX - W - 2 * Wd, PL.minX - W - Wd, PL.minZ, PL.maxZ, 2, 'z1', [1]);
+      plot(PL.maxX + W + Wd, PL.maxX + W + 2 * Wd, PL.minZ, PL.maxZ, 2, 'z1', [3]);
+      plot(PL.minX, PL.maxX, PL.minZ - W - D, PL.minZ - W, N.rear ?? 2, 'z0');
+      plot(PL.minX - W - Wd, PL.minX - W, PL.minZ - W - D, PL.minZ - W, 2, 'z0', [0]);
+      plot(PL.maxX + W, PL.maxX + W + Wd, PL.minZ - W - D, PL.minZ - W, 2, 'z0', [0]);
+      // across the street, either side of the side street (its corners cut back at the splays)
+      if (SS) {
+        const zb = zS + D;
+        walls([[SS.l, zS], [SS.x0, zS + SS.dl], [SS.x0, zb], [SS.l - Wd, zb], [SS.l - Wd, zS]]); house(SS.l - Wd + 2, SS.x0 - 2.5, zS + 3, zb - 2, 2);
+        walls([[SS.r + Wd, zS], [SS.r + Wd, zb], [SS.x1, zb], [SS.x1, zS + SS.dr], [SS.r, zS]]); house(SS.x1 + 2.5, SS.r + Wd - 2, zS + 3, zb - 2, 2);
+        plot(SS.l - 2 * Wd - W, SS.l - Wd - W, zS, zb, 2, 'z0'); plot(SS.r + Wd + W, SS.r + 2 * Wd + W, zS, zb, 2, 'z0');
+      }
+    }
+    // The real surroundings (opt.context.blocks and .roads, v3.1): every plot round ours with its boundary wall and
+    // its house (an outline pushed up floors x 3.6 m, a parapet, a stair room on the roof), and the streets between
+    // them. Merged into a few meshes, one per colour, so the many plots stay light on phones.
+    function massing(blocks, roads) {
+      const parts = { wall: [], body: [], top: [], annex: [] };
+      const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), V = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+      const path = (pts, p) => { pts.forEach((v, i) => (i ? p.lineTo(v[0], -v[1]) : p.moveTo(v[0], -v[1]))); p.closePath(); return p; };
+      const flatGeo = g => { const n = g.index ? g.toNonIndexed() : g; if (n !== g) g.dispose(); return n; };
+      const extrude = (pts, y, h) => { const g = new THREE.ExtrudeGeometry(path(pts, new THREE.Shape()), { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(0, y, 0); return flatGeo(g); };
+      const inside = (pts, x, z) => { let c = false; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) { const a = pts[i], b = pts[j]; if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+      for (const b of blocks) {
+        const P = b.plot || [];
+        for (let i = 0; i < P.length; i++) {
+          const p = P[i], q = P[(i + 1) % P.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (len < 0.3) continue;
+          M4.compose(V.set((p[0] + q[0]) / 2, g0 + WH / 2, (p[1] + q[1]) / 2), Q.setFromAxisAngle(UP, -Math.atan2(q[1] - p[1], q[0] - p[0])), ONE);
+          parts.wall.push(flatGeo(new THREE.BoxGeometry(len, WH, W)).applyMatrix4(M4));
+        }
+        const H = b.house;
+        if (!H || H.length < 3) continue;
+        const h = (b.floors || 2) * 3.6, y0 = g0 + 0.3;
+        parts.body.push(extrude(H, y0, h)); parts.top.push(extrude(H, y0 + h, 0.9));
+        const xs = H.map(v => v[0]), zs = H.map(v => v[1]), ax = (Math.min(...xs) + Math.max(...xs)) / 2, az = (Math.min(...zs) + Math.max(...zs)) / 2;
+        if (inside(H, ax, az)) {
+          const w = Math.min(6, (Math.max(...xs) - Math.min(...xs)) * 0.35), d = Math.min(5, (Math.max(...zs) - Math.min(...zs)) * 0.35);
+          parts.annex.push(flatGeo(new THREE.BoxGeometry(w, 3.2, d)).applyMatrix4(M4.makeTranslation(ax, y0 + h + 1.6, az)));
+        }
+      }
+      const merge = list => { // position and normal of non-indexed geometries, end to end
+        const n = list.reduce((s, g) => s + g.getAttribute('position').array.length, 0), pos = new Float32Array(n), nor = new Float32Array(n);
+        let o = 0;
+        for (const g of list) { pos.set(g.getAttribute('position').array, o); nor.set(g.getAttribute('normal').array, o); o += g.getAttribute('position').array.length; g.dispose(); }
+        const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(pos, 3)); m.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return m;
+      };
+      for (const [k, color] of [['wall', NB.wall], ['body', NB.house], ['top', NB.top], ['annex', NB.annex]]) {
+        if (parts[k].length) ctxG.add(withEdges(shadow(new THREE.Mesh(merge(parts[k]), mat(color)))));
+      }
+      const rg = roads.filter(r => r.o && r.o.length > 2).map(r => {
+        const s = path(r.o, new THREE.Shape());
+        for (const h of r.h || []) if (h.length > 2) s.holes.push(path(h, new THREE.Path()));
+        const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); return flatGeo(g);
+      });
+      if (rg.length) { const m = shadow(new THREE.Mesh(merge(rg), mat(C.street)), false, true); m.position.y = g0 + 0.015; terrain.add(m); }
     }
   }
 

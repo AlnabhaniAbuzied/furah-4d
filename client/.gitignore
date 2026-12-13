@@ -1,2 +1,5 @@
 data/arc.json
 private/
+data/context.json
+data/renders.json
+data/renders/

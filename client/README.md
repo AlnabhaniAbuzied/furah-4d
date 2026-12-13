@@ -65,7 +65,8 @@ backfill round the basement, so it is shown over the 10 days before the manhole 
 The site is the real plot from the survey (13 Dec 2026), `SURVEY` in `app.js`, in the model's own metres (local
 only: no coordinates, owner, plot or plan numbers on the page or in this repository): the 22.0 x 25.5 m plot with the
 basement dug to its boundaries, the 15 m street with 2 m pavements, the side street that ends opposite (a T-junction),
-and the three neighbours behind their boundary walls (2 floors and a roof annex each until the floors are confirmed).
+and the three neighbours behind their boundary walls (3 floors beside, 2 behind, from the site photos and renders,
+until the floors are confirmed).
 The street side faces N25.5°W; the compass (bottom corner of the 3D) turns with the view. On the real plot there is
 no room for the cabins and no tower crane is shown (concrete by pump) until the site set-up is confirmed.
 
@@ -73,6 +74,13 @@ Slab formwork: props with timber bearers stand under each suspended slab (the fl
 the ramp slab) from the slab's formwork activity to its formwork removal activity, on a 1.5 m grid down to the floor
 below (`buildProps` in `app.js`). While a floor's concrete is all cast and only its formwork removal is left, the
 label on the model reads "Formwork in place" with the date it comes out.
+
+The real surroundings (v3.1): every plot round the villa, with its boundary wall and its house (an outline pushed up
+3.6 m a floor, a parapet and a stair room on the roof), and the streets between the plots, come from a private file
+(`context.json`: the open map outlines in the model's metres, the three neighbours' houses traced from the satellite
+picture). They show where the villa is, so the page fetches them only when `data/releases.json` names them
+(`"siteContext": "<file>"`), and they are published only behind the client code, like the design. Without them the
+site keeps its plain neighbours. The script that makes the file is kept with the project files.
 
 ## Final look
 The villa as designed, from the architectural Revit model, on the same site without the works: stone cladding with
@@ -86,6 +94,16 @@ from the export of the ARC model (an export script kept with the project files, 
 STR model). The page fetches it only when `data/releases.json` names it (`"finalLook": "<file>"`, kept by
 `release.py`); until the client code encrypts it, it stays out of this repository (`client/.gitignore`) and the page
 shows no Final look.
+
+## The design's pictures (renders)
+The approved renders (outside and inside) come from a private list, `renders.json` (`{ "renders": [{ "f": "living-1",
+"kind": "in", "en": "Living room", "ar": "غرفة المعيشة" }], "intro": ["outside-day", ...] }`, pictures at
+`data/renders/<f>.jpg`, about 2000 px, and `<f>-s.jpg`, about 720 px), named by `data/releases.json` as
+`"renders": "<file>"`; private like the design. They give:
+- an intro on entry: the first visit after each update (and `#intro=1`), about 8 s: the villa outside with the name and
+  the update, a few rooms, the progress figure over the villa at dusk; Skip or Esc ends it. Then the structure builds up
+  from the first day to the progress date (3.5 s). Reduced motion keeps the pictures still.
+- in the Final look, a strip of the pictures that opens them full screen, marked "From the design, not a photo".
 
 ## Site photos
 Put the pictures in `photos/` and list them in `photos.json`:

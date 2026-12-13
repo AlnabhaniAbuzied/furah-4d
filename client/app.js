@@ -9,12 +9,18 @@
    v3 (13 Dec 2026): the site is the real plot from the survey (SURVEY: plot, street, side street opposite, planters;
    local metres only), a compass, and the Final look (final.js): the villa as designed, from the architectural model
    (named by releases.json as finalLook; it is the client's design, so it is published only behind the client's code), with a slider from
-   today's structure to the finished villa. */
+   today's structure to the finished villa.
+   v3.1 (13 Dec 2026): the real surroundings, when releases.json names them (siteContext): every plot round the villa
+   with its wall and house, and the streets between them. They show where the villa is, so, like the design, they are
+   published only behind the client's code; without them the site keeps its plain neighbours.
+   The design's pictures (renders.json, named by releases.json as renders; private the same way): a short intro on the
+   first visit after each update (the villa outside, a few rooms, the progress), with Skip, then the structure builds up
+   to today; and in the Final look a strip of the pictures that opens them full screen. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSite } from './site.js';
 
-const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json', arc: null, // arc: the Final look's model, when releases.json names it
+const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json', arc: null, context: null, renders: null, // arc: the Final look's model, context: the surroundings, renders: the design's pictures, when releases.json names them
   programme: '../programme.json', prev: '../programme-prev.json', teamModel: '../model.json' }; // the team 5D's files: used only while the page has no release
 const MODEL_BYTES = 1065108; // the team model.json; a release says the size of its own copy (modelBytes)
 let modelExpect = MODEL_BYTES;
@@ -28,7 +34,7 @@ const SURVEY = {
   plot: { x0: -21.88, x1: 0.12, y0: 0, y1: 25.5 },
   street: { pavement: 2, carriage: 11, width: 15 },
   side: { x0: -18.61, x1: -4.17, l: -20.83, r: -0.54, dl: 2.02, dr: 3.45 },
-  floors: { east: 2, west: 2, rear: 2 },  // the neighbours' floors above the ground floor (from the site photos; to confirm)
+  floors: { east: 3, west: 3, rear: 2 },  // the neighbours' storeys (from the site photos and the renders; to confirm)
   trees: [{ X: -8.43, Y: 2.85, Z: 0.11, kind: 'tree' }, { X: -14.8, Y: 1.3, Z: -0.03, kind: 'palm' }, { X: -13.2, Y: 1.4, Z: -0.03, kind: 'palm' }, { X: -19.5, Y: 2.8, Z: -0.33, kind: 'palm' }],
 };
 const NORTH = { x: -0.42988, z: 0.90288 }; // true north in the scene (x, z), from the model's survey point
@@ -383,7 +389,7 @@ function elemWhen(n) { // the day an element starts and the day it is built, fro
 
 /* ---------- state ---------- */
 const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0, final: false, reveal: 1 };
-let three = null, site = null, PHOTOS = [], FIN = null; // FIN: the Final look (final.js), once data/arc.json is there
+let three = null, site = null, PHOTOS = [], FIN = null, CTX = null, RENDERS = [], RINTRO = []; // FIN: the Final look (final.js), once data/arc.json is there; CTX: the surroundings; RENDERS: the design's pictures
 
 /* ---------- three.js scene ---------- */
 const css = (() => { let probe = null; return v => { if (!probe) { probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe); } probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }; })();
@@ -409,7 +415,15 @@ function siteContext() { // SURVEY in the scene's metres (x = X - cx, z = -Y - c
       pavement: St.pavement, carriage: St.carriage, street: St.width, floors: SURVEY.floors,
       side: { x0: sx(Sd.x0), x1: sx(Sd.x1), l: sx(Sd.l), r: sx(Sd.r), dl: Sd.dl, dr: Sd.dr },
       trees: SURVEY.trees.map(t => ({ x: sx(t.X), z: sz(t.Y), y: t.Z, kind: t.kind })),
+      ...(CTX && Array.isArray(CTX.blocks) ? surroundings(sx, sz) : {}),
     },
+  };
+}
+function surroundings(sx, sz) { // data/context.json (model metres) in the scene; the three neighbours take their storeys from SURVEY
+  const pts = a => (Array.isArray(a) ? a.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])).map(p => [sx(+p[0]), sz(+p[1])]) : []);
+  return {
+    blocks: CTX.blocks.map(b => ({ plot: pts(b.plot), house: pts(b.house), floors: clamp(+(SURVEY.floors[b.side] ?? b.floors) || 2, 1, 8) })),
+    roads: (Array.isArray(CTX.roads) ? CTX.roads : []).map(r => ({ o: pts(r.o), h: (Array.isArray(r.h) ? r.h : []).map(pts) })),
   };
 }
 function initThree() {
@@ -1233,8 +1247,11 @@ function preparePrint() { // the printed page gets a still of the model (a WebGL
 function renderStamp() {
   const st = $('#stamp'); if (!D) return;
   if (S.final) {
-    st.innerHTML = `<span class="ey">${esc(L('Final look', 'الشكل النهائي'))}</span><b>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</b><span class="s2">${esc(L('From the architectural design. Materials and colours may still change.', 'من التصميم المعماري. قد تتغير المواد والألوان.'))}</span><button class="x" type="button">${esc(L('Back to progress', 'العودة إلى الإنجاز'))}</button>`;
+    const n = RENDERS.length, shown = n > 5 ? 4 : n;
+    const strip = n ? `<div class="rnd"><span>${esc(L('Inside and out, from the design', 'من الداخل والخارج، من التصميم'))}</span><div>${RENDERS.slice(0, shown).map((r, i) => `<button type="button" data-i="${i}" style="background-image:url('${r.thumb}')" aria-label="${esc(renderName(r))}" title="${esc(renderName(r))}"></button>`).join('')}${n > shown ? `<button type="button" class="more" dir="ltr" data-i="${shown}" aria-label="${esc(L(`All ${n} pictures`, `كل الصور (${n})`))}">+${n - shown}</button>` : ''}</div></div>` : '';
+    st.innerHTML = `<span class="ey">${esc(L('Final look', 'الشكل النهائي'))}</span><b>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</b><span class="s2">${esc(L('From the architectural design. Materials and colours may still change.', 'من التصميم المعماري. قد تتغير المواد والألوان.'))}</span><div class="frow">${strip}<button class="x" type="button">${esc(L('Back to progress', 'العودة إلى الإنجاز'))}</button></div>`;
     st.querySelector('.x').onclick = () => exitFinal();
+    st.querySelectorAll('.rnd button').forEach(b => { b.onclick = () => openList(RENDERS, +b.dataset.i); });
     return;
   }
   const t = S.t ?? D.dd, fm = S.focus ? MSK[S.focus] : null;
@@ -1445,11 +1462,79 @@ function openList(list, i) { if (!list.length) return; LB = { list, i: clamp(i, 
 const openPhotos = (k, i) => openList(photosOf(k), i);
 function showPhoto() {
   const p = LB.list[LB.i];
-  $('#lbImg').src = p.file; $('#lbImg').alt = photoCap(p);
-  $('#lbCap').innerHTML = `${esc(photoCap(p))}<small>${esc(msName(MSK[p.milestone]))} · ${esc(fmtD(p.t, true))} · ${LB.i + 1}/${LB.list.length}</small>`;
+  $('#lbImg').src = p.file; $('#lbImg').alt = p.render ? renderName(p) : photoCap(p);
+  $('#lbCap').innerHTML = p.render
+    ? `${esc(renderName(p))}<small>${esc(L('From the design, not a photo', 'من التصميم، وليست صورة من الموقع'))} · ${LB.i + 1}/${LB.list.length}</small>`
+    : `${esc(photoCap(p))}<small>${esc(msName(MSK[p.milestone]))} · ${esc(fmtD(p.t, true))} · ${LB.i + 1}/${LB.list.length}</small>`;
   $('#lbPrev').hidden = $('#lbNext').hidden = LB.list.length < 2;
 }
 function closePhotos() { LB = null; $('#lb').hidden = true; $('#lbImg').removeAttribute('src'); }
+
+/* ---------- the design's pictures: intro on entry, and the Final look's strip ---------- */
+const renderName = r => L(r.en || '', r.ar || r.en || '');
+async function loadRenders() {
+  if (!FILES.renders) return;
+  try {
+    const r = await fetch(FILES.renders, { cache: 'no-store' }); if (!r.ok) return;
+    const j = await r.json(), ok = f => typeof f === 'string' && /^[\w-]+$/.test(f);
+    const all = (j.renders || []).filter(x => x && ok(x.f)).map(x => ({ f: x.f, kind: x.kind === 'out' ? 'out' : 'in', en: x.en, ar: x.ar, render: true, file: `data/renders/${x.f}.jpg`, thumb: `data/renders/${x.f}-s.jpg` }));
+    RENDERS = [...all.filter(x => x.kind === 'in'), ...all.filter(x => x.kind === 'out')]; // rooms first: the outside is in the 3D
+    const by = new Map(all.map(x => [x.f, x]));
+    RINTRO = (Array.isArray(j.intro) ? j.intro.map(f => by.get(f)).filter(Boolean) : []);
+    if (RINTRO.length < 2) { const o = all.filter(x => x.kind === 'out'); RINTRO = [o[0], ...all.filter(x => x.kind === 'in').slice(0, 4), o[1]].filter(Boolean); }
+  } catch (e) { RENDERS = []; RINTRO = []; }
+}
+let INTRO = null; // the intro while it plays: { end() }
+function playIntro() { // the first visit after each update (or #intro=1): the villa, a few rooms, the progress; about 8 s, Skip ends it
+  const h = hashArgs(), key = REL ? `r${REL.no}` : 'team';
+  if (RINTRO.length < 2 || h.get('print') === '1' || (h.get('intro') !== '1' && store.get('furClient.intro') === key)) return Promise.resolve(false);
+  const el = $('#intro'), sl = $('#inSlides'), tx = $('#inTxt'), bar = $('#inBar');
+  const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const last = RINTRO.length - 1, dur = i => (i === 0 ? 2300 : i === last ? 2300 : 850);
+  const pct = 100 * D.del / D.total;
+  const text = i => i === 0
+    ? `<img src="ahb-logo.png" alt="ahb"><h1>${esc(L('Al-Furaih Villa', 'فيلا الفريح'))}</h1><p>${esc(REL ? L(`Update ${REL.no} · progress at ${fmtD(D.dd, true)}`, `التحديث ${REL.no} · الإنجاز حتى ${fmtD(D.dd, true)}`) : fmtD(D.dd, true))}</p>`
+    : i === last
+      ? `<span class="big">${esc(pc(pct))}</span><p>${esc(L(`of the structural works done · handover ${fmtD(D.finish, true)}`, `من الأعمال الإنشائية مُنجزة · التسليم ${fmtD(D.finish, true)}`))}</p>`
+      : `<span class="ey">${esc(L('From the design', 'من التصميم'))}</span><h2>${esc(renderName(RINTRO[i]))}</h2>`;
+  return new Promise(resolve => {
+    const first = new Image(); let started = false, timer = null, k = -1;
+    const end = () => {
+      if (!INTRO) return; INTRO = null; clearTimeout(timer); store.set('furClient.intro', key);
+      el.classList.add('out'); setTimeout(() => { el.hidden = true; el.classList.remove('out'); sl.innerHTML = tx.innerHTML = bar.innerHTML = ''; }, 700);
+      document.removeEventListener('visibilitychange', vis); resolve(started);
+    };
+    const vis = () => { if (document.hidden) end(); };
+    INTRO = { end };
+    const show = i => {
+      if (!INTRO) return;
+      if (i > last) { end(); return; }
+      k = i;
+      const d = sl.children[i]; d.style.setProperty('--d', `${dur(i) + 700}ms`); d.classList.add('on');
+      if (i > 0) setTimeout(() => sl.children[i - 1]?.classList.remove('on'), 650);
+      tx.innerHTML = text(i); tx.className = `itxt ${i === 0 ? 'first' : i === last ? 'last' : 'room'}`;
+      [...bar.children].forEach((b, j) => { const f = b.firstChild; f.getAnimations().forEach(a => a.cancel()); f.style.transform = j < i ? 'scaleX(1)' : 'scaleX(0)'; if (j === i && !quiet) f.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: dur(i), fill: 'forwards' }); else if (j === i) f.style.transform = 'scaleX(1)'; });
+      timer = setTimeout(() => show(i + 1), dur(i));
+    };
+    first.onload = () => {
+      if (started || !INTRO) return; started = true;
+      sl.innerHTML = RINTRO.map(r => `<div class="sl" style="background-image:url('${r.file}')"></div>`).join('');
+      bar.innerHTML = RINTRO.map(() => '<i><b></b></i>').join('');
+      el.hidden = false; $('#inSkip').textContent = L('Skip', 'تخطي');
+      RINTRO.slice(1).forEach(r => { new Image().src = r.file; });
+      requestAnimationFrame(() => show(0));
+    };
+    first.onerror = () => { if (!started) { INTRO = null; resolve(false); } };
+    setTimeout(() => { if (!started && INTRO) { INTRO = null; resolve(false); } }, 3000); // a slow connection: no intro rather than a wait
+    document.addEventListener('visibilitychange', vis);
+    first.src = RINTRO[0].file;
+  });
+}
+function buildUp(sec = 3.5) { // after the intro: the structure goes up from the start to today
+  if (!three || !D || S.focus || S.final || S.present >= 0) return;
+  S.t = D.T0; S.playTo = D.dd; S.playRate = Math.max(DAY, (D.dd - D.T0) / sec); S.playing = true; playAcc = S.t;
+  setT(D.T0, { keepHash: true, force: true });
+}
 
 /* ---------- link, language, theme ---------- */
 function saveHash() {
@@ -1536,7 +1621,9 @@ function bind() {
   $('#lbX').onclick = closePhotos; $('#lb').addEventListener('click', e => { if (e.target.id === 'lb' || e.target.tagName === 'FIGURE') closePhotos(); });
   $('#lbPrev').onclick = () => { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; showPhoto(); };
   $('#lbNext').onclick = () => { LB.i = (LB.i + 1) % LB.list.length; showPhoto(); };
+  $('#inSkip').onclick = () => INTRO?.end();
   document.addEventListener('keydown', e => {
+    if (INTRO) { if (e.key === 'Escape') INTRO.end(); return; }
     if (LB) { if (e.key === 'Escape') closePhotos(); else if (e.key === 'ArrowLeft') $(AR() ? '#lbNext' : '#lbPrev').click(); else if (e.key === 'ArrowRight') $(AR() ? '#lbPrev' : '#lbNext').click(); return; }
     if (S.present >= 0) {
       if (e.key === 'Escape') exitPresent();
@@ -1558,6 +1645,8 @@ async function loadRelease() { // the client update to show: the latest, or the 
   if (!RELS.length) return null;
   if (j.modelBytes > 0) modelExpect = j.modelBytes;
   if (typeof j.finalLook === 'string' && /^[\w.-]+$/.test(j.finalLook)) FILES.arc = `data/${j.finalLook}`; // the architectural model (private: published only with the client's code)
+  if (typeof j.siteContext === 'string' && /^[\w.-]+$/.test(j.siteContext)) FILES.context = `data/${j.siteContext}`; // the surroundings (private, the same way)
+  if (typeof j.renders === 'string' && /^[\w.-]+$/.test(j.renders)) FILES.renders = `data/${j.renders}`; // the design's pictures (private, the same way)
   const want = +hashArgs().get('r'), rel = RELS.find(x => x.no === want) || RELS[RELS.length - 1];
   const f = await fetch(`data/${rel.file}`, { cache: 'no-store' });
   if (!f.ok) throw new Error(`${rel.file} (${f.status})`);
@@ -1592,14 +1681,21 @@ async function main() {
   }
   S.t = D.dd; readHash();
   renderPanel(); renderTimeline(); updateTimeline();
+  await loadRenders();
+  const deepLink = S.focus || hashArgs().get('t');
+  let introDone = false, built = false;
+  const introP = playIntro().then(shown => { introDone = true; if (shown && !deepLink && three && !built) { built = true; buildUp(); } return shown; });
+  const ctxP = FILES.context ? fetch(FILES.context, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null);
   try {
     M = await loadModel(p => { lbar.style.width = `${Math.round(p * 100)}%`; msgP.textContent = `${Math.round(p * 100)}%`; });
+    CTX = await ctxP;
     prepSweep();
     initThree();
     buildProps();
     paint(); updateTimeline(); renderStamp();
     $('#msg').hidden = true;
     if (S.focus) setTimeout(() => focusMilestone(S.focus, true, true), 150);
+    if (introDone) introP.then(shown => { if (shown && !deepLink && !built) { built = true; buildUp(); } });
     loadFinal();
     if (hashArgs().get('print') === '1') { saveHash(); setTimeout(() => window.print(), 400); } // "Print" on an older update
   } catch (e) {
