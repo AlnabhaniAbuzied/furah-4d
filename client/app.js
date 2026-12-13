@@ -10,7 +10,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSite } from './site.js';
 
-const FILES = { programme: '../programme.json', prev: '../programme-prev.json', model: '../model.json', photos: './photos.json' };
+const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json',
+  programme: '../programme.json', prev: '../programme-prev.json', teamModel: '../model.json' }; // the team 5D's files: used only while the page has no release
 const MODEL_BYTES = 1065108;
 const DAY = 86400000;
 const GROUND = -0.5; // street level in the model (Revit level STREET LEVEL)
@@ -34,7 +35,7 @@ let THEME = store.get('furClient.theme') === 'light' ? 'light' : 'dark';
 const T = {
   app: ['Al-Furaih Villa', 'فيلا الفريح'], cl: ['Progress', 'تقرير الإنجاز'], hDate: ['Progress date', 'تاريخ الإنجاز'], hDone: ['Done', 'المنجز'],
   hFin: ['Handover', 'التسليم'], present: ['Present', 'عرض'], msHead: ['Milestones', 'المراحل'], msHint: ['Tap one to see it on the model', 'اضغط على مرحلة لعرضها على النموذج'],
-  nextHead: ['Next 2 weeks', 'الأسبوعان القادمان'], curveHead: ['Value delivered over time', 'قيمة الأعمال المنجزة عبر الزمن'], curveUnit: ['SAR, cumulative', 'ر.س، تراكمي'],
+  nextHead: ['Next 2 weeks', 'الأسبوعان القادمان'], repHead: ['Reports', 'التقارير'], repHint: ['Every update, ready to print', 'كل تحديث جاهز للطباعة'], curveHead: ['Value delivered over time', 'قيمة الأعمال المنجزة عبر الزمن'], curveUnit: ['SAR, cumulative', 'ر.س، تراكمي'],
   kDelivered: ['Delivered', 'المنجز'], kForecast: ['Forecast', 'المتوقع'], kPlanned: ['Programme', 'البرنامج الزمني'], cProgress: ['Progress', 'الإنجاز'],
   cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share', 'مشاركة'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
   toToday: ['Progress date', 'تاريخ الإنجاز'], toEnd: ['Handover', 'التسليم'], exit: ['Exit', 'خروج'], loading: ['Loading the model', 'جارٍ تحميل النموذج'],
@@ -63,7 +64,8 @@ function pc(v) { if (v == null || isNaN(v)) return '—'; if (v >= 99.95) return
 function days(n) { n = Math.abs(Math.round(n)); if (!AR()) return `${n} day${n === 1 ? '' : 's'}`; if (n === 1) return 'يوم واحد'; if (n === 2) return 'يومان'; if (n <= 10) return `${n} أيام`; return `${n} يومًا`; }
 
 /* ---------- the seven parts of the plan ---------- */
-const NEXT_WEEKS = 2; // the look-ahead the client reads, the same as the time between client updates
+let NEXT_WEEKS = 2; // the look-ahead the client reads, the same as the time between client updates (set by the release)
+let REL = null, RELS = []; // the client update shown, and all of them (client/data/releases.json)
 const MS = [
   { k: 'S', name: 'Site set-up, design and procurement', ar: 'تجهيز الموقع والتصاميم والمشتريات', short: 'Start-up', shortAr: 'البدء',
     note: 'Mobilisation, site offices and hoarding, shop drawings for every floor, and ordering the materials.',
@@ -840,7 +842,11 @@ function renderHeader() {
 }
 function renderHero() {
   const pct = 100 * D.del / D.total;
-  $('#eyebrow').textContent = L(`Progress update · ${fmtD(D.dd, true)}`, `تحديث الإنجاز · ${fmtD(D.dd, true)}`);
+  $('#eyebrow').innerHTML = esc(REL ? L(`Update ${REL.no} · progress at ${fmtD(D.dd, true)}`, `التحديث ${REL.no} · الإنجاز حتى ${fmtD(D.dd, true)}`) : L(`Progress update · ${fmtD(D.dd, true)}`, `تحديث الإنجاز · ${fmtD(D.dd, true)}`))
+    + (REL && isLatest() && parseIso(REL.next) + DAY > Date.now() ? ` <span class="nextu">· ${esc(L(`next update ${fmtD(parseIso(REL.next))}`, `التحديث القادم ${fmtD(parseIso(REL.next))}`))}</span>` : '');
+  $('#oldRel').hidden = !REL || isLatest();
+  if (REL && !isLatest()) $('#oldRel').innerHTML = `${esc(L(`This is update ${REL.no}, with the progress at ${fmtD(D.dd, true)}.`, `هذا التحديث ${REL.no}، بالإنجاز حتى ${fmtD(D.dd, true)}.`))} <a href="#" data-rel="latest">${esc(L('See the latest update', 'عرض آخر تحديث'))}</a>`;
+  $('#oldRel a')?.addEventListener('click', e => { e.preventDefault(); openRelease(null); });
   $('#heroPct').textContent = pc(pct);
   $('#heroLbl').textContent = L('of the structural works done', 'من الأعمال الإنشائية مُنجزة');
   $('#heroBar i').style.width = `${clamp(pct, 0, 100)}%`;
@@ -967,6 +973,21 @@ function renderNext() {
     <span class="sw"></span><span class="t">${esc(msShort(MSK[g.ms]))}</span><span></span><span class="m">${esc(g.Text)}</span></button></li>`).join('')}</ul>`;
   $$('#next [data-nx]').forEach(b => b.addEventListener('click', () => { const g = lines.find(x => x.key === b.dataset.nx); if (g) highlight(g); }));
 }
+const isLatest = () => !REL || !RELS.length || REL.no === RELS[RELS.length - 1].no;
+function openRelease(no, print = false) { // a release is a page of its own: load it from the link
+  const h = new URLSearchParams(); if (no != null && no !== RELS[RELS.length - 1]?.no) h.set('r', no); if (print) h.set('print', '1'); if (LANG === 'ar') h.set('lang', 'ar');
+  location.hash = h.toString(); location.reload();
+}
+function renderReports() {
+  const box = $('#secRep'); box.hidden = !RELS.length; if (!RELS.length) return;
+  $('#reps').innerHTML = RELS.slice().reverse().map(r => {
+    const cur = REL && r.no === REL.no;
+    return `<li${cur ? ' class="cur"' : ''}><span class="rn">${esc(L(`Update ${r.no}`, `التحديث ${r.no}`))}</span><span class="rd">${esc(L(`progress at ${fmtD(parseIso(r.dataDate), true)}`, `الإنجاز حتى ${fmtD(parseIso(r.dataDate), true)}`))}</span>
+      <span class="rb">${cur ? `<span class="here">${esc(L('Showing', 'معروض'))}</span>` : `<button type="button" data-open="${r.no}">${esc(L('Open', 'فتح'))}</button>`}<button type="button" data-print="${r.no}">${esc(L('Print', 'طباعة'))}</button></span></li>`;
+  }).join('');
+  $$('#reps [data-open]').forEach(b => b.addEventListener('click', () => openRelease(+b.dataset.open)));
+  $$('#reps [data-print]').forEach(b => b.addEventListener('click', () => (REL && +b.dataset.print === REL.no ? window.print() : openRelease(+b.dataset.print, true))));
+}
 function highlight(g) {
   const els = elsOf(g.acts);
   if (S.hlKey === g.key || !els.size) { clearHighlight(); return; }
@@ -1019,8 +1040,8 @@ function renderCurve() {
 function renderFoot() {
   const url = location.origin + location.pathname;
   $('#foot').textContent = L(
-    `Figures from the project plan, update of ${fmtD(D.dd, true)}. Each milestone's value is its total in the plan. The 3D shows the same progress; the site set-up, machines and people on it are for illustration.`,
-    `الأرقام من الخطة الزمنية للمشروع، تحديث ${fmtD(D.dd, true)}. قيمة كل مرحلة هي إجماليها في الخطة. النموذج ثلاثي الأبعاد يعرض الإنجاز نفسه، وتجهيزات الموقع والمعدات والعمال عليه للتوضيح فقط.`);
+    `Figures from the project plan${REL ? `, update ${REL.no}` : ''}, progress at ${fmtD(D.dd, true)}. Each milestone's value is its total in the plan. The 3D shows the same progress; the site set-up, machines and people on it are for illustration.`,
+    `الأرقام من الخطة الزمنية للمشروع${REL ? `، التحديث ${REL.no}` : ''}، الإنجاز حتى ${fmtD(D.dd, true)}. قيمة كل مرحلة هي إجماليها في الخطة. النموذج ثلاثي الأبعاد يعرض الإنجاز نفسه، وتجهيزات الموقع والمعدات والعمال عليه للتوضيح فقط.`);
   $('#foot').insertAdjacentHTML('beforeend', `<span class="purl">${esc(L('Live page', 'الصفحة المباشرة'))}: <span dir="ltr">${esc(url)}</span></span>`);
 }
 function preparePrint() { // the printed page gets a still of the model (a WebGL canvas does not print) and the key under it
@@ -1068,7 +1089,7 @@ function nowText(t) { // what is happening on site on day t: [headline, second l
   if (t >= D.structFinish + DAY) return [L('Structure complete', 'اكتمل الهيكل'), ''];
   return [L('The structure so far', 'الهيكل حتى الآن'), ''];
 }
-function renderPanel() { renderHeader(); renderHero(); renderMilestones(); renderNext(); renderFoot(); renderStamp(); } // the value curve is left out for the client
+function renderPanel() { renderHeader(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); } // the value curve is left out for the client
 
 /* ---------- milestones on the model ---------- */
 function toggleMilestone(k) {
@@ -1256,6 +1277,7 @@ function saveHash() {
   if (S.t != null && S.t !== D.dd && !S.playing) h.set('t', isoOf(S.t));
   if (S.col !== 'progress') h.set('c', S.col);
   if (LANG === 'ar') h.set('lang', 'ar');
+  if (REL && !isLatest()) h.set('r', REL.no);
   const s = h.toString();
   history.replaceState(null, '', s ? `#${s}` : location.pathname + location.search);
 }
@@ -1342,17 +1364,32 @@ function bind() {
 }
 
 /* ---------- start ---------- */
+async function loadRelease() { // the client update to show: the latest, or the one the link names (#r=N); null while there is none
+  const r = await fetch(FILES.releases, { cache: 'no-store' }).catch(() => null);
+  if (!r || !r.ok) return null;
+  const j = await r.json();
+  RELS = (j.releases || []).filter(x => x && x.file && x.no).sort((a, b) => a.no - b.no);
+  if (!RELS.length) return null;
+  const want = +hashArgs().get('r'), rel = RELS.find(x => x.no === want) || RELS[RELS.length - 1];
+  const f = await fetch(`data/${rel.file}`, { cache: 'no-store' });
+  if (!f.ok) throw new Error(`${rel.file} (${f.status})`);
+  return { rel, data: await f.json() };
+}
 async function main() {
   document.documentElement.dataset.theme = THEME;
   applyLang(); bind();
   const msgP = $('#msgP'), lbar = $('#lbar');
   try {
-    const [P, prev] = await Promise.all([
-      fetch(FILES.programme, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(`programme.json (${r.status})`); return r.json(); }),
-      fetch(FILES.prev, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
-      loadPhotos(),
-    ]);
-    prep(P, prev);
+    const [got] = await Promise.all([loadRelease(), loadPhotos()]);
+    if (got) { REL = got.rel; NEXT_WEEKS = REL.weeks || NEXT_WEEKS; prep(got.data, got.data.prev); }
+    else { // no release yet: the team programme as it is
+      FILES.model = FILES.teamModel;
+      const [P, prev] = await Promise.all([
+        fetch(FILES.programme, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(`programme.json (${r.status})`); return r.json(); }),
+        fetch(FILES.prev, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null),
+      ]);
+      prep(P, prev);
+    }
   } catch (e) {
     $('#msg').innerHTML = `<p><b>${esc(L('The programme could not be loaded', 'تعذّر تحميل البرنامج الزمني'))}</b>${esc(String(e.message || e))}</p>`;
     return;
@@ -1367,6 +1404,7 @@ async function main() {
     paint(); updateTimeline(); renderStamp();
     $('#msg').hidden = true;
     if (S.focus) setTimeout(() => focusMilestone(S.focus, true, true), 150);
+    if (hashArgs().get('print') === '1') { saveHash(); setTimeout(() => window.print(), 400); } // "Print" on an older update
   } catch (e) {
     $('#msg').innerHTML = `<p><b>${esc(L('The 3D model could not be shown', 'تعذّر عرض النموذج ثلاثي الأبعاد'))}</b>${esc(String(e.message || e))}</p>`;
     console.error(e);

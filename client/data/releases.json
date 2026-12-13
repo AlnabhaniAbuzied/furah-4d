@@ -1,0 +1,12 @@
+{
+ "releases": [
+  {
+   "no": 1,
+   "file": "release-001.json",
+   "dataDate": "2026-12-08",
+   "date": "2026-12-13",
+   "next": "2026-12-27",
+   "weeks": 2
+  }
+ ]
+}

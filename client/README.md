@@ -2,16 +2,32 @@
 
 Public page for the client: https://alnabhaniabuzied.github.io/furah-4d/client/
 
-A short, presentable page for the client meeting: how much of the works is delivered (value and %), where the job
-stands against the programme, each milestone with its total, dates and site photos, what comes in the next three
-weeks, and the 3D model on its building site. Totals only: no BOQ lines, no activity costs, no Gantt chart and none
-of the team's internal checks. English and Arabic, dark and light, desktop and phone, a Present mode, and a
-two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the model as it is on screen.
+Written for a client without an engineering background, in plain words. The first screen answers three questions:
+how far along the structural works are, when the handover is (and the date first planned), and what is new since
+the last update, with that update's site photos. Then each milestone with its total, dates and photos, the next
+2 weeks in plain words (one line per floor: work starts, concrete pours, finish), past updates as reports, and the
+3D model on its building site. Totals only: no BOQ lines, no activity costs, no Gantt chart and none of the team's
+internal checks. English and Arabic, dark and light, desktop and phone, a Present mode, and a two-page printed report
+(Print, or Ctrl+P, then Save as PDF) with a still of the model as it is on screen.
+
+## Client updates (releases)
+The client sees a new update only when one is released, every 2 or 4 weeks, while the team 5D updates
+`programme.json` every week. A release is a snapshot in `data/`:
+- `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`). The page shows the latest;
+  `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
+- `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and value,
+  plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
+- `data/model.json`: the copy of `../model.json` the releases use.
+
+Make one from the repo root with `python3 -I client/tools/release.py --weeks 2` (or `--weeks 4`): it takes the team's
+current `programme.json`, refuses a release with no new progress, and copies the model when it changed. `--replace`
+redoes the latest release before it is published. Publishing is a merge to main, after Nabhani's OK each time.
+With no `data/releases.json` the page falls back to the team's files below.
 
 ## What it reads
-- `../programme.json` (and `../programme-prev.json` for "since last update"): the team 5D programme with costs.
-  The page follows it by itself; there is no file of its own to rebuild each week.
-- `../model.json`: the structural model, shared with the team 4D/5D (same work item codes, `w`).
+- `data/` (above), and while there is no release: `../programme.json` and `../programme-prev.json`, the team 5D
+  programme with costs.
+- `data/model.json` (or `../model.json`): the structural model, shared with the team 4D/5D (same work item codes, `w`).
   The export files the sump pit with the water tank; the page gives it work items of its own (`SB/SPF`, `SB/SPW`,
   `SB/SPS`), built by the sump pit activities `SB.CW.42` to `.49` once the programme has them (plan revision 3).
   The roof hordi blocks (`RF/BLK`) follow `SP.RF.21` once the programme has it (plan revision 4), else `SP.RF.13`.
@@ -33,9 +49,8 @@ programme of 26 Nov 2026.
 
 ## Dates in a milestone
 Opened, a milestone shows the dates a client follows: its start, its last concrete pour and its finish (for a floor,
-the day its last formwork comes out). A date that is still ahead is set against the programme as issued ("13 days
-earlier", "1 day later"); the handover is set against the original programme date (`meta.blFinishISO`). A pour day is
-the day a casting activity finishes.
+the day its last formwork comes out). The handover also shows the date first planned (`meta.blFinishISO`). A pour day
+is the day a casting activity finishes.
 
 When `programme.json` carries a revision (`meta.revisionDate`, `meta.revisionNote`, `meta.revisionNoteAr`), the page
 shows that one line to the client: under the key figures while the revision is newer than the last update (also when
