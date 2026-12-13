@@ -85,11 +85,7 @@ button{font:inherit;color:inherit}
 .hero h1 span{font-size:16px;color:var(--mute);font-weight:400;line-height:1.3}
 .hbar{position:relative;height:10px;margin:14px 0 8px;background:var(--chip);box-shadow:inset 0 0 0 1px var(--line);border-radius:1px}
 .hbar i{position:absolute;inset-inline-start:0;top:0;bottom:0;background:var(--ink);border-radius:1px}
-.hbar u{position:absolute;top:-4px;bottom:-4px;width:2px;margin-inline-start:-1px;background:var(--mute)}
-.verdict{margin:0;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;font-size:13.5px;color:var(--mute)}
-.verdict b{font-weight:600;color:var(--good)}
-.verdict b.bad{color:var(--bad)}
-.verdict b.even{color:var(--ink)}
+.sec-curve[hidden]{display:none !important}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:16px;container-type:inline-size}
 .kpi{padding:12px 10px 13px}
 .kpi:first-child{padding-inline-start:0}
@@ -157,6 +153,8 @@ button{font:inherit;color:inherit}
 .photos button{all:unset;cursor:pointer;position:relative;aspect-ratio:4/3;background:var(--line) center/cover no-repeat;border-radius:2px;overflow:hidden}
 .photos button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .photos button span{position:absolute;inset:auto 0 0 0;padding:14px 6px 4px;font-size:11px;color:#fff;background:linear-gradient(transparent,rgb(0 0 0 / .65));line-height:1.3}
+.photos.nph{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.photos.nph button{aspect-ratio:16/10}
 .photos .more{display:grid;place-items:center;font:600 14px var(--mono);color:var(--ink);background:var(--panel);box-shadow:inset 0 0 0 1px var(--edge)}
 .nophoto{font-size:12.5px;color:var(--faint);margin:0}
 .btns{display:flex;gap:8px;flex-wrap:wrap}
@@ -330,9 +328,12 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .brand .cl{display:none}
   .hb{min-height:34px;padding:4px 9px;font-size:12.5px}
   .hb .l{display:none}
-  .app{display:flex;flex-direction:column;height:auto}
-  .work{order:-1;height:70vh;height:70svh;min-height:470px}
-  .panel{--pp:16px;border-inline-end:0;border-top:1px solid var(--line);overflow:visible;padding:20px var(--pp) 30px}
+  .app{display:flex;flex-direction:column;height:auto;background:var(--panel);padding-bottom:30px}
+  /* on a phone the three answers come first (how far, the keys, what is new), then the model, then the rest */
+  .panel{display:contents;--pp:16px}
+  .panel > *{margin:0 var(--pp) 22px}
+  .panel > .hero{order:-2;margin-top:18px}
+  .work{order:-1;height:70vh;height:70svh;min-height:470px;margin-bottom:22px}
   .hero h1 b{font-size:46px}
   .stamp{top:8px;inset-inline-start:8px;max-width:calc(100% - 16px);padding:7px 10px 8px}
   .stamp b{font-size:14px}
@@ -372,9 +373,6 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .app,.app[class]{display:block;height:auto}
   .panel{overflow:visible;border:0;padding:16px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 28px;align-items:start}
   .panel > *{grid-column:1/-1}
-  .panel > .sec-next{grid-column:1;grid-row:span 2}
-  .panel > .sec-curve{grid-column:2}
-  .panel > .foot{grid-column:2;align-self:end}
   .since{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px}
   .since > div:only-child{grid-column:1/-1}
   .hero h1 b{font-size:46px}
@@ -412,8 +410,7 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
     <section class="hero">
       <p class="eyebrow" id="eyebrow"></p>
       <h1><b id="heroPct">—</b><span id="heroLbl"></span></h1>
-      <div class="hbar" id="heroBar"><i></i><u></u></div>
-      <p class="verdict" id="verdict"></p>
+      <div class="hbar" id="heroBar"><i></i></div>
       <div class="kpis" id="kpis"></div>
       <div class="since" id="since"></div>
     </section>
@@ -424,10 +421,10 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
       <div class="mtot" id="msTot"></div>
     </section>
     <section class="sec sec-next">
-      <h2><span data-t="nextHead">Coming next</span><small id="nextWin"></small></h2>
+      <h2><span data-t="nextHead">Next 2 weeks</span><small id="nextWin"></small></h2>
       <div id="next"></div>
     </section>
-    <section class="sec sec-curve">
+    <section class="sec sec-curve" hidden>
       <h2><span data-t="curveHead">Value delivered over time</span><small data-t="curveUnit">SAR, cumulative</small></h2>
       <div class="ckey"><span><i></i><b data-t="kDelivered">Delivered</b></span><span><i class="fc"></i><span data-t="kForecast">Forecast</span></span><span><i class="pl"></i><span data-t="kPlanned">Programme</span></span></div>
       <div class="curvefig" id="curve"></div>
