@@ -12,20 +12,21 @@ Run from the repo root:
   python3 -I client/tools/release.py --weeks 2 --replace     # redo the latest release (before it is published)
 
 Only what the client page needs goes in: the data date, the original finish date,
-and per activity its id, name, dates, % done and value. model.json is copied to
-client/data/model.json when it changed.
+and per activity its id, name, dates, % done and value. model.json is written to
+client/data/model.json with only what the page reads from it (no project number, file
+names, family names or BOQ codes), when that changed.
 """
 import argparse
 import datetime as dt
-import hashlib
 import json
 import os
 import re
-import shutil
 import sys
 
 KEEP_META = ['dataDate', 'dataDateISO', 'blFinish', 'blFinishISO']
 KEEP_ACT = ['id', 'name', 'act', 'cost', 'start', 'finish', 'tStart', 'tFinish']
+# what client/app.js reads from each model element
+KEEP_EL = ['id', 'c', 't', 'w', 'l', 'vo', 'vn', 'io', 'in']
 # the activities the client page counts (the same test as msOfAct in client/app.js)
 CLIENT_ACT = re.compile(r'^FUR\.M\.(M|E|P)\.|^FUR\.M\.C\.GE\.HND\.|^FUR\.M\.C\.SB\.|^FUR\.M\.C\.SP\.(B1|GF|1ST|2ND|RF)\.')
 
@@ -41,9 +42,16 @@ def data_date(meta):
     sys.exit('The programme has no readable data date.')
 
 
-def sha(path):
-    with open(path, 'rb') as f:
-        return hashlib.sha256(f.read()).hexdigest()
+def client_model(path):
+    """The team's model.json cut down to what the client page reads."""
+    with open(path, encoding='utf-8') as f:
+        m = json.load(f)
+    info = m.get('info', {})
+    slim = {'header': m['header'],
+            'info': {k: info[k] for k in ('project', 'levels', 'trueNorth') if k in info},
+            'elements': [{k: (re.sub(r'^(AHC|AHB)_', '', e[k]) if k == 't' else e[k]) for k in KEEP_EL if k in e} for e in m['elements']],
+            'bin': m['bin']}
+    return json.dumps(slim, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
 def main():
@@ -98,13 +106,19 @@ def main():
     with open(os.path.join(a.out, rel['file']), 'w', encoding='utf-8') as f:
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
     rels.append(rel)
-    with open(idx_path, 'w', encoding='utf-8') as f:
-        json.dump({'releases': rels}, f, ensure_ascii=False, indent=1)
 
     mdst = os.path.join(a.out, 'model.json')
-    if not os.path.exists(mdst) or sha(mdst) != sha(a.model):
-        shutil.copyfile(a.model, mdst)
-        print(f'model.json copied to {mdst}')
+    body = client_model(a.model)
+    old = None
+    if os.path.exists(mdst):
+        with open(mdst, 'rb') as f:
+            old = f.read()
+    if old != body:
+        with open(mdst, 'wb') as f:
+            f.write(body)
+        print(f'model.json written to {mdst} ({len(body):,} bytes)')
+    with open(idx_path, 'w', encoding='utf-8') as f:
+        json.dump({'releases': rels, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)
     print(f"Release {no}: progress at {dd.isoformat()}, {len(acts)} activities, compared with {prev['meta']['dataDateISO']}; "
           f"released {date.isoformat()}, next update {nxt.isoformat()} ({a.weeks} weeks).")
 

@@ -12,7 +12,8 @@ import { createSite } from './site.js';
 
 const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json',
   programme: '../programme.json', prev: '../programme-prev.json', teamModel: '../model.json' }; // the team 5D's files: used only while the page has no release
-const MODEL_BYTES = 1065108;
+const MODEL_BYTES = 1065108; // the team model.json; a release says the size of its own copy (modelBytes)
+let modelExpect = MODEL_BYTES;
 const DAY = 86400000;
 const GROUND = -0.5; // street level in the model (Revit level STREET LEVEL)
 const $ = s => document.querySelector(s);
@@ -290,7 +291,7 @@ async function fetchJsonProgress(url, expected, onp) {
   return JSON.parse(new TextDecoder().decode(all));
 }
 async function loadModel(onp) {
-  const mj = await fetchJsonProgress(FILES.model, MODEL_BYTES, onp);
+  const mj = await fetchJsonProgress(FILES.model, modelExpect, onp);
   const raw = atob(mj.bin); const u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
   const H = mj.header, [ox, oy, oz] = H.origin;
   const q = new Uint16Array(u8.buffer, 0, H.vertexCount * 3), li = new Uint16Array(u8.buffer, H.posBytes, H.indexCount);
@@ -1371,6 +1372,7 @@ async function loadRelease() { // the client update to show: the latest, or the 
   const j = await r.json();
   RELS = (j.releases || []).filter(x => x && x.file && x.no).sort((a, b) => a.no - b.no);
   if (!RELS.length) return null;
+  if (j.modelBytes > 0) modelExpect = j.modelBytes;
   const want = +hashArgs().get('r'), rel = RELS.find(x => x.no === want) || RELS[RELS.length - 1];
   const f = await fetch(`data/${rel.file}`, { cache: 'no-store' });
   if (!f.ok) throw new Error(`${rel.file} (${f.status})`);

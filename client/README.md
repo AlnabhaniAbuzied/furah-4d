@@ -86,6 +86,6 @@ phone's own share sheet; "Add to Home Screen" gives an app icon that opens the p
 ## Files
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
 - `site.js`: the building site and its animation.
-- `photos.json`: the photo list. `ahc-logo.png`: the logo from the client deck.
+- `photos.json`: the photo list. `ahb-logo.png`: the ahb logo (white; print turns it black). The client always sees ahb.
 - `og.jpg`: the link preview picture. `icon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: page and
   home-screen icons (the logo on black). `manifest.webmanifest`: the home-screen app settings.
