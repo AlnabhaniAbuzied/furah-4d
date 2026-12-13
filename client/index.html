@@ -261,6 +261,22 @@ button{font:inherit;color:inherit}
 .pin .plb span{color:var(--mute);margin-inline-start:6px;font-family:var(--mono);font-size:11.5px}
 .pin[aria-pressed=true] .plb{box-shadow:0 0 0 1px var(--ink),0 2px 8px rgb(0 0 0 / .12)}
 .pin.dim{opacity:.45}
+/* the Final look: the circle that opens it (a picture of the finished villa), the compass, the slider */
+.fbtn{position:absolute;inset-inline-end:14px;top:calc(var(--toolsh,34px) + 26px);z-index:3;display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;padding:0;cursor:pointer;color:var(--ink);font:inherit}
+.fbtn .ph{width:68px;height:68px;border-radius:50%;background:var(--raise) center/cover no-repeat;border:2px solid #fff;box-shadow:0 3px 12px rgb(0 0 0 / .35);transition:transform .15s}
+.fbtn:hover .ph{transform:scale(1.05)}
+.fbtn .l{font-size:12px;font-weight:600;line-height:1.2;padding:3px 8px;border-radius:2px;background:color-mix(in srgb,var(--raise) 92%,transparent);border:1px solid var(--line);backdrop-filter:blur(6px);white-space:nowrap}
+.compass{position:absolute;inset-inline-start:14px;bottom:calc(var(--tlh) + 14px);z-index:2;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--raise) 88%,transparent);border:1px solid var(--line);box-shadow:0 2px 8px rgb(0 0 0 / .14);backdrop-filter:blur(6px);pointer-events:none}
+.compass svg{display:block;width:100%;height:100%}
+.compass g{transform:rotate(var(--a,0deg))}
+.compass text{font:700 10px var(--sans);fill:var(--ink);text-anchor:middle}
+.compass .n{fill:var(--ink)}
+.compass .s{fill:var(--ghost)}
+.fbar .frow{display:flex;align-items:center;gap:12px}
+.fbar .fl{font-size:12.5px;font-weight:600;white-space:nowrap}
+.fbar input{flex:1;min-width:60px;margin:0;accent-color:var(--ink);height:22px;cursor:pointer}
+body.presenting .fbtn,body.presenting .compass{display:none}
+body.final .tools #bLive,body.final .tools #colSeg{display:none}
 .card{position:absolute;inset-inline-end:14px;bottom:calc(var(--tlh) + 14px);width:min(360px,calc(100% - 28px));max-height:calc(100% - var(--tlh) - 90px);overflow:auto;background:var(--raise);border:1px solid var(--line);border-radius:3px;box-shadow:0 10px 30px rgb(0 0 0 / .22);padding:14px 16px;z-index:4}
 .card h3{margin:0 0 3px;margin-inline-end:34px;font-size:16px;line-height:1.3;font-weight:600}
 .card .k{color:var(--mute);font-size:12.5px;line-height:1.45}
@@ -363,6 +379,12 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .tl .sp{display:none}
   .track .mo:nth-child(even){display:none}
   .pin .plb{display:none}
+  .fbtn{top:auto;bottom:calc(var(--tlh) + 8px);inset-inline-end:auto;inset-inline-start:8px;gap:4px}
+  .fbtn .ph{width:54px;height:54px}
+  .fbtn .l{font-size:11.5px;padding:2px 7px}
+  .compass{bottom:calc(var(--tlh) + 96px);inset-inline-start:15px;width:40px;height:40px}
+  .fbar .fl{font-size:12px}
+  body.final .stamp .x{display:none}
   .present{inset-inline:8px;width:auto;bottom:calc(var(--tlh) + 8px);padding:12px 14px}
   .present h2{font-size:19px}
   .present p{font-size:13.5px}
@@ -473,6 +495,8 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
         <button type="button" id="bShare" class="tl2" data-t="share">Share</button>
         <button type="button" id="bPrint" class="tl2" data-t="print">Print</button>
       </div>
+      <button type="button" class="fbtn" id="bFinal" hidden><span class="ph"></span><span class="l">Final look</span></button>
+      <div class="compass" id="compass" aria-hidden="true"><svg viewBox="-20 -20 40 40"><g><text x="0" y="-9.5">N</text><path class="n" d="M0 -7.5 3.4 0 -3.4 0z"/><path class="s" d="M0 9 3.4 0 -3.4 0z"/></g></svg></div>
       <div class="card" id="card" role="dialog" aria-live="polite" hidden></div>
       <div class="tl" id="tl">
         <div class="top">
@@ -482,6 +506,14 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
           <div class="sp"><button type="button" id="bStart" data-t="toStart">Start</button><button type="button" id="bToday" data-t="toToday">Today</button><button type="button" id="bEnd" data-t="toEnd">Handover</button></div>
         </div>
         <div class="track" id="track"><input type="range" id="tlR" min="0" max="1000" value="0" aria-label="Date"></div>
+      </div>
+      <div class="tl fbar" id="fbar" hidden>
+        <div class="frow">
+          <button class="play" id="fPlay" type="button" aria-label="Play"><svg viewBox="0 0 14 14"><path d="M3 1.5l9 5.5-9 5.5z"/></svg></button>
+          <span class="fl" data-t="finalToday">Today</span>
+          <input type="range" id="fR" min="0" max="1000" value="1000" aria-label="From today to finished">
+          <span class="fl" data-t="finalDone">Finished</span>
+        </div>
       </div>
       <div class="present" id="present" hidden>
         <div class="ey" id="pEy"></div>

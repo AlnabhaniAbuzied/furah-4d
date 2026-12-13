@@ -1,0 +1,133 @@
+/* The Final look for the client page (13 Dec 2026): the villa as designed, from the architectural Revit model
+   (arc.json, made by tools/arc_build.py), in its finishes: the stone cladding with its pentagon joints, smooth render
+   in the stone's colour, the white screen of the gate (open cells in the stone's pattern), glass, dark frames, the roof, paving and planters. It
+   stands on the structure in the same coordinates (the page's model centre), and setReveal() shows it from the ground
+   up to a height, so the page can move between the structure as it stands and the finished villa.
+   arc.json is the client's design: it is not in the public repository (see tools/arc_build.py). */
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+// how each kind of surface looks (PBR); the stone takes its colour from the pentagon texture
+const LOOK = {
+  stone: { color: 0xffffff, roughness: 0.88 },
+  render: { color: 0xe7e1d7, roughness: 0.9 },
+  block: { color: 0xd8d3ca, roughness: 0.95 },
+  roof: { color: 0xd3cdc3, roughness: 0.95 },
+  gravel: { color: 0xcac3b6, roughness: 1 },
+  paving: { color: 0xe3dac9, roughness: 0.72 },
+  epoxy: { color: 0x8e9195, roughness: 0.55 },
+  grass: { color: 0x6f8f4a, roughness: 1 },
+  earth: { color: 0x7d5f45, roughness: 1 },
+  wood: { color: 0x9b7350, roughness: 0.6 },
+  concrete: { color: 0xc8c3ba, roughness: 0.9 },
+  frame: { color: 0x3d4247, roughness: 0.42, metalness: 0.45 },
+  lattice: { color: 0xf4f3ef, roughness: 0.55 },
+  glass: { color: 0x2a3844, roughness: 0.05, metalness: 0.15, transparent: true, opacity: 0.84, envMapIntensity: 1.7 },
+};
+const ENV = 0.36;      // the room light the surfaces reflect (the page's sun and sky light them too)
+const STONE_M = 1.5;   // one stone texture covers 1.5 m: pentagons of about 0.75 m, as on the renders
+const SCREEN_M = 1.6;  // the gate's screen: the same pattern, open, a little larger
+
+// the pentagons of a Cairo tiling over 2 x 2 grid units (one texture), with the points (in grid units) of each face
+function cairoFaces() {
+  const L = 0.36, faces = [];
+  for (let i = -1; i <= 2; i++) for (let j = -1; j <= 2; j++) {
+    if ((((i + j) % 2) + 2) % 2 === 0) {
+      faces.push([[i - L / 2, j], [i + L / 2, j], [i + 0.5, j + 0.5], [i, j + 1 - L / 2], [i - 0.5, j + 0.5]]);
+      faces.push([[i + L / 2, j], [i - L / 2, j], [i - 0.5, j - 0.5], [i, j - 1 + L / 2], [i + 0.5, j - 0.5]]);
+    } else {
+      faces.push([[i, j - L / 2], [i, j + L / 2], [i + 0.5, j + 0.5], [i + 1 - L / 2, j], [i + 0.5, j - 0.5]]);
+      faces.push([[i, j + L / 2], [i, j - L / 2], [i - 0.5, j - 0.5], [i - 1 + L / 2, j], [i - 0.5, j + 0.5]]);
+    }
+  }
+  return faces;
+}
+const texOf = (cv, anisotropy) => { const t = new THREE.CanvasTexture(cv); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = anisotropy; return t; };
+// the cladding: each stone a little different, thin joints, a fine grain
+function cairoTexture(anisotropy) {
+  const px = 1024, s = px / 2, cv = document.createElement('canvas'); cv.width = cv.height = px;
+  const g = cv.getContext('2d');
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const faces = cairoFaces();
+  g.fillStyle = '#a99f8f'; g.fillRect(0, 0, px, px);
+  g.lineJoin = 'round';
+  for (const f of faces) {
+    const v = 214 + Math.round((rnd() - 0.5) * 12);
+    g.fillStyle = `rgb(${v},${v - 4},${v - 12})`;
+    g.beginPath(); f.forEach(([x, y], k) => (k ? g.lineTo(x * s, y * s) : g.moveTo(x * s, y * s))); g.closePath(); g.fill();
+    g.strokeStyle = 'rgba(138,128,112,0.95)'; g.lineWidth = 6.5; g.stroke();
+  }
+  // a fine grain over the stone
+  const im = g.getImageData(0, 0, px, px), d = im.data;
+  for (let k = 0; k < d.length; k += 4) { const n = (rnd() - 0.5) * 9; d[k] += n; d[k + 1] += n; d[k + 2] += n; }
+  g.putImageData(im, 0, 0);
+  return texOf(cv, anisotropy);
+}
+// the gate's screen: the same pattern as open cells between white bars (alpha)
+function screenTexture(anisotropy) {
+  const px = 1024, s = px / 2, cv = document.createElement('canvas'); cv.width = cv.height = px;
+  const g = cv.getContext('2d');
+  g.clearRect(0, 0, px, px); g.strokeStyle = '#ffffff'; g.lineJoin = 'round'; g.lineWidth = 0.05 / SCREEN_M * px; // bars of 50 mm
+  for (const f of cairoFaces()) { g.beginPath(); f.forEach(([x, y], k) => (k ? g.lineTo(x * s, y * s) : g.moveTo(x * s, y * s))); g.closePath(); g.stroke(); }
+  return texOf(cv, anisotropy);
+}
+
+export function createFinal(mj, { centre, renderer, scene, shadows }) {
+  const H = mj.header, [ox, oy, oz] = H.origin, cx = centre.cx, cz = centre.cz;
+  const raw = atob(mj.bin), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+  const q = new Uint16Array(u8.buffer, 0, H.vertexCount * 3);
+  const group = new THREE.Group(); group.name = 'final'; group.visible = false;
+  const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e4);   // shows y <= plane.constant
+  renderer.localClippingEnabled = true;
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
+  const an = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const stoneMap = cairoTexture(an), screenMap = screenTexture(an);
+  let minY = 1e9, maxY = -1e9;
+  const box = new THREE.Box3();
+  for (const c of H.classes) {
+    const pos = new Float32Array(c.vn * 3);
+    for (let i = 0; i < c.vn; i++) {
+      const k = (c.vo + i) * 3, X = q[k] * H.unit + ox, Y = q[k + 1] * H.unit + oy, Z = q[k + 2] * H.unit + oz;
+      pos[3 * i] = X - cx; pos[3 * i + 1] = Z; pos[3 * i + 2] = -Y - cz;
+      if (Z < minY) minY = Z; if (Z > maxY) maxY = Z;
+    }
+    const src = c.w === 4 ? new Uint32Array(u8.buffer, H.posBytes + c.ib, c.in) : new Uint16Array(u8.buffer, H.posBytes + c.ib, c.in);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(new THREE.BufferAttribute(c.w === 4 ? new Uint32Array(src) : new Uint16Array(src), 1));
+    geo.computeVertexNormals();
+    const look = { ...LOOK[c.k] || LOOK.render };
+    if (c.k === 'stone' || c.k === 'lattice') { // box mapping in metres, by the way each face looks
+      const n = geo.getAttribute('normal'), uv = new Float32Array(c.vn * 2);
+      const su = c.k === 'stone' ? STONE_M : SCREEN_M, sv = su;
+      for (let i = 0; i < c.vn; i++) {
+        const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2], nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
+        let u, v;
+        if (ny > 0.75) { u = x; v = z; } else if (nx > nz) { u = z; v = y; } else { u = x; v = y; }
+        uv[2 * i] = u / su; uv[2 * i + 1] = v / sv;
+      }
+      geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+      if (c.k === 'stone') look.map = stoneMap;
+      else { look.map = screenMap; look.alphaTest = 0.5; }
+    }
+    const mat = new THREE.MeshStandardMaterial({ envMap: env, envMapIntensity: ENV, ...look, side: THREE.DoubleSide, clippingPlanes: [plane], clipShadows: true });
+    const m = new THREE.Mesh(geo, mat); m.name = c.k;
+    if (shadows) { m.castShadow = c.k !== 'glass'; m.receiveShadow = true; }
+    if (c.k === 'glass') m.renderOrder = 5;
+    group.add(m);
+    geo.computeBoundingBox(); box.union(geo.boundingBox);
+  }
+  scene.add(group);
+  return {
+    group, minY, maxY, box,
+    setReveal(v) { plane.constant = minY - 0.02 + (maxY - minY + 0.06) * Math.min(1, Math.max(0, v)); },
+    setShown(on) { group.visible = !!on; },
+    setDark(dark) { // at night the windows glow warm, as on the dusk render
+      group.traverse(o => {
+        if (!o.isMesh) return;
+        if (o.name === 'glass') o.material.envMapIntensity = dark ? 1.1 : 1.7;
+        if (o.name === 'glass') { o.material.emissive.setHex(dark ? 0xffd39a : 0x000000); o.material.emissiveIntensity = dark ? 0.42 : 0; }
+      });
+    },
+  };
+}

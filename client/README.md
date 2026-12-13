@@ -62,10 +62,30 @@ workers, and the excavation with its soil layers. Their timing follows the progr
 pours, demobilisation); the machines and people themselves are illustrative. The programme has no activity for the
 backfill round the basement, so it is shown over the 10 days before the manhole works start.
 
+The site is the real plot from the survey (13 Dec 2026), `SURVEY` in `app.js`, in the model's own metres (local
+only: no coordinates, owner, plot or plan numbers on the page or in this repository): the 22.0 x 25.5 m plot with the
+basement dug to its boundaries, the 15 m street with 2 m pavements, the side street that ends opposite (a T-junction),
+and the three neighbours behind their boundary walls (2 floors and a roof annex each until the floors are confirmed).
+The street side faces N25.5°W; the compass (bottom corner of the 3D) turns with the view. On the real plot there is
+no room for the cabins and no tower crane is shown (concrete by pump) until the site set-up is confirmed.
+
 Slab formwork: props with timber bearers stand under each suspended slab (the floors, the slab between L00 and L01,
 the ramp slab) from the slab's formwork activity to its formwork removal activity, on a 1.5 m grid down to the floor
 below (`buildProps` in `app.js`). While a floor's concrete is all cast and only its formwork removal is left, the
 label on the model reads "Formwork in place" with the date it comes out.
+
+## Final look
+The villa as designed, from the architectural Revit model, on the same site without the works: stone cladding with
+its pentagon joints, the gate's white screen in the same pattern, glass, frames, roof, paving and the planters
+(palms, a tree in the entrance court). A circle with a picture of the finished villa opens it; a slider goes from
+today's structure to the finished villa (the frame grows to its full height, then the finishes follow from the ground
+up) and plays it as a short build-up. At night (dark theme) the windows glow warm. `final.js` draws it.
+
+The architectural design is the client's: its model file is not public. `tools/arc_build.py` makes it (arc.json)
+from the export of the ARC model (an export script kept with the project files, run in Revit read only on the ARC link in the open
+STR model). The page fetches it only when `data/releases.json` names it (`"finalLook": "<file>"`, kept by
+`release.py`); until the client code encrypts it, it stays out of this repository (`client/.gitignore`) and the page
+shows no Final look.
 
 ## Site photos
 Put the pictures in `photos/` and list them in `photos.json`:
@@ -92,7 +112,8 @@ public server without a web licence from Dinamo, so Inter and IBM Plex Sans Arab
 
 ## Files
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
-- `site.js`: the building site and its animation.
+- `site.js`: the building site and its animation, on the real plot.
+- `final.js`: the Final look (the architectural model in its finishes). `tools/arc_build.py`: makes its model file.
 - `photos.json`: the photo list. `ahb-logo.png`: the official ahb logomark (white) from the brand guidelines; print turns it black.
   The client always sees ahb.
 - `print-letterhead.css`: the printed report on the ahb A4 letterhead (logomark top left, company wordmark top right,

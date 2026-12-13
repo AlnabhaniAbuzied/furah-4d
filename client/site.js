@@ -2,7 +2,11 @@
    site cabins, materials, a tower crane, an excavator, trucks, workers and the props of the slab formwork. Low-poly
    shapes in flat colours with dark edges, like a Revit shaded view. The page tells it the date (what is on site, how deep the pit is, where the work
    is) with update(), and tick() moves the machines and people. Units are metres, y is up, the building is centred
-   on x = z = 0 and its front (the street side) faces +z. */
+   on x = z = 0 and its front (the street side) faces +z.
+   With opt.plot (v3, 13 Dec 2026) the site is the real plot from the survey: 22.0 x 25.5 m, the basement dug to its
+   boundaries, the street in front (opt.context: its width, the pavement, the side street opposite), the three
+   neighbours behind their boundary walls, the hoarding along the street. setFinal(true) hides the works for the
+   Final look and shows the finished frontage with its planting. */
 import * as THREE from 'three';
 
 const C = {
@@ -25,6 +29,9 @@ export function createSite(opt) {
   const B = opt.box;                         // the building: { minX, maxX, minZ, maxZ, minY, maxY }; opt.pit: the basement
   const shadows = !!opt.shadows;
   const root = new THREE.Group(); root.name = 'site';
+  const PL = opt.plot || null;               // the real plot (survey), in scene metres: { minX, maxX, minZ, maxZ }; maxZ = the street side
+  const CX = opt.context || {};              // the street and the neighbours (app.js SURVEY)
+  const works = new THREE.Group(); works.name = 'works'; root.add(works); // the building works: hidden in the Final look
 
   /* ---------- materials ---------- */
   const mats = new Map();
@@ -63,14 +70,16 @@ export function createSite(opt) {
   const boxSegs = list => list.map(b => [b.x, b.y - b.h / 2, b.z, b.x, b.y + b.h / 2, b.z, b.w, b.d]);
 
   /* ---------- layout ---------- */
-  const work = 2.0, batter = 0.5;             // working space at the bottom of the pit, and the side slope (h per v)
+  const work = PL ? 0 : 2.0, batter = PL ? 0 : 0.5; // working space at the bottom of the pit, and the side slope (h per v); on the real plot the basement fills it
   const PIT = opt.pit || B;                   // the excavation: round the basement (the page passes its footprint)
   const bottom = Math.min(PIT.minY ?? B.minY, g0 - 1) - 0.1;
   const depthFull = g0 - bottom;
   const topOff = work + batter * depthFull;
-  const F = { minX: B.minX - topOff - 6, maxX: B.maxX + topOff + 6, minZ: B.minZ - topOff - 6, maxZ: B.maxZ + topOff + 5 };
-  const gate = [B.minX - 1.5, B.minX + 7.5];  // the gate in the front hoarding
-  const exAt = { x: B.maxX + topOff + 3.0, z: B.maxZ - 4 }; // where the excavator stands, on the right of the pit
+  const PAVE = CX.pavement ?? 2.0, CARR = CX.carriage ?? 11.0, STREET = CX.street ?? 15.0; // pavement, carriageway, street between plot lines
+  const F = PL ? { minX: PL.minX, maxX: PL.maxX, minZ: PL.minZ, maxZ: PL.maxZ + PAVE } // the plot and its pavement, inside the hoarding
+    : { minX: B.minX - topOff - 6, maxX: B.maxX + topOff + 6, minZ: B.minZ - topOff - 6, maxZ: B.maxZ + topOff + 5 };
+  const gate = PL ? [PL.maxX - 8.6, PL.maxX - 2.2] : [B.minX - 1.5, B.minX + 7.5];  // the gate in the front hoarding (on the plot: where the ramp goes down)
+  const exAt = PL ? { x: PL.maxX - 4.4, z: PIT.maxZ - 3.6 } : { x: B.maxX + topOff + 3.0, z: B.maxZ - 4 }; // the excavator: in the pit on the plot, else on the right of it
   const backZ = F.minZ + 1.75;                // the strip behind the pit: cabins and materials
 
   /* ---------- ground, street ---------- */
@@ -90,7 +99,7 @@ export function createSite(opt) {
     const gg = new THREE.ShapeGeometry(s); gg.rotateX(-Math.PI / 2);
     const m = shadow(new THREE.Mesh(gg, mat(C.site)), false, true); m.position.y = g0; terrain.add(m); return m;
   })();
-  { // street with pavement and lane marks along the front
+  if (!PL) { // street with pavement and lane marks along the front
     const z0 = F.maxZ + 0.2;
     const pv = box(700, 0.16, 2.6, C.curb, 0, g0 + 0.08, z0 + 1.3, terrain, false); pv.receiveShadow = shadows;
     const st = shadow(new THREE.Mesh(new THREE.PlaneGeometry(700, 9), mat(C.street)), false, true);
@@ -98,12 +107,75 @@ export function createSite(opt) {
     const marks = []; for (let x = -150; x < 150; x += 7) marks.push([x, g0 + 0.035, z0 + 7.1, x + 3.2, g0 + 0.035, z0 + 7.1, 0.16, 0.02]);
     const mm = new THREE.Mesh(bars(marks.map(s => [s[0], s[1], s[2], s[3], s[4], s[5]]), 0.16), mat(C.mark)); terrain.add(mm);
   }
+  const zP = PL ? PL.maxZ : F.maxZ;           // the plot's street side (the property line)
+  const zC = zP + PAVE, zF = zC + CARR, zS = zP + STREET; // the kerb on our side, the far kerb, the far property line
+  const SS = CX.side || null;                // the side street opposite: { x0, x1 } between its property lines, splay ends { l, r }
+  const flat = (x0, x1, z0, z1, y, color, parent = terrain) => { // a level surface from x0..x1, z0..z1 at height y
+    const m = shadow(new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), mat(color)), false, true);
+    m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2); parent.add(m); return m;
+  };
+  const kerb = (x0, x1, z0, z1, parent = terrain) => { const m = box(x1 - x0, 0.16, z1 - z0, C.curb, (x0 + x1) / 2, g0 + 0.08, (z0 + z1) / 2, parent, false); m.receiveShadow = shadows; return m; };
+  let frontPave = null;
+  if (PL) {
+    const X0 = -140, X1 = 140;
+    flat(X0, X1, zC, zF, g0 + 0.02, C.street);                                  // the carriageway
+    kerb(X0, PL.minX, zP, zC); kerb(PL.maxX, X1, zP, zC);                       // our pavement, either side of the plot
+    frontPave = kerb(PL.minX, PL.maxX, zP, zC); frontPave.visible = false;      // in front of the plot: inside the hoarding until the end
+    const marks = []; for (let x = X0 + 2; x < X1 - 4; x += 7) marks.push([x, g0 + 0.035, (zC + zF) / 2, x + 3.2, g0 + 0.035, (zC + zF) / 2]);
+    if (SS) {
+      const a = SS.x0 + PAVE, b = SS.x1 - PAVE, zEnd = zS + 75;
+      kerb(X0, SS.x0, zF, zS); kerb(SS.x1, X1, zF, zS);                         // the far pavement, to the side street
+      flat(a, b, zF, zEnd, g0 + 0.02, C.street);                                // the side street, straight away from the villa
+      kerb(SS.x0, a, zF, zEnd); kerb(b, SS.x1, zF, zEnd);
+      for (let z = zF + 4; z < zEnd - 4; z += 7) marks.push([(a + b) / 2, g0 + 0.035, z, (a + b) / 2, g0 + 0.035, z + 3.2]);
+    } else kerb(X0, X1, zF, zS);
+    terrain.add(new THREE.Mesh(bars(marks, 0.16), mat(C.mark)));
+    // the neighbours: houses behind boundary walls, as plain blocks (their floors from the page, 2 by default)
+    const N = CX.floors || {}, W = 0.2, WH = 2.8;
+    const ctxG = new THREE.Group(); ctxG.name = 'neighbours'; root.add(ctxG);
+    const NB = { wall: 0xd9ceb9, house: 0xe7dfd1, annex: 0xddd3c2, top: 0xcfc5b3 };
+    const walls = (pts, skip = []) => { // boundary walls along a closed outline, but not the sides listed in skip
+      for (let i = 0; i < pts.length; i++) {
+        if (skip.includes(i)) continue;
+        const p = pts[i], q = pts[(i + 1) % pts.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        const m = box(len, WH, W, NB.wall, (p[0] + q[0]) / 2, g0 + WH / 2, (p[1] + q[1]) / 2, ctxG);
+        m.rotation.y = -Math.atan2(q[1] - p[1], q[0] - p[0]);
+      }
+    };
+    const house = (x0, x1, z0, z1, floors = 2, annex = true) => { // a villa block set back in its plot, with a parapet and a roof annex at the back
+      const h = floors * 3.6;
+      box(x1 - x0, h, z1 - z0, NB.house, (x0 + x1) / 2, g0 + 0.3 + h / 2, (z0 + z1) / 2, ctxG);
+      box(x1 - x0, 0.9, z1 - z0, NB.top, (x0 + x1) / 2, g0 + 0.3 + h + 0.45, (z0 + z1) / 2, ctxG);
+      if (annex) { const w = (x1 - x0) * 0.42, d = (z1 - z0) * 0.38; box(w, 3.2, d, NB.annex, x0 + w / 2 + (x1 - x0) * 0.08, g0 + 0.3 + h + 1.6, z0 + d / 2 + 1, ctxG); }
+    };
+    const plot = (x0, x1, z0, z1, floors, front = 'z1', skip = []) => { // a neighbour's plot: walls, and the house 3 m from its street, 2 m from the others
+      walls([[x0, z1], [x1, z1], [x1, z0], [x0, z0]], skip);
+      const s = 3, o = 2;
+      if (front === 'z1') house(x0 + o, x1 - o, z0 + o, z1 - s, floors); else house(x0 + o, x1 - o, z0 + s, z1 - o, floors);
+    };
+    const D = PL.maxZ - PL.minZ, Wd = 22;
+    // beside us on our street (east on the left, west on the right), and the row behind
+    plot(PL.minX - W - Wd, PL.minX - W, PL.minZ, PL.maxZ, N.east ?? 2);
+    plot(PL.maxX + W, PL.maxX + W + Wd, PL.minZ, PL.maxZ, N.west ?? 2);
+    plot(PL.minX - W - 2 * Wd, PL.minX - W - Wd, PL.minZ, PL.maxZ, 2, 'z1', [1]);
+    plot(PL.maxX + W + Wd, PL.maxX + W + 2 * Wd, PL.minZ, PL.maxZ, 2, 'z1', [3]);
+    plot(PL.minX, PL.maxX, PL.minZ - W - D, PL.minZ - W, N.rear ?? 2, 'z0');
+    plot(PL.minX - W - Wd, PL.minX - W, PL.minZ - W - D, PL.minZ - W, 2, 'z0', [0]);
+    plot(PL.maxX + W, PL.maxX + W + Wd, PL.minZ - W - D, PL.minZ - W, 2, 'z0', [0]);
+    // across the street, either side of the side street (its corners cut back at the splays)
+    if (SS) {
+      const zb = zS + D;
+      walls([[SS.l, zS], [SS.x0, zS + SS.dl], [SS.x0, zb], [SS.l - Wd, zb], [SS.l - Wd, zS]]); house(SS.l - Wd + 2, SS.x0 - 2.5, zS + 3, zb - 2, 2);
+      walls([[SS.r + Wd, zS], [SS.r + Wd, zb], [SS.x1, zb], [SS.x1, zS + SS.dr], [SS.r, zS]]); house(SS.x1 + 2.5, SS.r + Wd - 2, zS + 3, zb - 2, 2);
+      plot(SS.l - 2 * Wd - W, SS.l - Wd - W, zS, zb, 2, 'z0'); plot(SS.r + Wd + W, SS.r + 2 * Wd + W, zS, zb, 2, 'z0');
+    }
+  }
 
   /* ---------- excavation ---------- */
   // The cut faces show the soil layers, each in its own colour under a soil hatch (short strokes in threes, as in an
   // earth pattern on a Revit section); the floor is compacted soil, with the lean-concrete blinding under the building
   // once it is laid; after the basement the working space is filled back up to the ground.
-  const pit = new THREE.Group(); root.add(pit);
+  const pit = new THREE.Group(); root.add(pit);  // stays in the Final look: the finished building covers it
   const hatch = (() => {
     const N = 128, cv = document.createElement('canvas'); cv.width = cv.height = N;
     const x = cv.getContext('2d'); x.fillStyle = '#ffffff'; x.fillRect(0, 0, N, N);
@@ -126,7 +198,7 @@ export function createSite(opt) {
   const off = y => work + batter * (y - bottom);        // distance outside the building at height y
   const ring = y => { const o = off(y); return [[PIT.minX - o, PIT.maxZ + o], [PIT.maxX + o, PIT.maxZ + o], [PIT.maxX + o, PIT.minZ - o], [PIT.minX - o, PIT.minZ - o]]; };
   // edge protection round the top of the cut: posts with red and white rails, open where the excavator works
-  const barrier = new THREE.Group(); pit.add(barrier);
+  const barrier = new THREE.Group(); works.add(barrier);
   {
     const o = topOff + 0.7, R = [[PIT.minX - o, PIT.maxZ + o], [PIT.maxX + o, PIT.maxZ + o], [PIT.maxX + o, PIT.minZ - o], [PIT.minX - o, PIT.minZ - o]];
     const posts = [], red = [], white = [];
@@ -134,7 +206,7 @@ export function createSite(opt) {
       const p = R[i], q = R[(i + 1) % 4], n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 2.4));
       for (let s = 0; s < n; s++) {
         const a = [lerp(p[0], q[0], s / n), lerp(p[1], q[1], s / n)], b = [lerp(p[0], q[0], (s + 1) / n), lerp(p[1], q[1], (s + 1) / n)], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-        if (i === 1 && Math.abs(m[1] - exAt.z) < 3.2) continue;
+        if (PL ? i !== 0 : i === 1 && Math.abs(m[1] - exAt.z) < 3.2) continue; // the real plot: the neighbours' walls stand on the other three sides
         posts.push([a[0], g0, a[1], a[0], g0 + 1.15, a[1], 0.08, 0.08], [b[0], g0, b[1], b[0], g0 + 1.15, b[1], 0.08, 0.08]);
         for (const h of [0.6, 1.1]) { red.push([a[0], g0 + h, a[1], m[0], g0 + h, m[1], 0.06, 0.06]); white.push([m[0], g0 + h, m[1], b[0], g0 + h, b[1], 0.06, 0.06]); }
       }
@@ -188,14 +260,16 @@ export function createSite(opt) {
     for (let i = 0; i < p.count; i++) if (p.getY(i) < 0.9) { p.setX(i, p.getX(i) * rand(0.86, 1.12)); p.setZ(i, p.getZ(i) * rand(0.86, 1.12)); }
     geo.computeVertexNormals();
     const m = shadow(new THREE.Mesh(geo, mat(C.sand))); withEdges(m, 35);
-    m.position.set(F.maxX - 3.6, g0 + 1.0, F.maxZ - 2.6); root.add(m); return m;
+    m.position.set(F.maxX - 3.6, g0 + 1.0, F.maxZ - 2.6); works.add(m); return m;
   })();
 
   /* ---------- hoarding ---------- */
-  const fence = new THREE.Group(); root.add(fence);
+  const fence = new THREE.Group(); works.add(fence);
   const fenceParts = []; // in the order they go up
   {
-    const H = 2.4, pw = 3, runs = [ // around the site, from the gate, anticlockwise seen from above
+    const H = 2.4, pw = 3, runs = PL ? [ // along the kerb in front of the plot, back to its corners
+      [[gate[1], F.maxZ], [F.maxX, F.maxZ]], [[F.maxX, F.maxZ], [F.maxX, PL.maxZ]], [[F.minX, PL.maxZ], [F.minX, F.maxZ]], [[F.minX, F.maxZ], [gate[0], F.maxZ]]]
+      : [ // around the site, from the gate, anticlockwise seen from above
       [[gate[1], F.maxZ], [F.maxX, F.maxZ]], [[F.maxX, F.maxZ], [F.maxX, F.minZ]], [[F.maxX, F.minZ], [F.minX, F.minZ]],
       [[F.minX, F.minZ], [F.minX, F.maxZ]], [[F.minX, F.maxZ], [gate[0], F.maxZ]]];
     const panels = [], bands = [], posts = [];
@@ -215,20 +289,21 @@ export function createSite(opt) {
     const qm = shadow(new THREE.Mesh(bars(posts, 0.1), mat(C.post))); fence.add(qm);
     fenceParts.push({ m: pm, n: panels.length }, { m: bm, n: bands.length }, { m: qm, n: posts.length });
     // open gate leaves and the project sign
-    box(0.08, 2.2, 3.9, C.post, gate[0] + 0.1, g0 + 1.15, F.maxZ - 1.95, fence);
-    box(0.08, 2.2, 3.9, C.post, gate[1] - 0.1, g0 + 1.15, F.maxZ - 1.95, fence);
+    const leaf = PL ? 1.9 : 3.9;
+    box(0.08, 2.2, leaf, C.post, gate[0] + 0.1, g0 + 1.15, F.maxZ - leaf / 2, fence);
+    box(0.08, 2.2, leaf, C.post, gate[1] - 0.1, g0 + 1.15, F.maxZ - leaf / 2, fence);
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
     const x = cv.getContext('2d'); x.fillStyle = '#000000'; x.fillRect(0, 0, 1024, 256); x.fillStyle = '#FBED9B'; x.fillRect(0, 238, 1024, 18); // ahb black and Build yellow
     x.fillStyle = '#ffffff'; x.font = '600 92px Inter, Arial, sans-serif'; x.textBaseline = 'middle'; x.fillText('AL FURAIH VILLA', 48, 100);
     x.font = '400 46px Inter, Arial, sans-serif'; x.fillStyle = '#C9CACD'; x.fillText('Structural works', 50, 186);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshBasicMaterial({ map: tex }));
-    sign.position.set(gate[1] + 8.5, g0 + 1.55, F.maxZ + 0.05); fence.add(sign);
+    sign.position.set(PL ? gate[0] - 4.6 : gate[1] + 8.5, g0 + 1.55, F.maxZ + 0.05); fence.add(sign);
   }
 
   /* ---------- cabins, generator, materials ---------- */
   function cabin(w, d, h, color, x, z, glass = true) {
-    const c = new THREE.Group(); c.position.set(x, g0, z); root.add(c);
+    const c = new THREE.Group(); c.position.set(x, g0, z); works.add(c);
     box(w, h, d, color, 0, h / 2 + 0.15, 0, c);
     box(w + 0.12, 0.1, d + 0.12, C.dark, 0, h + 0.2, 0, c, false);
     for (let i = 0; i < 4; i++) box(0.2, 0.15, d - 0.2, C.dark, -w / 2 + 0.4 + i * (w - 0.8) / 3, 0.075, 0, c, false);
@@ -241,17 +316,22 @@ export function createSite(opt) {
   const store = cabin(6.1, 2.45, 2.6, C.container, F.maxX - 17.6, backZ, false);
   for (let i = 0; i < 12; i++) box(0.05, 2.3, 0.04, 0x3f5a75, store.children[0].position.x - 2.8 + i * 0.51, 1.45, 1.25, store, false);
   const baladia = cabin(3.2, 2.45, 2.6, C.baladia, F.maxX - 22.6, backZ, false);
-  const gen = new THREE.Group(); gen.position.set(F.maxX - 26.4, g0, backZ - 0.4); root.add(gen);
+  const gen = new THREE.Group(); works.add(gen);
+  if (PL) { gen.position.set(F.minX + 1.8, g0, F.maxZ - 0.75); gen.rotation.y = Math.PI; } else gen.position.set(F.maxX - 26.4, g0, backZ - 0.4);
   box(2.4, 1.3, 1.1, C.gen, 0, 0.8, 0, gen); box(2.2, 0.5, 0.04, C.dark, 0, 0.9, 0.57, gen, false); box(0.12, 0.6, 0.12, C.dark, 0.8, 1.75, 0, gen, false);
   // materials beside the crane: steel bars, plywood and timber
-  const yard = new THREE.Group(); yard.position.set(F.minX + 6.2, g0, F.minZ + 2.3); root.add(yard);
+  const yard = new THREE.Group(); works.add(yard);
+  if (PL) yard.position.set(gate[0] - 12.4, g0, F.maxZ - 1.05); else yard.position.set(F.minX + 6.2, g0, F.minZ + 2.3);
   for (let i = 0; i < 4; i++) box(6, 0.32, 0.32, C.rust, 0, 0.36 + (i > 2 ? 0.32 : 0), -0.6 + (i % 3) * 0.4, yard);
   box(0.3, 0.2, 1.4, C.timber, -2.4, 0.1, -0.2, yard); box(0.3, 0.2, 1.4, C.timber, 2.4, 0.1, -0.2, yard);
-  box(2.44, 0.55, 1.22, C.ply, -1.4, 0.3, 1.25, yard); box(2.44, 0.4, 1.22, C.ply, 1.3, 0.22, 1.25, yard);
+  if (PL) { box(2.44, 0.55, 1.22, C.ply, 4.6, 0.3, -0.2, yard); box(2.44, 0.4, 1.22, C.ply, -4.6, 0.22, -0.2, yard); } // the strip is narrow: in a row
+  else { box(2.44, 0.55, 1.22, C.ply, -1.4, 0.3, 1.25, yard); box(2.44, 0.4, 1.22, C.ply, 1.3, 0.22, 1.25, yard); }
   const pick = new THREE.Vector3(yard.position.x, g0 + 0.9, yard.position.z - 0.2);
 
   /* ---------- tower crane ---------- */
-  const crane = new THREE.Group(); crane.position.set(B.minX - topOff - 3.2, g0, (B.minZ + B.maxZ) / 2 - 3.5); root.add(crane);
+  const craneOK = !PL || !!opt.crane;       // the real plot: no tower crane unless the page says there is one
+  const crane = new THREE.Group(); works.add(crane);
+  if (PL) crane.position.set(PL.minX + 3.2, g0, PL.maxZ + PAVE / 2); else crane.position.set(B.minX - topOff - 3.2, g0, (B.minZ + B.maxZ) / 2 - 3.5);
   const H = Math.max(21, B.maxY - g0 + 9.5), a = 0.85, sec = 1.7;
   box(5.2, 1.2, 5.2, C.conc, 0, -0.45, 0, crane);
   {
@@ -299,7 +379,7 @@ export function createSite(opt) {
   { const m = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.35, 1.3, 10), mat(C.skip))); m.position.y = -1.1; withEdges(m, 30); loadSkip.add(m); }
 
   /* ---------- excavator ---------- */
-  const ex = new THREE.Group(); ex.position.set(exAt.x, g0, exAt.z); ex.rotation.y = Math.PI; root.add(ex);
+  const ex = new THREE.Group(); ex.position.set(exAt.x, g0, exAt.z); ex.rotation.y = PL ? Math.PI / 2 : Math.PI; works.add(ex);
   box(4.4, 0.8, 0.7, C.dark, 0, 0.4, -1.15, ex); box(4.4, 0.8, 0.7, C.dark, 0, 0.4, 1.15, ex); box(2.2, 0.5, 1.7, C.dark, 0, 0.6, 0, ex);
   const up = new THREE.Group(); up.position.y = 0.95; ex.add(up);
   { const m = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 0.2, 14), mat(C.dark))); m.position.y = 0.1; up.add(m); }
@@ -319,7 +399,7 @@ export function createSite(opt) {
 
   /* ---------- trucks ---------- */
   function truck(kind) {
-    const t = new THREE.Group(); root.add(t);
+    const t = new THREE.Group(); works.add(t);
     box(7.6, 0.35, 1.0, C.dark, -0.2, 0.95, 0, t, false);
     const cabCol = kind === 'mixer' ? C.white : C.cabBlue;
     box(2.0, 1.9, 2.4, cabCol, 2.9, 2.05, 0, t); box(0.04, 0.85, 2.1, C.glass, 3.91, 2.45, 0, t, false);
@@ -343,8 +423,14 @@ export function createSite(opt) {
     }
     return t;
   }
-  const mixer = truck('mixer'); mixer.position.set(gate[1] + 2.2, g0, F.maxZ - 2.7); mixer.rotation.y = Math.PI;
-  const tipper = truck('tipper'); tipper.position.set(F.maxX - 12, g0, F.maxZ - 2.7); tipper.rotation.y = Math.PI;
+  const mixer = truck('mixer'), tipper = truck('tipper');
+  if (PL) { // on the street, by the kerb
+    mixer.position.set(gate[0] - 4.8, g0, zC + 1.7); mixer.rotation.y = 0;
+    tipper.position.set(gate[1] + 4.6, g0, zC + 1.7); tipper.rotation.y = Math.PI;
+  } else {
+    mixer.position.set(gate[1] + 2.2, g0, F.maxZ - 2.7); mixer.rotation.y = Math.PI;
+    tipper.position.set(F.maxX - 12, g0, F.maxZ - 2.7); tipper.rotation.y = Math.PI;
+  }
 
   /* ---------- workers ---------- */
   function person(hat) {
@@ -364,7 +450,7 @@ export function createSite(opt) {
     const hm = new THREE.Mesh(new THREE.SphereGeometry(0.145, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), mat(hat)); hm.position.y = 0.86; body.add(hm);
     const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 12), mat(hat)); brim.position.y = 0.86; body.add(brim);
     p.traverse(o => { if (o.isMesh) shadow(o, true, false); });
-    root.add(p);
+    works.add(p);
     return { g: p, legs, arms, body, area: null, x: 0, z: 0, y: g0, tx: 0, tz: 0, wait: rand(0, 3), ph: rand(0, 6), sp: rand(0.8, 1.3), on: false };
   }
   const crew = Array.from({ length: 12 }, (_, i) => person(i % 4 === 0 ? C.hatY : C.hatW));
@@ -374,8 +460,8 @@ export function createSite(opt) {
   // (under the slab, on the floor below) and tells update() which ones are in on that day.
   let props = null;
   function setProps(list) { // [{ x, z, y0, y1, hx0, hx1 }]: a prop from y0 up to the slab's underside y1, its bearer from x - hx0 to x + hx1
-    if (props) { root.remove(props.g); props.post.dispose(); props.head.dispose(); }
-    const g = new THREE.Group(); root.add(g);
+    if (props) { works.remove(props.g); props.post.dispose(); props.head.dispose(); }
+    const g = new THREE.Group(); works.add(g);
     const geo = new THREE.BoxGeometry(1, 1, 1), n = Math.max(1, list.length);
     const post = new THREE.InstancedMesh(geo, mat(C.prop), n), head = new THREE.InstancedMesh(geo, mat(C.timber), n);
     for (const m of [post, head]) { m.count = 0; m.frustumCulled = false; m.raycast = () => {}; g.add(m); }
@@ -395,6 +481,38 @@ export function createSite(opt) {
     post.count = head.count = n; post.instanceMatrix.needsUpdate = head.instanceMatrix.needsUpdate = true;
   }
 
+  /* ---------- planting (Final look) ---------- */
+  // Palms behind the front wall and a slim tree in the entrance court, where the design has its planters (the page
+  // passes them in opt.context.trees). Low-poly, like the rest.
+  const plants = new THREE.Group(); plants.name = 'planting'; plants.visible = false; root.add(plants);
+  {
+    const G = { trunk: 0x8a7a63, frond: 0x4f6b38, frondD: 0x3f5a2d, leaf: 0x7c9a4e, leafD: 0x65833d };
+    const palm = (x, y, z, h) => {
+      const p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = rand(0, Math.PI * 2); plants.add(p);
+      const tr = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.26, h, 7), mat(G.trunk))); tr.position.y = h / 2; tr.rotation.z = 0.04; p.add(tr);
+      for (let i = 0; i < 11; i++) {
+        const f = new THREE.Group(); f.position.y = h; f.rotation.y = i * Math.PI * 2 / 11 + rand(-0.1, 0.1); p.add(f);
+        const len = rand(2.2, 2.9), geo = new THREE.ConeGeometry(0.42, len, 4, 1); geo.rotateZ(-Math.PI / 2); geo.translate(len / 2, 0, 0); geo.scale(1, 0.18, 1);
+        const m = shadow(new THREE.Mesh(geo, mat(i % 2 ? G.frond : G.frondD))); m.rotation.z = rand(-0.55, -0.15); f.add(m);
+      }
+    };
+    const tree = (x, y, z, h) => {
+      const p = new THREE.Group(); p.position.set(x, y, z); plants.add(p);
+      const tr = shadow(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, h, 6), mat(G.trunk))); tr.position.y = h / 2; p.add(tr);
+      for (let i = 0; i < 6; i++) {
+        const r = rand(0.45, 0.75), m = shadow(new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat(i % 2 ? G.leaf : G.leafD)));
+        m.position.set(rand(-0.5, 0.5), h * rand(0.55, 1.0), rand(-0.5, 0.5)); m.scale.y = 1.25; p.add(m);
+      }
+    };
+    for (const t of CX.trees || []) (t.kind === 'palm' ? palm : tree)(t.x, t.y ?? g0, t.z, t.h ?? (t.kind === 'palm' ? 6.5 : 4.2));
+  }
+  let FINAL = false;
+  function setFinal(on, garden = on) { // the Final look: no works; garden: the planting of the finished house
+    FINAL = !!on; works.visible = !FINAL; plants.visible = FINAL && !!garden;
+    if (frontPave) frontPave.visible = FINAL;     // the pavement in front of the plot (the works' ground is hidden)
+    siteGround.visible = !FINAL || !PL;
+  }
+
   /* ---------- state from the page ---------- */
   const S = { excav: 0, craneOn: false, target: null, travelY: B.maxY + 4, pour: false, exMode: null, mixer: false, cycle: 0, exT: 0, live: true };
   function place(w, area) {
@@ -407,12 +525,16 @@ export function createSite(opt) {
     const fk = st.setup?.fence ?? 1, gone = !!st.demob;
     fence.visible = fk > 0 && !gone;
     for (const f of fenceParts) f.m.geometry.setDrawRange(0, Math.ceil(f.n * Math.min(1, fk)) * 36);
-    office1.visible = (st.setup?.office ?? 1) > 0.3 && !gone; office2.visible = (st.setup?.office ?? 1) > 0.8 && !gone;
-    store.visible = (st.setup?.warehouse ?? 1) > 0.5 && !gone; baladia.visible = (st.setup?.baladia ?? 1) > 0.5 && !gone; gen.visible = (st.setup?.generator ?? 1) > 0.5 && !gone;
-    heap.visible = (st.spoil ?? 0) > 0.02; heap.scale.setScalar(Math.max(0.05, Math.sqrt(st.spoil ?? 0)));
+    const cab = !PL; // the real plot: where the cabins stand is not known yet (the basement fills the plot)
+    office1.visible = cab && (st.setup?.office ?? 1) > 0.3 && !gone; office2.visible = cab && (st.setup?.office ?? 1) > 0.8 && !gone;
+    store.visible = cab && (st.setup?.warehouse ?? 1) > 0.5 && !gone; baladia.visible = cab && (st.setup?.baladia ?? 1) > 0.5 && !gone; gen.visible = (st.setup?.generator ?? 1) > 0.5 && !gone;
+    heap.visible = !PL && (st.spoil ?? 0) > 0.02; heap.scale.setScalar(Math.max(0.05, Math.sqrt(st.spoil ?? 0)));
     yard.visible = !!st.structure && !gone;
-    S.craneOn = !!st.crane && !gone; crane.visible = S.craneOn;
-    S.exMode = gone ? null : st.excavator || null; ex.visible = !!S.exMode; if (S.exMode === 'park') setPose(POSE.park);
+    S.craneOn = craneOK && !!st.crane && !gone; crane.visible = S.craneOn;
+    S.exMode = gone ? null : st.excavator || null;
+    if (PL && S.exMode === 'park') S.exMode = null; // no room to park it on the plot
+    ex.visible = !!S.exMode; if (S.exMode === 'park') setPose(POSE.park);
+    if (PL) ex.position.y = Math.max(bottom, g0 - depthFull * Math.min(1, Math.max(0, st.excav ?? 0))) + 0.02; // it digs down with the pit
     tipper.visible = !!st.tipper && !gone;
     S.mixer = !!st.mixer && !gone; mixer.visible = S.mixer;
     showProps(st.props || null);
@@ -424,8 +546,8 @@ export function createSite(opt) {
     const ground = [];
     if (!gone && S.craneOn) ground.push({ minX: pick.x - 2.5, maxX: pick.x + 2.5, minZ: pick.z + 0.8, maxZ: pick.z + 2.2, y: g0 });
     if (!gone && S.mixer) ground.push({ minX: mixer.position.x + 3.6, maxX: mixer.position.x + 5.2, minZ: mixer.position.z - 1.8, maxZ: mixer.position.z - 1.0, y: g0 });
-    if (!gone && st.excavator === 'dig') ground.push({ minX: ex.position.x - 1.5, maxX: ex.position.x + 1, minZ: ex.position.z - 3.5, maxZ: ex.position.z - 2.4, y: g0 });
-    if (!gone && (st.setup?.office ?? 1) > 0.3) ground.push({ minX: Math.min(office1.position.x, office2.position.x) - 2, maxX: Math.max(office1.position.x, office2.position.x) + 2, minZ: backZ + 1.6, maxZ: backZ + 2.6, y: g0 });
+    if (!gone && st.excavator === 'dig') ground.push({ minX: ex.position.x - 1.5, maxX: ex.position.x + 1, minZ: ex.position.z - 3.5, maxZ: ex.position.z - 2.4, y: PL ? ex.position.y : g0 });
+    if (!gone && cab && (st.setup?.office ?? 1) > 0.3) ground.push({ minX: Math.min(office1.position.x, office2.position.x) - 2, maxX: Math.max(office1.position.x, office2.position.x) + 2, minZ: backZ + 1.6, maxZ: backZ + 2.6, y: g0 });
     const key = JSON.stringify([areas.map(a => [a.minX, a.maxX, a.minZ, a.maxZ, a.y].map(v => Math.round(v))), ground.length]);
     if (key !== S.key) {
       S.key = key;
@@ -507,13 +629,14 @@ export function createSite(opt) {
     }
   }
   function tick(dt) {
+    if (FINAL) return;
     dt = Math.min(dt, 0.1);
     tickCrane(dt); tickExcavator(dt); tickCrew(dt);
     if (S.mixer && mixer.userData.spin) mixer.userData.spin.rotation.x += dt * 1.6;
   }
   void tmp;
   return {
-    group: root, update, tick, setProps, fence: F, pit: { topOff, bottom }, crane: crane.position.clone(), height: H,
+    group: root, update, tick, setProps, setFinal, fence: F, pit: { topOff, bottom }, crane: crane.position.clone(), height: H,
     setEdgeColor(hex, op) { edgeMat.color.setHex(hex); edgeMat.opacity = op; },
   };
 }

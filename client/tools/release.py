@@ -75,10 +75,11 @@ def main():
 
     os.makedirs(a.out, exist_ok=True)
     idx_path = os.path.join(a.out, 'releases.json')
-    rels = []
+    rels, idx = [], {}
     if os.path.exists(idx_path):
         with open(idx_path, encoding='utf-8') as f:
-            rels = json.load(f).get('releases', [])
+            idx = json.load(f)
+        rels = idx.get('releases', [])
     if a.replace and rels:
         rels = rels[:-1]
     last = rels[-1] if rels else None
@@ -118,7 +119,7 @@ def main():
             f.write(body)
         print(f'model.json written to {mdst} ({len(body):,} bytes)')
     with open(idx_path, 'w', encoding='utf-8') as f:
-        json.dump({'releases': rels, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)
+        json.dump({**idx, 'releases': rels, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)  # other keys (finalLook) stay
     print(f"Release {no}: progress at {dd.isoformat()}, {len(acts)} activities, compared with {prev['meta']['dataDateISO']}; "
           f"released {date.isoformat()}, next update {nxt.isoformat()} ({a.weeks} weeks).")
 

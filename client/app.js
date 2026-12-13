@@ -5,17 +5,33 @@
    floor's frame, then the roof) and handover. Totals only, no BOQ lines. Site photos come from photos.json beside
    this page. The building stands on its site (site.js): excavation, hoarding, cabins, crane, machines and workers,
    which follow the programme's dates; machines and people are illustrative. So is the slab formwork: props stand
-   under each slab from the day its formwork goes up to the day the programme removes it. */
+   under each slab from the day its formwork goes up to the day the programme removes it.
+   v3 (13 Dec 2026): the site is the real plot from the survey (SURVEY: plot, street, side street opposite, planters;
+   local metres only), a compass, and the Final look (final.js): the villa as designed, from the architectural model
+   (named by releases.json as finalLook; it is the client's design, so it is published only behind the client's code), with a slider from
+   today's structure to the finished villa. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSite } from './site.js';
 
-const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json',
+const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json', arc: null, // arc: the Final look's model, when releases.json names it
   programme: '../programme.json', prev: '../programme-prev.json', teamModel: '../model.json' }; // the team 5D's files: used only while the page has no release
 const MODEL_BYTES = 1065108; // the team model.json; a release says the size of its own copy (modelBytes)
 let modelExpect = MODEL_BYTES;
 const DAY = 86400000;
 const GROUND = -0.5; // street level in the model (Revit level STREET LEVEL)
+/* The site from the survey (13 Dec 2026) in the model's own metres (Revit X, Y: the street side is Y = 0, the plot's
+   west corner X = 0): the 22.0 x 25.5 m plot, the 15 m street (2 m pavements), the side street that ends opposite
+   (its property lines and the ends of its corner splays, with their depth into it), and where the design has its
+   planters. Local metres only: no coordinates, plot or plan numbers. North: the street side faces N25.5°W. */
+const SURVEY = {
+  plot: { x0: -21.88, x1: 0.12, y0: 0, y1: 25.5 },
+  street: { pavement: 2, carriage: 11, width: 15 },
+  side: { x0: -18.61, x1: -4.17, l: -20.83, r: -0.54, dl: 2.02, dr: 3.45 },
+  floors: { east: 2, west: 2, rear: 2 },  // the neighbours' floors above the ground floor (from the site photos; to confirm)
+  trees: [{ X: -8.43, Y: 2.85, Z: 0.11, kind: 'tree' }, { X: -14.8, Y: 1.3, Z: -0.03, kind: 'palm' }, { X: -13.2, Y: 1.4, Z: -0.03, kind: 'palm' }, { X: -19.5, Y: 2.8, Z: -0.33, kind: 'palm' }],
+};
+const NORTH = { x: -0.42988, z: 0.90288 }; // true north in the scene (x, z), from the model's survey point
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -40,6 +56,7 @@ const T = {
   kDelivered: ['Delivered', 'المنجز'], kForecast: ['Forecast', 'المتوقع'], kPlanned: ['Programme', 'البرنامج الزمني'], cProgress: ['Progress', 'الإنجاز'],
   cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share', 'مشاركة'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
   toToday: ['Progress date', 'تاريخ الإنجاز'], toEnd: ['Handover', 'التسليم'], exit: ['Exit', 'خروج'], loading: ['Loading the model', 'جارٍ تحميل النموذج'],
+  finalToday: ['Today', 'اليوم'], finalDone: ['Finished', 'بعد الاكتمال'],
 };
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 function parseDash(s) { const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/.exec(String(s || '').trim()); if (!m) return null; const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return Date.UTC(y, MON[m[2].toLowerCase()], +m[1]); }
@@ -314,7 +331,7 @@ async function loadModel(onp) {
     const w = WORK[e.w]; e.ms = w ? w.ms : null; e.hide = !w || !!w.hide || /WATER ?PROOF|MEMBRANE/i.test(e.t || '');
     if (w && !e.hide) w.els.push(n);
   });
-  return { info: mj.info, pos, gidx, els, box: { minX: minX - cx, maxX: maxX - cx, minY, maxY, minZ: minZ - cz, maxZ: maxZ - cz } };
+  return { info: mj.info, pos, gidx, els, centre: { cx, cz }, box: { minX: minX - cx, maxX: maxX - cx, minY, maxY, minZ: minZ - cz, maxZ: maxZ - cz } };
 }
 const linked = w => w.acts.map(id => D.byId.get(id)).filter(Boolean);
 /* Inside each work item an activity at p% has reached the first p% of its elements (by volume) along the building's
@@ -365,8 +382,8 @@ function elemWhen(n) { // the day an element starts and the day it is built, fro
 }
 
 /* ---------- state ---------- */
-const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0 };
-let three = null, site = null, PHOTOS = [];
+const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0, final: false, reveal: 1 };
+let three = null, site = null, PHOTOS = [], FIN = null; // FIN: the Final look (final.js), once data/arc.json is there
 
 /* ---------- three.js scene ---------- */
 const css = (() => { let probe = null; return v => { if (!probe) { probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe); } probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }; })();
@@ -383,6 +400,17 @@ function skyTexture(dark) {
   else { g.addColorStop(0, '#AAC5E7'); g.addColorStop(0.55, '#E2EFFF'); g.addColorStop(1, '#EEEDDC'); }
   x.fillStyle = g; x.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function siteContext() { // SURVEY in the scene's metres (x = X - cx, z = -Y - cz, as loadModel places the model)
+  const { cx, cz } = M.centre, sx = X => X - cx, sz = Y => -Y - cz, P = SURVEY.plot, Sd = SURVEY.side, St = SURVEY.street;
+  return {
+    plot: { minX: sx(P.x0), maxX: sx(P.x1), minZ: sz(P.y1), maxZ: sz(P.y0) },
+    context: {
+      pavement: St.pavement, carriage: St.carriage, street: St.width, floors: SURVEY.floors,
+      side: { x0: sx(Sd.x0), x1: sx(Sd.x1), l: sx(Sd.l), r: sx(Sd.r), dl: Sd.dl, dr: Sd.dr },
+      trees: SURVEY.trees.map(t => ({ x: sx(t.X), z: sz(t.Y), y: t.Z, kind: t.kind })),
+    },
+  };
 }
 function initThree() {
   const canvas = $('#c');
@@ -430,12 +458,12 @@ function initThree() {
   const selGeo = new THREE.BufferGeometry(); selGeo.setAttribute('position', base.getAttribute('position')); selGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(0), 1));
   const selMesh = new THREE.Mesh(selGeo, new THREE.MeshBasicMaterial({ color: 0x111316, transparent: true, opacity: 0.42, depthTest: false })); selMesh.renderOrder = 10; scene.add(selMesh);
   const pitBox = basementBox();
-  site = createSite({ box: M.box, pit: pitBox, groundY: GROUND, shadows });
+  site = createSite({ box: M.box, pit: pitBox, groundY: GROUND, shadows, ...siteContext() });
   scene.add(site.group);
   three = { renderer, scene, camera, controls, hemi, sun, colors, colAttr, solid, next, ctx, ghost, edgeMat, edgeGhostMat, selMesh, selGeo, edges: null, need: true, shadows, coarse, pitBox };
   controls.addEventListener('change', () => { three.need = true; });
   applyTheme3D();
-  const ro = new ResizeObserver(resize); ro.observe($('#stage')); ro.observe($('#tl')); resize();
+  const ro = new ResizeObserver(resize); ro.observe($('#stage')); ro.observe($('#tl')); ro.observe($('#fbar')); resize();
   fitView(false);
   let last = performance.now();
   three.lastTick = last; three.onScreen = true;
@@ -448,7 +476,7 @@ function initThree() {
     const shown = three.onScreen && !document.hidden, moving = S.live && shown && !RM.matches;
     if (moving && now - three.lastTick >= 33) { site.tick(Math.min(0.1, (now - three.lastTick) / 1000)); three.lastTick = now; three.need = true; }
     if (!moving) three.lastTick = now;
-    if (three.need && shown) { three.need = false; renderer.render(scene, camera); placePins(); }
+    if (three.need && shown) { three.need = false; renderer.render(scene, camera); placePins(); updateCompass(); }
   };
   requestAnimationFrame(loop);
   setupPicking(canvas);
@@ -487,15 +515,17 @@ function applyTheme3D() {
   three.hemi.intensity = dark ? 1.65 : 2.0; three.sun.intensity = dark ? 1.35 : 1.65;
   three.selMesh.material.color.set(dark ? 0xffffff : 0x111316);
   colorCache.clear();
+  if (S.final) finalLights(true);
   paint();
+  if (FIN) { FIN.setDark(dark); finalThumbs(); }
 }
 function resize() {
   if (!three) return;
   const stage = $('#stage'), { renderer, camera } = three, w = stage.clientWidth, h = stage.clientHeight;
   if (!w || !h) return; // hidden (printing)
   renderer.setSize(w, h, false);
-  const tl = $('#tl'), bar = tl.offsetHeight + 14;
-  stage.style.setProperty('--tlh', bar + 'px');
+  const tl = S.final ? $('#fbar') : $('#tl'), bar = tl.offsetHeight + 14;
+  stage.style.setProperty('--tlh', bar + 'px'); stage.style.setProperty('--toolsh', $('#tools').offsetHeight + 'px');
   const fh = h - bar > h * 0.45 ? h - bar : h;
   if (fh < h) { camera.aspect = w / Math.max(1, fh); camera.setViewOffset(w, fh, 0, 0, w, h); }
   else { camera.clearViewOffset(); camera.aspect = w / Math.max(1, h); }
@@ -537,6 +567,9 @@ const msEls = k => M.els.filter(e => !e.hide && e.ms === k).map(e => e.n);
 /* ---------- painting ---------- */
 function paint() {
   if (!three || !D) return;
+  if (S.final && FIN) { paintFinal(); return; }
+  if (three.edges) three.edges.visible = true;
+  three.finalN = -1;
   const st = S.states = statesAt(S.t);
   const fm = S.focus && MSK[S.focus].model ? MSK[S.focus] : null;
   const hue = S.col === 'milestone';
@@ -755,6 +788,7 @@ function spread(items, gap, lo = -Infinity, hi = Infinity) { // items {p}, sorte
 }
 function placePins() {
   const box = $('#pins'); if (!three || !M) return;
+  box.hidden = S.final; if (S.final) return;
   const stage = $('#stage'), W = stage.clientWidth, H = stage.clientHeight, cam = three.camera, b = M.box;
   const proj = (x, y, z) => { v3.set(x, y, z).project(cam); return [(v3.x + 1) / 2 * W, (1 - v3.y) / 2 * H, v3.z]; };
   const corners = [[b.minX, b.minZ], [b.maxX, b.minZ], [b.maxX, b.maxZ], [b.minX, b.maxZ]].map(([x, z]) => ({ x, z, p: proj(x, 4, z) }));
@@ -798,6 +832,141 @@ function msStateShort(m) {
   return fmtD(Math.min(...m.acts.map(a => a.s)));
 }
 
+/* ---------- the Final look ---------- */
+// The villa as designed (final.js, from the architectural model), on the real site without the works. The slider goes
+// from today's structure to the finished villa: the frame grows to its full height over the first part, and the
+// finishes follow it from the ground up. The circle that opens it shows a picture of the finished villa.
+let revealAnim = null;
+const ease = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
+async function loadFinal() { // only when the release names the architectural model (the client's design, not public)
+  if (!FILES.arc) return;
+  try {
+    const r = await fetch(FILES.arc, { cache: 'no-store' });
+    if (!r.ok) return;
+    const [mj, mod] = await Promise.all([r.json(), import('./final.js')]);
+    FIN = mod.createFinal(mj, { centre: M.centre, renderer: three.renderer, scene: three.scene, shadows: three.shadows });
+    FIN.setDark(THEME === 'dark');
+    finalThumbs();
+    $('#bFinal').hidden = false; renderFinalBtn();
+  } catch (e) { console.warn('The Final look is not available:', e); FIN = null; }
+}
+function todayTop() { // the top of the structure as it stands at the progress date
+  const st = statesAt(D.dd); let top = GROUND;
+  for (const e of M.els) if (!e.hide && e.ms && (st[e.n] === 'built' || st[e.n] === 'prog')) top = Math.max(top, e.max[1]);
+  return top;
+}
+function paintFinal() { // the structure in plain concrete: today's, and above it the rest up to the height the slider has reached
+  const v = S.reveal, top = FIN.todayTop ?? (FIN.todayTop = todayTop());
+  const hS = v <= 0 ? -Infinity : top + (M.box.maxY + 0.5 - top) * ease(v / 0.55);
+  const st = S.states = statesAt(D.dd), L0 = three.solid, arr = L0.ix.array, own = L0.owner;
+  const list = M.els.filter(e => !e.hide && e.ms && (st[e.n] === 'built' || st[e.n] === 'prog' || e.min[1] < hS));
+  FIN.setReveal(ease((v - 0.3) / 0.7));
+  site.setFinal(true, v > 0.75);
+  if (three.edges) three.edges.visible = false;
+  if (list.length !== three.finalN) { // the set only grows with the slider, so its size says whether it changed
+    three.finalN = list.length;
+    const c = KEY.built(), cols = three.colors, shown = new Int8Array(M.els.length).fill(-1);
+    for (const l of [three.solid, three.next, three.ctx, three.ghost]) l.n = 0;
+    for (const e of list) {
+      for (let k = e.vo; k < e.vo + e.vn; k++) { cols[3 * k] = c.r; cols[3 * k + 1] = c.g; cols[3 * k + 2] = c.b; }
+      for (let j = 0; j < e.in; j++) arr[L0.n + j] = M.gidx[e.io + j];
+      for (let j = 0; j < e.in / 3; j++) own[L0.n / 3 + j] = e.n;
+      L0.n += e.in; shown[e.n] = 0;
+    }
+    for (const l of [three.solid, three.next, three.ctx, three.ghost]) { l.g.setDrawRange(0, l.n); l.ix.needsUpdate = true; }
+    three.colAttr.needsUpdate = true; three.shown = shown;
+  }
+  three.need = true;
+}
+function finalView(aspect = three.camera.aspect, dist = 40) { // from the side street opposite, facing the front, as on the renders
+  const narrow = aspect < 1.15 ? Math.min(1.9, 1.15 / aspect) : 1;
+  const target = new THREE.Vector3(0.4, 4.6, 4), dir = new THREE.Vector3(-0.1, 0.19, 1).normalize();
+  return { pos: target.clone().add(dir.multiplyScalar(dist * narrow)), target };
+}
+function finalLights(on) { // a lower sun from the front left models the facade, as on the renders
+  const { sun, hemi } = three, dark = THEME === 'dark';
+  if (on) { sun.position.set(-34, 46, 44); sun.intensity = dark ? 1.35 : 1.55; hemi.intensity = dark ? 1.15 : 1.25; }
+  else { sun.position.set(36, 64, 30); sun.intensity = dark ? 1.35 : 1.65; hemi.intensity = dark ? 1.65 : 2.0; }
+}
+function setReveal(v) {
+  S.reveal = clamp(v, 0, 1); $('#fR').value = String(Math.round(S.reveal * 1000));
+  $('#fR').setAttribute('aria-valuetext', S.reveal < 0.02 ? L('Today', 'اليوم') : S.reveal > 0.98 ? L('Finished', 'بعد الاكتمال') : pc(100 * S.reveal));
+  if (S.final) paint();
+}
+function animateReveal(a, b, dur) {
+  cancelAnimationFrame(revealAnim);
+  if (reducedMotion() || dur < 50) { revealAnim = null; setReveal(b); renderFinalPlay(); return; }
+  const t0 = performance.now();
+  const step = now => {
+    const k = Math.min(1, (now - t0) / dur);
+    setReveal(a + (b - a) * (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2));
+    revealAnim = k < 1 ? requestAnimationFrame(step) : null;
+    if (!revealAnim) renderFinalPlay();
+  };
+  revealAnim = requestAnimationFrame(step); renderFinalPlay();
+}
+function renderFinalPlay() {
+  const b = $('#fPlay'); if (!b) return;
+  b.querySelector('svg').innerHTML = revealAnim ? '<path d="M3 1.5h3v11H3zM8 1.5h3v11H8z"/>' : '<path d="M3 1.5l9 5.5-9 5.5z"/>';
+  b.setAttribute('aria-label', revealAnim ? L('Pause', 'إيقاف مؤقت') : L('Play', 'تشغيل'));
+}
+function renderFinalBtn() {
+  const b = $('#bFinal'); if (!b || !FIN) return;
+  b.querySelector('.l').textContent = S.final ? L('Progress', 'الإنجاز') : L('Final look', 'الشكل النهائي');
+  b.setAttribute('aria-label', S.final ? L('Back to the progress', 'العودة إلى الإنجاز') : L('See the villa when it is finished', 'عرض الفيلا عند اكتمالها'));
+  const img = S.final ? FIN.thumbs?.progress : FIN.thumbs?.final;
+  b.querySelector('.ph').style.backgroundImage = img ? `url(${img})` : '';
+}
+function finalThumbs() { // the circle's pictures, drawn once off the page: the finished villa, and the structure today
+  const { renderer, scene } = three, src = renderer.domElement, keep = { final: S.final, reveal: S.reveal };
+  const cam = new THREE.PerspectiveCamera(30, 1, 0.3, 900), v = finalView(2, 46);
+  cam.position.copy(v.pos); cam.lookAt(v.target);
+  const shot = (fin, rev) => {
+    S.final = fin; S.reveal = rev; FIN.setShown(fin); site.setFinal(fin, fin && rev > 0.75); finalLights(fin);
+    three.finalN = -1; paint();
+    renderer.render(scene, cam);
+    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
+    return c.toDataURL('image/jpeg', 0.85);
+  };
+  renderer.setSize(132, 132, false);
+  FIN.thumbs = { final: shot(true, 1), progress: shot(false, 1) };
+  S.final = keep.final; S.reveal = keep.reveal; FIN.setShown(S.final); site.setFinal(S.final, S.final && S.reveal > 0.75); finalLights(S.final);
+  three.finalN = -1; paint();
+  resize(); renderer.render(scene, three.camera); // back to the page's own size at once: no empty frame
+  renderFinalBtn();
+}
+function enterFinal(animate = true) {
+  if (!FIN || S.final) return;
+  stopPresentIfAny(); stopPlay(); select(-1);
+  S.hl = null; S.hlKey = null; S.focus = null; S.open = null; S.t = D.dd;
+  renderMilestones(); renderNextPressed(); updateTimeline(); saveHash();
+  S.final = true; FIN.todayTop = todayTop(); three.finalN = -1;
+  document.body.classList.add('final'); $('#tl').hidden = true; $('#fbar').hidden = false;
+  FIN.setShown(true); finalLights(true); updateSite();
+  const anim = animate && !reducedMotion();
+  setReveal(anim ? 0 : 1);
+  renderStamp(); renderFinalBtn(); resize();
+  const v = finalView(); moveCamera(v.pos, v.target, animate, 1200);
+  if (anim) setTimeout(() => { if (S.final) animateReveal(0, 1, 4200); }, 500);
+}
+function exitFinal(animate = true) {
+  if (!S.final) return;
+  cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay();
+  S.final = false; FIN.setShown(false); site.setFinal(false); finalLights(false);
+  document.body.classList.remove('final'); $('#tl').hidden = false; $('#fbar').hidden = true;
+  paint(); renderStamp(); renderFinalBtn(); resize(); fitView(animate);
+}
+const compassEl = () => three.compassEl || (three.compassEl = $('#compass'));
+function updateCompass() { // the needle points to true north as the view turns
+  const el = compassEl(); if (!el) return;
+  const { camera, controls } = three, fx = controls.target.x - camera.position.x, fz = controls.target.z - camera.position.z, l = Math.hypot(fx, fz);
+  if (l < 1e-6) return;
+  const f = { x: fx / l, z: fz / l }, r = { x: -f.z, z: f.x };
+  const a = Math.atan2(NORTH.x * r.x + NORTH.z * r.z, NORTH.x * f.x + NORTH.z * f.z) * 180 / Math.PI;
+  if (Math.abs(a - (three.compassA ?? 1e9)) < 0.3) return;
+  three.compassA = a; el.style.setProperty('--a', `${a.toFixed(1)}deg`);
+}
+
 /* ---------- picking and the element card ---------- */
 function setupPicking(canvas) {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -805,7 +974,7 @@ function setupPicking(canvas) {
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   canvas.addEventListener('pointerup', e => {
     if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
-    if (moved > 6) return;
+    if (moved > 6 || S.final) return;
     const r = canvas.getBoundingClientRect();
     ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, three.camera);
@@ -993,6 +1162,7 @@ function renderReports() {
   $$('#reps [data-print]').forEach(b => b.addEventListener('click', () => (REL && +b.dataset.print === REL.no ? window.print() : openRelease(+b.dataset.print, true))));
 }
 function highlight(g) {
+  if (S.final) exitFinal(false);
   const els = elsOf(g.acts);
   if (S.hlKey === g.key || !els.size) { clearHighlight(); return; }
   stopPresentIfAny(); S.focus = null; S.hl = els; S.hlKey = g.key; S.hlLabel = `${msShort(MSK[g.ms])} · ${fmtRange(g.wk.from, g.wk.to, false)}`; S.t = D.dd;
@@ -1050,6 +1220,7 @@ function renderFoot() {
 }
 function preparePrint() { // the printed page gets a still of the model (a WebGL canvas does not print) and the key under it
   if (!three || !M) return;
+  if (S.final) exitFinal(false); // the report shows the progress
   const { renderer, camera, scene } = three, pc = $('#pc'), src = renderer.domElement;
   renderer.setSize(1500, 640, false); camera.clearViewOffset(); camera.aspect = 1500 / 640; camera.updateProjectionMatrix();
   renderer.render(scene, camera);
@@ -1061,6 +1232,11 @@ function preparePrint() { // the printed page gets a still of the model (a WebGL
 }
 function renderStamp() {
   const st = $('#stamp'); if (!D) return;
+  if (S.final) {
+    st.innerHTML = `<span class="ey">${esc(L('Final look', 'الشكل النهائي'))}</span><b>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</b><span class="s2">${esc(L('From the architectural design. Materials and colours may still change.', 'من التصميم المعماري. قد تتغير المواد والألوان.'))}</span><button class="x" type="button">${esc(L('Back to progress', 'العودة إلى الإنجاز'))}</button>`;
+    st.querySelector('.x').onclick = () => exitFinal();
+    return;
+  }
   const t = S.t ?? D.dd, fm = S.focus ? MSK[S.focus] : null;
   const ey = t === D.dd ? L(`Progress at ${fmtD(t, true)}`, `الإنجاز حتى ${fmtD(t, true)}`) : t < D.dd ? L(`On site · ${fmtD(t, true)}`, `في الموقع · ${fmtD(t, true)}`) : L(`Planned for ${fmtD(t, true)}`, `المخطط في ${fmtD(t, true)}`);
   let title, sub = '';
@@ -1102,6 +1278,7 @@ function toggleMilestone(k) {
   const li = $(`#ms .mrow[data-ms="${k}"]`); li?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 function focusMilestone(k, syncList = false, keepT = false) {
+  if (S.final) exitFinal(false);
   stopPlay(); S.hl = null; S.hlKey = null; S.focus = k; select(-1);
   if (syncList) { S.open = k; renderMilestones(); }
   if (S.present < 0 && !keepT) S.t = D.dd;
@@ -1215,6 +1392,7 @@ function buildSteps() {
 const presentStep = () => STEPS[S.present];
 function enterPresent() {
   if (!three) return;
+  if (S.final) exitFinal(false);
   STEPS = buildSteps(); S.present = 0; document.body.classList.add('presenting'); $('#present').hidden = false; renderPresentBtn();
   try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) { /* not allowed */ }
   setTimeout(() => { resize(); showStep(0); }, 80);
@@ -1298,7 +1476,8 @@ function applyLang() {
   $('#bLang').textContent = AR() ? 'English' : 'العربية'; $('#bLang').lang = AR() ? 'en' : 'ar';
   renderPresentBtn();
   $('#c').setAttribute('aria-label', L('3D model of the building and its site', 'نموذج ثلاثي الأبعاد للمبنى وموقعه'));
-  for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#tlR', 'Date', 'التاريخ']]) $(id).setAttribute('aria-label', L(en, ar));
+  for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#tlR', 'Date', 'التاريخ'], ['#fR', 'From today to finished', 'من اليوم إلى الاكتمال']]) $(id).setAttribute('aria-label', L(en, ar));
+  if (FIN) { renderFinalBtn(); renderFinalPlay(); }
   $('#bTheme').textContent = THEME === 'dark' ? L('Light', 'فاتح') : L('Dark', 'داكن');
   document.title = L('Al-Furaih Villa · Progress', 'فيلا الفريح · تقرير الإنجاز');
   renderLive();
@@ -1335,7 +1514,7 @@ function bind() {
   $('#bPresent').onclick = () => (S.present >= 0 ? exitPresent() : enterPresent());
   $('#bLive').onclick = () => { S.live = !S.live; renderLive(); if (three) three.need = true; };
   $$('#colSeg button').forEach(b => b.onclick = () => { S.col = b.dataset.col; $$('#colSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); paint(); renderStamp(); saveHash(); });
-  $('#bReset').onclick = () => { stopPlay(); S.hl = null; S.hlKey = null; S.focus = null; S.open = null; select(-1); setT(D.dd, { force: true }); renderMilestones(); renderNextPressed(); renderStamp(); fitView(); };
+  $('#bReset').onclick = () => { if (S.final) { const v = finalView(); moveCamera(v.pos, v.target); return; } stopPlay(); S.hl = null; S.hlKey = null; S.focus = null; S.open = null; select(-1); setT(D.dd, { force: true }); renderMilestones(); renderNextPressed(); renderStamp(); fitView(); };
   $('#bShare').onclick = async () => {
     saveHash();
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: document.title, url: location.href }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -1351,6 +1530,9 @@ function bind() {
   $('#pPrev').onclick = () => showStep(S.present - 1);
   $('#pNext').onclick = () => (S.present >= STEPS.length - 1 ? exitPresent() : showStep(S.present + 1));
   $('#pExit').onclick = exitPresent;
+  $('#bFinal').onclick = () => (S.final ? exitFinal() : enterFinal());
+  $('#fR').addEventListener('input', e => { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); setReveal(+e.target.value / 1000); });
+  $('#fPlay').onclick = () => { if (revealAnim) { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); return; } animateReveal(S.reveal >= 0.999 ? 0 : S.reveal, 1, 4200 * (1 - (S.reveal >= 0.999 ? 0 : S.reveal))); };
   $('#lbX').onclick = closePhotos; $('#lb').addEventListener('click', e => { if (e.target.id === 'lb' || e.target.tagName === 'FIGURE') closePhotos(); });
   $('#lbPrev').onclick = () => { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; showPhoto(); };
   $('#lbNext').onclick = () => { LB.i = (LB.i + 1) % LB.list.length; showPhoto(); };
@@ -1362,7 +1544,7 @@ function bind() {
       else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); AR() && e.key === 'ArrowLeft' ? $('#pNext').click() : showStep(S.present - 1); }
       return;
     }
-    if (e.key === 'Escape') { if (S.sel >= 0) select(-1); else if (S.hl) clearHighlight(); else if (S.focus) focusMilestone(null, true); }
+    if (e.key === 'Escape') { if (S.final) exitFinal(); else if (S.sel >= 0) select(-1); else if (S.hl) clearHighlight(); else if (S.focus) focusMilestone(null, true); }
   });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.present >= 0) { /* presenter left full screen: keep the story */ } setTimeout(resize, 60); });
 }
@@ -1375,6 +1557,7 @@ async function loadRelease() { // the client update to show: the latest, or the 
   RELS = (j.releases || []).filter(x => x && x.file && x.no).sort((a, b) => a.no - b.no);
   if (!RELS.length) return null;
   if (j.modelBytes > 0) modelExpect = j.modelBytes;
+  if (typeof j.finalLook === 'string' && /^[\w.-]+$/.test(j.finalLook)) FILES.arc = `data/${j.finalLook}`; // the architectural model (private: published only with the client's code)
   const want = +hashArgs().get('r'), rel = RELS.find(x => x.no === want) || RELS[RELS.length - 1];
   const f = await fetch(`data/${rel.file}`, { cache: 'no-store' });
   if (!f.ok) throw new Error(`${rel.file} (${f.status})`);
@@ -1417,11 +1600,12 @@ async function main() {
     paint(); updateTimeline(); renderStamp();
     $('#msg').hidden = true;
     if (S.focus) setTimeout(() => focusMilestone(S.focus, true, true), 150);
+    loadFinal();
     if (hashArgs().get('print') === '1') { saveHash(); setTimeout(() => window.print(), 400); } // "Print" on an older update
   } catch (e) {
     $('#msg').innerHTML = `<p><b>${esc(L('The 3D model could not be shown', 'تعذّر عرض النموذج ثلاثي الأبعاد'))}</b>${esc(String(e.message || e))}</p>`;
     console.error(e);
   }
-  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, setT, focusMilestone, enterPresent, showStep, exitPresent };
+  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal };
 }
 main();
