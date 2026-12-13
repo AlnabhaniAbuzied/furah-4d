@@ -17,7 +17,7 @@ The client sees a new update only when one is released, every 2 or 4 weeks, whil
   `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and value,
   plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
-- `data/model.json`: the copy of `../model.json` the releases use.
+- `data/model.json`: the releases' copy of `../model.json`, cut down to what the page reads (no project number, file names, family names or BOQ codes).
 
 Make one from the repo root with `python3 -I client/tools/release.py --weeks 2` (or `--weeks 4`): it takes the team's
 current `programme.json`, refuses a release with no new progress, and copies the model when it changed. `--replace`
