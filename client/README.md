@@ -2,19 +2,41 @@
 
 Public page for the client: https://alnabhaniabuzied.github.io/furah-4d/client/
 
-Written for a client without an engineering background, in plain words. The first screen answers three questions:
-how far along the structural works are, when the handover is (and the date first planned), and what is new since
-the last update, with that update's site photos. Then each milestone with its % done, dates and photos, the next
-2 weeks in plain words (one line per floor: work starts, concrete pours, finish), past updates as reports, and the
-3D model on its building site. Percentages only: no money (values, costs or BOQ lines), no Gantt chart and none of
-the team's internal checks. English and Arabic, dark and light, desktop and phone, a Present mode, and a two-page printed report
-(Print, or Ctrl+P, then Save as PDF) with a still of the model as it is on screen.
+Written for a client without an engineering background, in plain words, in four places (v4, below): Today (one
+sentence on what was finished and what comes next, the handover date and the date first planned, the stages in a
+line, the newest site photo), Site (the 3D model on its building site with a slider, the site photos, each milestone
+with its % done, dates and photos, and the next 2 weeks in plain words), Your villa (the design's pictures and the
+finished villa in 3D) and Reports (past updates, to open or print). Percentages only: no money (values, costs or BOQ
+lines), no Gantt chart and none of the team's internal checks. English and Arabic, light and dark, desktop, tablet
+and phone, a Present mode, and a two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the model.
+
+## The four places (v4, 13 Dec 2026)
+A bar moves between them: tabs in the black bar on a wide screen, a bar at the bottom of a phone or a tablet held
+upright (up to 900 px, where each place is a page that scrolls). The link keeps the place (`#v=site`, `#v=villa`,
+`#v=reports`); a link to a milestone or a date (`#m=2`, `#t=2026-11-01`) opens Site. Light is the first look.
+The Back button follows the page: from another place it returns to Today before it leaves the page, with a picture
+open large it closes the picture, and from an older update (a page of its own, `#r=1`) it returns to the one before.
+- **Today**: the sentence is written from the plan (what was finished since the last update, then the next start,
+  handover or pour); a release may carry its own wording (`headline`, `headlineAr` in its `data/releases.json` entry,
+  `release.py --headline "..." --headline-ar "..."`). Under it the handover date, the % done with the last update's
+  figure, the seven stages in one line (a tap opens that milestone in Site), what was finished, the next weeks, the
+  newest photo (before any photo: a still of the 3D) and the ways on. The foot says once how the % is counted.
+- **Site**: the 3D in three states only: built (grey), new (yellow: built since the last update, or under way; on
+  another day of the slider, what the plan adds in the look-ahead before it) and still to come (outline). The photos
+  taken in the three weeks up to the slider's date sit under it, with all photos month by month behind one button.
+  The first time Site is opened the structure goes up from the first day to the progress date.
+- **Your villa** (only with the private design files, below): the pictures large, in groups (outside, then each floor
+  with the rooms its pictures show, from `rooms.json`), in rows of one height; after the first group the Final look
+  with its slider and its floors. The one 3D window moves here while this place is open, and back to Site after.
+- **Reports**: every update, to open or print, and the link to share.
+The printed report is as before (its first page keeps the figures that Today replaced on screen).
 
 ## Client updates (releases)
 The client sees a new update only when one is released, every 2 or 4 weeks, while the team 5D updates
 `programme.json` every week. A release is a snapshot in `data/`:
 - `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`). The page shows the latest;
   `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
+  An entry may also carry `headline` and `headlineAr`: Today's sentence for that update, in place of the page's own.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
   weight `w` (its share of the plan in points out of 100; no money in the client's files), plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
 - `data/model.json`: the releases' copy of `../model.json`, cut down to what the page reads (no project number, file names, family names or BOQ codes).
@@ -86,9 +108,10 @@ site keeps its plain neighbours. The script that makes the file is kept with the
 ## Final look
 The villa as designed, from the architectural Revit model, on the same site without the works: stone cladding with
 its pentagon joints, the gate's white screen in the same pattern, glass, frames, roof, paving and the planters
-(palms, a tree in the entrance court). A circle with a picture of the finished villa opens it; a slider goes from
-today's structure to the finished villa (the frame grows to its full height, then the finishes follow from the ground
-up) and plays it as a short build-up. At night (dark theme) the windows glow warm. `final.js` draws it.
+(palms, a tree in the entrance court). It is the 3D of Your villa (until v4 a circle on the model opened it); a slider
+goes from today's structure to the finished villa (the frame grows to its full height, then the finishes follow from
+the ground up) and plays it once when it first comes into view. At night (dark theme) the windows glow warm.
+`final.js` draws it.
 
 The architectural design is the client's: its model file is not public. `tools/arc_build.py` makes it (arc.json)
 from the export of the ARC model (an export script kept with the project files, run in Revit read only on the ARC link in the open
@@ -98,13 +121,14 @@ shows no Final look.
 
 ## The design's pictures (renders)
 The approved renders (outside and inside) come from a private list, `renders.json` (`{ "renders": [{ "f": "living-1",
-"kind": "in", "en": "Living room", "ar": "غرفة المعيشة" }], "intro": ["outside-day", ...] }`, pictures at
-`data/renders/<f>.jpg`, about 2000 px, and `<f>-s.jpg`, about 720 px), named by `data/releases.json` as
-`"renders": "<file>"`; private like the design. They give:
+"kind": "in", "en": "Living room", "ar": "غرفة المعيشة", "w": 2000, "h": 1125 }], "intro": ["outside-day", ...] }`,
+pictures at `data/renders/<f>.jpg`, about 2000 px, and `<f>-s.jpg`, about 720 px; `w` and `h` give each picture its
+shape before it loads), named by `data/releases.json` as `"renders": "<file>"`; private like the design. They give:
 - an intro on entry: the first visit after each update (and `#intro=1`), about 8 s: the villa outside with the name and
-  the update, a few rooms, the progress figure over the villa at dusk; Skip or Esc ends it. Then the structure builds up
-  from the first day to the progress date (3.5 s). Reduced motion keeps the pictures still.
-- in the Final look, a strip of the pictures that opens them full screen, marked "From the design, not a photo".
+  the update, a few rooms, the progress figure over the villa at dusk; Skip or Esc ends it, and Today follows.
+  Reduced motion keeps the pictures still.
+- Your villa: the opening picture, then the pictures in their groups; each opens full screen, marked "From the
+  design, not a photo". A floor's pictures also show on the 3D when that floor is opened.
 
 ## Inside, floor by floor
 In the Final look, "Inside" lists the floors (on a phone, one row at the bottom). A floor cuts the villa 1.3 m above
@@ -121,11 +145,14 @@ Put the pictures in `photos/` and list them in `photos.json`:
 
     { "photos": [
       { "milestone": "1", "file": "photos/basement-walls.jpg", "thumb": "photos/basement-walls-small.jpg",
-        "date": "2026-11-02", "caption": "Basement walls cast", "captionAr": "صب جدران القبو" }
+        "date": "2026-11-02", "caption": "Basement walls cast", "captionAr": "صب جدران القبو", "edited": true }
     ] }
 
-`milestone` is `S` (site set-up), `1` to `5`, or `H` (handover). `thumb` is optional (about 480 px wide keeps the page
-quick). Photos show under their milestone and in Present mode. Leave out faces and car plates.
+`milestone` is `S` (site set-up), `1` to `5`, or `H` (handover). `thumb` is optional (about 640 px wide keeps the page
+quick). `edited` marks a photo that was retouched for presentation (people or loose items taken out): the large view
+says so. The newest photo opens Today; in Site the photos near the slider's date sit under the 3D, all of them month
+by month behind one button; they also show under their milestone and in Present mode. An older update shows the
+photos it had. Leave out faces, car plates and any stamp the camera app adds (address, map).
 
 ## Sharing the link
 WhatsApp, Teams and email show `og.jpg` (1200 x 630) with the title when the link is shared. It shows the finished
@@ -136,7 +163,7 @@ phone's own share sheet; "Add to Home Screen" gives an app icon that opens the p
 ahb Brand Guidelines V01 (Feb 2026): black and white first, the greys #4B4B4C #95969A #AFB0B4 #C9CACD #E3E4E6, the accent
 PANTONE 2716U #AAC5E7 and, for Build, the yellow #FBED9B. The milestones use the extended palette (brown, olive, blue-grey,
 light blue, warm grey), each with its number. On the lit 3D model the light yellow and blue fade to white, so the model and
-its key use a deeper shade of the same hues (`--k-prog`, `--k-next`). The brand font, ABC Favorit, may not be stored on a
+its key use a deeper shade of the same hues (`--k-prog` for what is new, `--k-next` for a highlighted piece of work). The brand font, ABC Favorit, may not be stored on a
 public server without a web licence from Dinamo, so Inter and IBM Plex Sans Arabic stand in for it; never commit the font.
 
 ## Files

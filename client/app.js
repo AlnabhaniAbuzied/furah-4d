@@ -18,7 +18,12 @@
    first visit after each update (the villa outside, a few rooms, the progress), with Skip, then the structure builds up
    to today; and in the Final look a strip of the pictures that opens them full screen.
    v3.2 (13 Dec 2026): no money: percentages only (Nabhani). Inside, floor by floor: the Final look cut at a floor
-   (rooms.json, named by releases.json as rooms; private the same way), its rooms named, a room's pictures on a tap. */
+   (rooms.json, named by releases.json as rooms; private the same way), its rooms named, a room's pictures on a tap.
+   v4 (13 Dec 2026): four places, light first. Today: one sentence on what was finished and what comes next, the
+   handover date, the stages in a line, the newest site photo. Site: the 3D in three states (built, new since the last
+   update, still to come) with the photos taken near the slider's date under it, then the milestones. Your villa: the
+   design's pictures, large and in groups, then the Final look and its floors (the 3D moves there while it is open).
+   Reports: every update, to open or print. The printed report is as before. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSite } from './site.js';
@@ -51,21 +56,27 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } },
 };
 const hashArgs = () => new URLSearchParams(location.hash.slice(1));
+const OPENED = hashArgs(); // the link as it was opened: "print" and "intro" are read from it, because the page rewrites its link once the place is set
 
 /* ---------- language, theme, formats ---------- */
 let LANG = (() => { const h = hashArgs().get('lang'); if (h === 'ar' || h === 'en') return h; return store.get('furClient.lang') === 'ar' ? 'ar' : 'en'; })();
 const AR = () => LANG === 'ar';
 const L = (en, ar) => (AR() && ar != null ? ar : en);
 const LOC = () => (AR() ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB');
-let THEME = store.get('furClient.theme') === 'light' ? 'light' : 'dark';
+let THEME = store.get('furClient.theme') === 'dark' ? 'dark' : 'light'; // light first (v4)
 const T = {
   app: ['Al-Furaih Villa', 'فيلا الفريح'], cl: ['Progress', 'تقرير الإنجاز'], hDate: ['Progress date', 'تاريخ الإنجاز'], hDone: ['Done', 'المنجز'],
   hFin: ['Handover', 'التسليم'], present: ['Present', 'عرض'], msHead: ['Milestones', 'المراحل'], msHint: ['Tap one to see it on the model', 'اضغط على مرحلة لعرضها على النموذج'],
   nextHead: ['Next 2 weeks', 'الأسبوعان القادمان'], repHead: ['Reports', 'التقارير'], repHint: ['Every update, ready to print', 'كل تحديث جاهز للطباعة'],
   cProgress: ['Progress', 'الإنجاز'],
-  cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share', 'مشاركة'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
+  cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share the link', 'مشاركة الرابط'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
   toToday: ['Progress date', 'تاريخ الإنجاز'], toEnd: ['Handover', 'التسليم'], exit: ['Exit', 'خروج'], loading: ['Loading the model', 'جارٍ تحميل النموذج'],
   finalToday: ['Today', 'اليوم'], finalDone: ['Finished', 'بعد الاكتمال'],
+  navToday: ['Today', 'اليوم'], navSite: ['Site', 'الموقع'], navVilla: ['Your villa', 'فيلتك'], navReports: ['Reports', 'التقارير'],
+  phHead: ['Site photos', 'صور الموقع'], repLede: ['Every update stays here as a report, to open again or to print.', 'يبقى كل تحديث هنا تقريرًا يمكن فتحه من جديد أو طباعته.'],
+  printThis: ['Print this update', 'طباعة هذا التحديث'], display: ['Display', 'المظهر'], vl3dHead: ['From today to finished', 'من اليوم إلى الاكتمال'],
+  vl3dSub: ["Move the slider to watch the villa grow from today's structure. Choose a floor to look inside.", 'حرّك الشريط لمشاهدة الفيلا تكتمل انطلاقًا من هيكل اليوم. اختر دورًا لرؤيته من الداخل.'],
+  vlWait: ['Loading the 3D…', 'جارٍ تحميل النموذج…'],
 };
 const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
 function parseDash(s) { const m = /^(\d{1,2})-([A-Za-z]{3})-(\d{2,4})$/.exec(String(s || '').trim()); if (!m) return null; const y = +m[3] < 100 ? 2000 + +m[3] : +m[3]; return Date.UTC(y, MON[m[2].toLowerCase()], +m[1]); }
@@ -378,6 +389,16 @@ function statesAt(t) { // per element: built, prog (under way), next (starts wit
   }
   return out;
 }
+function freshAt(t) { // per element, 1 while it was not yet built one update earlier: what the model shows as new. At the progress date that is the last update's own progress; on any other day, the plan one look-ahead before it
+  const at = t === D.dd && D.prev && D.prev.dd != null && D.prev.dd < D.dd ? a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd) : a => valueAt(a, t - NEXT_WEEKS * 7 * DAY);
+  const out = new Uint8Array(M.els.length);
+  for (const w of Object.values(WORK)) {
+    if (!w.els.length) continue;
+    const st = elemStates(w, at);
+    w.els.forEach((n, j) => { if (!st || st[j].s !== 'built') out[n] = 1; });
+  }
+  return out;
+}
 function elemWhen(n) { // the day an element starts and the day it is built, from the programme (searched day by day)
   const e = M.els[n], w = WORK[e.w], j = w.pos.get(n);
   const at = t => { const s = elemStates(w, a => valueAt(a, t)); return s ? s[j].s : 'none'; };
@@ -388,6 +409,9 @@ function elemWhen(n) { // the day an element starts and the day it is built, fro
 /* ---------- state ---------- */
 const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0, final: false, reveal: 1, floor: null, hoverRoom: null };
 let three = null, site = null, PHOTOS = [], FIN = null, CTX = null, RENDERS = [], RINTRO = []; // FIN: the Final look (final.js), once data/arc.json is there; CTX: the surroundings; RENDERS: the design's pictures
+const VIEWS = ['today', 'site', 'villa', 'reports'], PHONE = matchMedia('(max-width:900px)'); // PHONE: the one-column layout (a phone, a tablet held upright)
+let VIEW = (() => { const h = hashArgs(), v = h.get('v'); return VIEWS.includes(v) ? v : h.get('m') || h.get('t') ? 'site' : 'today'; })(); // the place shown; a link to a milestone or a date opens Site
+const hasVilla = () => RENDERS.length > 0 || !!FILES.arc; // Your villa needs the design (private files, named by releases.json)
 
 /* ---------- three.js scene ---------- */
 const css = (() => { let probe = null; return v => { if (!probe) { probe = document.createElement('i'); probe.style.display = 'none'; document.body.appendChild(probe); } probe.style.color = `var(${v})`; return getComputedStyle(probe).color; }; })();
@@ -472,7 +496,7 @@ function initThree() {
   const pitBox = basementBox();
   site = createSite({ box: M.box, pit: pitBox, groundY: GROUND, shadows, ...siteContext() });
   scene.add(site.group);
-  three = { renderer, scene, camera, controls, hemi, sun, colors, colAttr, solid, next, ctx, ghost, edgeMat, edgeGhostMat, selMesh, selGeo, edges: null, need: true, shadows, coarse, pitBox };
+  three = { renderer, scene, camera, controls, hemi, sun, colors, colAttr, solid, next, ctx, ghost, edgeMat, edgeGhostMat, selMesh, selGeo, edges: null, need: true, shadows, coarse, pitBox, refit: true };
   controls.addEventListener('change', () => { three.need = true; });
   applyTheme3D();
   const ro = new ResizeObserver(resize); ro.observe($('#stage')); ro.observe($('#tl')); ro.observe($('#fbar')); resize();
@@ -517,6 +541,7 @@ async function buildEdges() {
   three.scene.add(edges);
   Object.assign(three, { edges, eGeo, eIdx, edgeRange });
   paint();
+  three.ready = true; takeShots();
 }
 function applyTheme3D() {
   if (!three) return;
@@ -529,7 +554,8 @@ function applyTheme3D() {
   colorCache.clear();
   if (S.final) finalLights(true);
   paint();
-  if (FIN) { FIN.setDark(dark); finalThumbs(); if (S.floor) buildRooms(levelOf(S.floor)); }
+  if (FIN) { FIN.setDark(dark); if (S.floor) buildRooms(levelOf(S.floor)); }
+  takeShots();
 }
 function resize() {
   if (!three) return;
@@ -538,8 +564,11 @@ function resize() {
   renderer.setSize(w, h, false);
   const tl = S.final ? $('#fbar') : $('#tl'), bar = tl.offsetHeight + 14;
   stage.style.setProperty('--tlh', bar + 'px'); stage.style.setProperty('--toolsh', $('#tools').offsetHeight + 'px');
-  const fh = h - bar > h * 0.45 ? h - bar : h;
-  if (fh < h) { camera.aspect = w / Math.max(1, fh); camera.setViewOffset(w, fh, 0, 0, w, h); }
+  // the picture is centred in the free part of the window: above the slider and, on a narrow window, under the label
+  const st = $('#stamp'), top = PHONE.matches && S.present < 0 && st.offsetHeight ? Math.min(st.offsetTop + st.offsetHeight, Math.round(h * 0.28)) : 0;
+  const low = bar + (PHONE.matches && S.final && !$('#floors').hidden ? $('#floors').offsetHeight + 10 : 0); // and above the row of floors
+  const free = h - low - top > h * 0.4 ? [top, h - low - top] : h - bar > h * 0.45 ? [0, h - bar] : null;
+  if (free) { camera.aspect = w / Math.max(1, free[1]); camera.setViewOffset(w, free[1], 0, -free[0], w, h); }
   else { camera.clearViewOffset(); camera.aspect = w / Math.max(1, h); }
   camera.updateProjectionMatrix(); three.need = true;
   if (D && $('#track').clientWidth !== renderTimeline.w) renderTimeline();
@@ -560,8 +589,8 @@ function moveCamera(pos, target, animate = true, dur = 750) {
 function viewDir() { return new THREE.Vector3(0.82, 0.6, 1.0).normalize(); }
 function fitView(animate = true) {
   const narrow = three.camera.aspect < 1.15 ? Math.min(1.9, 1.15 / three.camera.aspect) : 1;
-  const target = new THREE.Vector3(-1.5, 4.5, 0);
-  moveCamera(target.clone().add(viewDir().multiplyScalar(84 * narrow)), target, animate);
+  const target = new THREE.Vector3(-1.5, 4.5, 0), far = $('#stage').clientWidth < 560 ? 62 : 84; // a phone: nearer, the structure fills the window
+  moveCamera(target.clone().add(viewDir().multiplyScalar(far * narrow)), target, animate);
 }
 function flyToBox(a, b, pad = 1.9) {
   const c = new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2);
@@ -585,6 +614,7 @@ function paint() {
   const st = S.states = statesAt(S.t);
   const fm = S.focus && MSK[S.focus].model ? MSK[S.focus] : null;
   const hue = S.col === 'milestone';
+  const fresh = S.fresh = !S.hl && !hue ? freshAt(S.t) : null;
   const cols = three.colors, layers = [three.solid, three.next, three.ctx, three.ghost];
   for (const l of layers) l.n = 0;
   const shown = new Int8Array(M.els.length).fill(-1);
@@ -602,10 +632,9 @@ function paint() {
       if (s === 'built' || s === 'prog') { c = KEY.built(); li = 2; } else { c = KEY.ghost(); li = 3; }
     } else if (hue) {
       c = msCol(m.n); li = s === 'built' || s === 'prog' ? 0 : 3;
-    } else {
-      if (s === 'built') { c = KEY.built(); li = 0; }
+    } else { // three states: built, new (built since the last update, or under way), still to come
+      if (s === 'built') { c = fresh[e.n] ? KEY.prog() : KEY.built(); li = 0; }
       else if (s === 'prog') { c = KEY.prog(); li = 0; }
-      else if (s === 'next') { c = KEY.next(); li = 1; }
       else { c = KEY.ghost(); li = 3; }
     }
     for (let v = e.vo; v < e.vo + e.vn; v++) { cols[3 * v] = c.r; cols[3 * v + 1] = c.g; cols[3 * v + 2] = c.b; }
@@ -847,7 +876,7 @@ function msStateShort(m) {
 /* ---------- the Final look ---------- */
 // The villa as designed (final.js, from the architectural model), on the real site without the works. The slider goes
 // from today's structure to the finished villa: the frame grows to its full height over the first part, and the
-// finishes follow it from the ground up. The circle that opens it shows a picture of the finished villa.
+// finishes follow it from the ground up. It is the 3D of Your villa (v4): shown while that place is open.
 let revealAnim = null;
 const ease = k => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
 async function loadFinal() { // only when the release names the architectural model (the client's design, not public)
@@ -858,10 +887,9 @@ async function loadFinal() { // only when the release names the architectural mo
     const [mj, mod] = await Promise.all([r.json(), import('./final.js')]);
     FIN = mod.createFinal(mj, { centre: M.centre, renderer: three.renderer, scene: three.scene, shadows: three.shadows });
     FIN.setDark(THEME === 'dark');
-    finalThumbs();
-    $('#bFinal').hidden = false; renderFinalBtn();
   } catch (e) { console.warn('The Final look is not available:', e); FIN = null; }
-  await loadRooms();
+  if (!FIN) { FILES.arc = null; renderVilla(); renderTabs(); renderTodayPics(); return; }
+  renderFloors(); placeStage(); takeShots();
 }
 function todayTop() { // the top of the structure as it stands at the progress date
   const st = statesAt(D.dd); let top = GROUND;
@@ -894,7 +922,7 @@ function paintFinal() { // the structure in plain concrete: today's, and above i
   }
   three.need = true;
 }
-function finalView(aspect = three.camera.aspect, dist = 40) { // from the side street opposite, facing the front, as on the renders
+function finalView(aspect = three.camera.aspect, dist = $('#stage').clientWidth < 560 ? 35 : 40) { // from the side street opposite, facing the front, as on the renders; nearer on a phone
   const narrow = aspect < 1.15 ? Math.min(1.9, 1.15 / aspect) : 1;
   const target = new THREE.Vector3(0.4, 4.6, 4), dir = new THREE.Vector3(-0.1, 0.19, 1).normalize();
   return { pos: target.clone().add(dir.multiplyScalar(dist * narrow)), target };
@@ -926,32 +954,6 @@ function renderFinalPlay() {
   b.querySelector('svg').innerHTML = revealAnim ? '<path d="M3 1.5h3v11H3zM8 1.5h3v11H8z"/>' : '<path d="M3 1.5l9 5.5-9 5.5z"/>';
   b.setAttribute('aria-label', revealAnim ? L('Pause', 'إيقاف مؤقت') : L('Play', 'تشغيل'));
 }
-function renderFinalBtn() {
-  const b = $('#bFinal'); if (!b || !FIN) return;
-  b.querySelector('.l').textContent = S.final ? L('Progress', 'الإنجاز') : L('Final look', 'الشكل النهائي');
-  b.setAttribute('aria-label', S.final ? L('Back to the progress', 'العودة إلى الإنجاز') : L('See the villa when it is finished', 'عرض الفيلا عند اكتمالها'));
-  const img = S.final ? FIN.thumbs?.progress : FIN.thumbs?.final;
-  b.querySelector('.ph').style.backgroundImage = img ? `url(${img})` : '';
-}
-function finalThumbs() { // the circle's pictures, drawn once off the page: the finished villa, and the structure today
-  const { renderer, scene } = three, src = renderer.domElement, keep = { final: S.final, reveal: S.reveal, floor: S.floor };
-  S.floor = null; if (three.roomsG) three.roomsG.visible = false;
-  const cam = new THREE.PerspectiveCamera(30, 1, 0.3, 900), v = finalView(2, 46);
-  cam.position.copy(v.pos); cam.lookAt(v.target);
-  const shot = (fin, rev) => {
-    S.final = fin; S.reveal = rev; FIN.setShown(fin); site.setFinal(fin, fin && rev > 0.75); finalLights(fin);
-    three.finalN = -1; paint();
-    renderer.render(scene, cam);
-    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
-    return c.toDataURL('image/jpeg', 0.85);
-  };
-  renderer.setSize(132, 132, false);
-  FIN.thumbs = { final: shot(true, 1), progress: shot(false, 1) };
-  S.final = keep.final; S.reveal = keep.reveal; S.floor = keep.floor; if (three.roomsG) three.roomsG.visible = !!S.floor; FIN.setShown(S.final); site.setFinal(S.final, S.final && S.reveal > 0.75); finalLights(S.final);
-  three.finalN = -1; paint();
-  resize(); renderer.render(scene, three.camera); // back to the page's own size at once: no empty frame
-  renderFinalBtn();
-}
 function enterFinal(animate = true) {
   if (!FIN || S.final) return;
   stopPresentIfAny(); stopPlay(); select(-1);
@@ -962,7 +964,7 @@ function enterFinal(animate = true) {
   FIN.setShown(true); finalLights(true); updateSite();
   const anim = animate && !reducedMotion();
   setReveal(anim ? 0 : 1);
-  renderStamp(); renderFinalBtn(); renderFloors(); resize();
+  renderStamp(); renderFloors(); resize();
   const v = finalView(); moveCamera(v.pos, v.target, animate, 1200);
   if (anim) setTimeout(() => { if (S.final) animateReveal(0, 1, 4200); }, 500);
 }
@@ -972,7 +974,7 @@ function exitFinal(animate = true) {
   if (S.floor) setFloor(null, false);
   S.final = false; FIN.setShown(false); site.setFinal(false); finalLights(false);
   document.body.classList.remove('final'); $('#tl').hidden = false; $('#fbar').hidden = true;
-  paint(); renderStamp(); renderFinalBtn(); resize(); fitView(animate);
+  paint(); renderStamp(); renderFloors(); resize(); fitView(animate);
 }
 /* ---------- inside the villa, floor by floor (in the Final look) ---------- */
 // The architectural model's rooms (rooms.json: each room's outline, floor height, plain name and the design's pictures
@@ -981,7 +983,7 @@ function exitFinal(animate = true) {
 let ROOMS = null;
 const ROOM_PIC = 0xE0C23E; // the brand yellow, deeper for the 3D (the light one washes out)
 async function loadRooms() {
-  if (!FILES.rooms || !FIN) return;
+  if (!FILES.rooms) return;
   try {
     const r = await fetch(FILES.rooms, { cache: 'no-store' }); if (!r.ok) return;
     const j = await r.json();
@@ -1175,7 +1177,7 @@ function renderCard() {
   const e = M.els[S.sel], m = MSK[e.ms], s = S.states?.[S.sel] || 'later', w = elemWhen(S.sel);
   const lv = LEVELS[e.l] ? L(...LEVELS[e.l]) : '';
   const word = { built: L('Built', 'تم التنفيذ'), prog: L('Under construction', 'قيد الإنشاء'), next: L(`Coming in the next ${NEXT_WEEKS} weeks`, ['', 'خلال الأسبوع القادم', 'خلال الأسبوعين القادمين', 'خلال الأسابيع الثلاثة القادمة', 'خلال الأسابيع الأربعة القادمة'][NEXT_WEEKS] || 'قريبًا'), later: L('Planned', 'مخطط') }[s];
-  const sw = { built: 'var(--built)', prog: 'var(--k-prog)', next: 'var(--k-next)', later: 'transparent' }[s];
+  const sw = { built: S.fresh?.[S.sel] ? 'var(--k-prog)' : 'var(--built)', prog: 'var(--k-prog)', next: 'transparent', later: 'transparent' }[s];
   const when = s === 'built' ? (w.built ? L(`on ${fmtD(w.built - DAY, true)}`, `في ${fmtD(w.built - DAY, true)}`) : '')
     : s === 'prog' ? (w.built ? L(`to finish by ${fmtD(w.built, true)}`, `ينتهي بحلول ${fmtD(w.built, true)}`) : '')
       : w.start ? L(`starts ${fmtD(w.start, true)}`, `يبدأ ${fmtD(w.start, true)}`) : '';
@@ -1199,11 +1201,7 @@ function renderHeader() {
 }
 function renderHero() {
   const pct = 100 * D.del / D.total;
-  $('#eyebrow').innerHTML = esc(REL ? L(`Update ${REL.no} · progress at ${fmtD(D.dd, true)}`, `التحديث ${REL.no} · الإنجاز حتى ${fmtD(D.dd, true)}`) : L(`Progress update · ${fmtD(D.dd, true)}`, `تحديث الإنجاز · ${fmtD(D.dd, true)}`))
-    + (REL && isLatest() && parseIso(REL.next) + DAY > Date.now() ? ` <span class="nextu">· ${esc(L(`next update ${fmtD(parseIso(REL.next))}`, `التحديث القادم ${fmtD(parseIso(REL.next))}`))}</span>` : '');
-  $('#oldRel').hidden = !REL || isLatest();
-  if (REL && !isLatest()) $('#oldRel').innerHTML = `${esc(L(`This is update ${REL.no}, with the progress at ${fmtD(D.dd, true)}.`, `هذا التحديث ${REL.no}، بالإنجاز حتى ${fmtD(D.dd, true)}.`))} <a href="#" data-rel="latest">${esc(L('See the latest update', 'عرض آخر تحديث'))}</a>`;
-  $('#oldRel a')?.addEventListener('click', e => { e.preventDefault(); openRelease(null); });
+  $('#eyebrow').innerHTML = eyebrowHtml();
   $('#heroPct').textContent = pc(pct);
   $('#heroLbl').textContent = L('of the structural works done', 'من الأعمال الإنشائية مُنجزة');
   $('#heroBar i').style.width = `${clamp(pct, 0, 100)}%`;
@@ -1340,7 +1338,7 @@ function renderReports() {
   $('#reps').innerHTML = RELS.slice().reverse().map(r => {
     const cur = REL && r.no === REL.no;
     return `<li${cur ? ' class="cur"' : ''}><span class="rn">${esc(L(`Update ${r.no}`, `التحديث ${r.no}`))}</span><span class="rd">${esc(L(`progress at ${fmtD(parseIso(r.dataDate), true)}`, `الإنجاز حتى ${fmtD(parseIso(r.dataDate), true)}`))}</span>
-      <span class="rb">${cur ? `<span class="here">${esc(L('Showing', 'معروض'))}</span>` : `<button type="button" data-open="${r.no}">${esc(L('Open', 'فتح'))}</button>`}<button type="button" data-print="${r.no}">${esc(L('Print', 'طباعة'))}</button></span></li>`;
+      <span class="rb">${cur ? `<span class="here">${esc(L('Showing', 'معروض'))}</span>` : `<button type="button" data-open="${r.no}">${esc(L('Open', 'فتح'))}</button><button type="button" data-print="${r.no}">${esc(L('Print', 'طباعة'))}</button>`}</span></li>`;
   }).join('');
   $$('#reps [data-open]').forEach(b => b.addEventListener('click', () => openRelease(+b.dataset.open)));
   $$('#reps [data-print]').forEach(b => b.addEventListener('click', () => (REL && +b.dataset.print === REL.no ? window.print() : openRelease(+b.dataset.print, true))));
@@ -1357,7 +1355,7 @@ function clearHighlight() { S.hl = null; S.hlKey = null; S.hlLabel = ''; paint()
 const renderNextPressed = () => $$('#next [data-nx]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.nx === S.hlKey)));
 function renderFoot() {
   const url = location.origin + location.pathname;
-  $('#foot').textContent = L(
+  $('#foot').textContent = $('#rpFoot').textContent = L(
     `Figures from the project plan${REL ? `, update ${REL.no}` : ''}, progress at ${fmtD(D.dd, true)}. Each percentage counts every piece of work by its share of the whole plan. The 3D shows the same progress; the site set-up, machines and people on it are for illustration.`,
     `الأرقام من الخطة الزمنية للمشروع${REL ? `، التحديث ${REL.no}` : ''}، الإنجاز حتى ${fmtD(D.dd, true)}. تُحتسب كل نسبة بوزن كل عمل حسب حصته من الخطة كاملة. النموذج ثلاثي الأبعاد يعرض الإنجاز نفسه، وتجهيزات الموقع والمعدات والعمال عليه للتوضيح فقط.`);
   $('#foot').insertAdjacentHTML('beforeend', `<span class="purl">${esc(L('Live page', 'الصفحة المباشرة'))}: <span dir="ltr">${esc(url)}</span></span>`);
@@ -1367,7 +1365,12 @@ function preparePrint() { // the printed page gets a still of the model (a WebGL
   if (S.final) exitFinal(false); // the report shows the progress
   const { renderer, camera, scene } = three, pc = $('#pc'), src = renderer.domElement;
   renderer.setSize(1500, 640, false); camera.clearViewOffset(); camera.aspect = 1500 / 640; camera.updateProjectionMatrix();
-  renderer.render(scene, camera);
+  let cam = camera;
+  if (VIEW !== 'site') { // printed from another place: the reader has set no view of their own, so the structure is shown near
+    cam = new THREE.PerspectiveCamera(36, 1500 / 640, 0.3, 900);
+    const target = new THREE.Vector3(-1.5, 4.2, 0); cam.position.copy(target.clone().add(viewDir().multiplyScalar(66))); cam.lookAt(target);
+  }
+  renderer.render(scene, cam);
   pc.width = src.width; pc.height = src.height; pc.getContext('2d').drawImage(src, 0, 0);
   three.need = true; resize();
   const st = $('#stamp');
@@ -1378,13 +1381,13 @@ function renderStamp() {
   const st = $('#stamp'); if (!D) return;
   if (S.final) {
     const lv = S.floor ? levelOf(S.floor) : null;
-    const seen = new Set(), list = lv ? ROOMS.rooms.filter(r => r.k === lv.k).flatMap(r => roomPics(r)).filter(p => !seen.has(p.f) && seen.add(p.f)) : RENDERS;
+    const seen = new Set(), list = lv ? ROOMS.rooms.filter(r => r.k === lv.k).flatMap(r => roomPics(r)).filter(p => !seen.has(p.f) && seen.add(p.f)) : [];
     const n = list.length, shown = n > 5 ? 4 : n;
-    const strip = n ? `<div class="rnd"><span>${esc(lv ? L('Pictures of this floor, from the design', 'صور هذا الدور، من التصميم') : L('Inside and out, from the design', 'من الداخل والخارج، من التصميم'))}</span><div>${list.slice(0, shown).map((r, i) => `<button type="button" data-i="${i}" style="background-image:url('${r.thumb}')" aria-label="${esc(renderName(r))}" title="${esc(renderName(r))}"></button>`).join('')}${n > shown ? `<button type="button" class="more" dir="ltr" data-i="${shown}" aria-label="${esc(L(`All ${n} pictures`, `كل الصور (${n})`))}">+${n - shown}</button>` : ''}</div></div>` : '';
-    const head = lv ? [`${L('Final look', 'الشكل النهائي')} · ${L('Inside', 'من الداخل')}`, L(lv.en, lv.ar), L('Tap a room with a camera to see its pictures.', 'اضغط على غرفة عليها كاميرا لعرض صورها.')]
-      : [L('Final look', 'الشكل النهائي'), L('Your villa when it is finished', 'فيلتك عند اكتمالها'), L('From the architectural design. Materials and colours may still change.', 'من التصميم المعماري. قد تتغير المواد والألوان.')];
-    st.innerHTML = `<span class="ey">${esc(head[0])}</span><b>${esc(head[1])}</b><span class="s2">${esc(head[2])}</span><div class="frow">${strip}<button class="x" type="button">${esc(lv ? L('Whole villa', 'الفيلا كاملة') : L('Back to progress', 'العودة إلى الإنجاز'))}</button></div>`;
-    st.querySelector('.x').onclick = () => (lv ? setFloor(null) : exitFinal());
+    const strip = n ? `<div class="rnd"><span>${esc(L('Pictures of this floor, from the design', 'صور هذا الدور، من التصميم'))}</span><div>${list.slice(0, shown).map((r, i) => `<button type="button" data-i="${i}" style="background-image:url('${r.thumb}')" aria-label="${esc(renderName(r))}" title="${esc(renderName(r))}"></button>`).join('')}${n > shown ? `<button type="button" class="more" dir="ltr" data-i="${shown}" aria-label="${esc(L(`All ${n} pictures`, `كل الصور (${n})`))}">+${n - shown}</button>` : ''}</div></div>` : '';
+    const head = lv ? [L('Inside', 'من الداخل'), L(lv.en, lv.ar), L('Tap a room with a camera to see its pictures.', 'اضغط على غرفة عليها كاميرا لعرض صورها.')]
+      : [L('From the design', 'من التصميم'), L('The finished villa', 'الفيلا بعد الاكتمال'), L('Materials and colours may still change.', 'قد تتغير المواد والألوان.')];
+    st.innerHTML = `<span class="ey">${esc(head[0])}</span><b>${esc(head[1])}</b><span class="s2">${esc(head[2])}</span>${lv ? `<div class="frow">${strip}<button class="x" type="button">${esc(L('Whole villa', 'الفيلا كاملة'))}</button></div>` : ''}`;
+    const x = st.querySelector('.x'); if (x) x.onclick = () => setFloor(null);
     st.querySelectorAll('.rnd button').forEach(b => { b.onclick = () => openList(list, +b.dataset.i); });
     return;
   }
@@ -1397,11 +1400,14 @@ function renderStamp() {
   const fw = S.propsOn ? `<span><i class="fw"></i>${esc(L('Supports in place', 'الشدات قائمة'))}</span>` : '';
   const key = S.col === 'milestone' && !S.hl
     ? STRUCT.map(m => `<span><i style="background:var(${m.c})"></i>${esc(msShort(m))}</span>`).join('') + fw + `<span><i class="ghost"></i>${esc(L('Faint: still to build', 'الباهت: لم يُنفذ بعد'))}</span>`
-    : [['var(--built)', L('Built', 'تم التنفيذ')], ['var(--k-prog)', L('Under way', 'قيد التنفيذ')], ['var(--k-next)', S.hl ? L('Highlighted', 'المحدد') : nextHead()], [null, L('Later', 'لاحقًا')]]
+    : [['var(--built)', L('Built', 'تم التنفيذ')], S.hl ? ['var(--k-next)', L('Highlighted', 'المحدد')] : ['var(--k-prog)', freshWord(t)], [null, L('Still to come', 'لم يُنفذ بعد')]]
       .map(([c, w]) => `<span>${c ? `<i style="background:${c}"></i>` : '<i class="ghost"></i>'}${esc(w)}</span>`).join('') + fw;
   st.innerHTML = `<span class="ey">${esc(ey)}</span><b>${esc(title)}</b>${sub ? `<span class="s2">${esc(sub)}</span>` : ''}<div class="k">${key}</div>${fm || S.hl ? `<button class="x" type="button">${esc(L('Show the whole building', 'عرض المبنى كاملاً'))}</button>` : ''}`;
   const x = st.querySelector('.x'); if (x) x.onclick = () => { if (S.hl) clearHighlight(); else focusMilestone(null, true); };
 }
+// the yellow on the model: at the progress date, what is new since the last update; on another day, what the plan adds in the look-ahead before it
+const freshWord = t => (t === D.dd && hasPrev() ? L(`New since ${fmtD(D.prev.dd)}`, `الجديد منذ ${fmtD(D.prev.dd)}`)
+  : L(`New in the ${NEXT_WEEKS === 1 ? 'week' : `${NEXT_WEEKS} weeks`} before`, `الجديد خلال ${{ 1: 'الأسبوع السابق', 2: 'الأسبوعين السابقين', 3: 'الأسابيع الثلاثة السابقة', 4: 'الأسابيع الأربعة السابقة' }[NEXT_WEEKS] || 'الفترة السابقة'}`));
 // a floor whose concrete is all cast and that only waits for its formwork to come out
 const waitsOnFormwork = (m, t) => { const p = valueSum(m.acts, t) / m.cost; return p > 0.0005 && p < 0.9995 && m.acts.every(a => a.stage === 'strip' || valueAt(a, t) >= 100); };
 function nowText(t) { // what is happening on site on day t: [headline, second line]
@@ -1420,7 +1426,288 @@ function nowText(t) { // what is happening on site on day t: [headline, second l
   if (t >= D.structFinish + DAY) return [L('Structure complete', 'اكتمل الهيكل'), ''];
   return [L('The structure so far', 'الهيكل حتى الآن'), ''];
 }
-function renderPanel() { renderHeader(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); }
+function renderOldRel() { // an older update, opened from Reports: a line under the bar, with the way back
+  const el = $('#oldRel'); el.hidden = !REL || isLatest(); if (el.hidden) return;
+  el.innerHTML = `${esc(L(`This is update ${REL.no}, with the progress at ${fmtD(D.dd, true)}.`, `هذا التحديث ${REL.no}، بالإنجاز حتى ${fmtD(D.dd, true)}.`))} <a href="#">${esc(L('See the latest update', 'عرض آخر تحديث'))}</a>`;
+  el.querySelector('a').addEventListener('click', e => { e.preventDefault(); openRelease(null); });
+}
+function renderPanel() { renderHeader(); renderOldRel(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); renderToday(); renderWeekPhotos(true); renderVilla(); renderTabs(); }
+
+/* ---------- the four places ---------- */
+// Today (how far, what is new, the date), Site (the 3D and the photos on one slider), Your villa (the design's
+// pictures, then the 3D and its floors) and Reports. The one 3D window stands in Site; while Your villa is open it
+// moves there and shows the Final look.
+function setView(v, opt = {}) {
+  if (!VIEWS.includes(v) || (v === 'villa' && !hasVilla())) v = 'today';
+  if (!opt.pop && D && v !== VIEW) { // the page's own entry for Back (see onPop): there while another place than Today is open
+    if (VIEW === 'today' && !backView) { try { history.pushState({ fur: 'view' }, ''); backView = true; } catch (e) { /* a frame that keeps no history */ } }
+    else if (v === 'today' && backView) { backView = false; history.back(); }
+  }
+  VIEW = v; document.body.dataset.view = v;
+  $$('#tabs [data-view]').forEach(b => { if (b.dataset.view === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+  if (v !== 'site') { stopPresentIfAny(); stopPlay(); }
+  placeStage();
+  if (!opt.keepScroll) { $('#views').scrollTop = 0; if (PHONE.matches) scrollTo(0, 0); }
+  if (D) saveHash();
+  firstSite();
+}
+function placeStage() { // the 3D's place: Your villa while it is open (the Final look), else Site (the progress)
+  if (!three) return;
+  const work = $('#work'), inVilla = VIEW === 'villa' && !!FIN, home = inVilla ? $('#villaStage') : $('#vSite .app');
+  if (work.parentNode !== home) home.appendChild(work);
+  $('#vlWait').hidden = inVilla;
+  resize();
+  if (inVilla && !S.final) { enterFinal(false); villaReveal(); }
+  else if (!inVilla && S.final) { exitFinal(false); three.refit = true; }
+  if (VIEW === 'site' && three.refit && $('#stage').clientWidth) { three.refit = false; if (!S.focus && !S.hl) fitView(false); }
+}
+// The Back button. Away from Today, Back returns to Today before it leaves the page; with a picture open large, Back
+// closes the picture. Two history entries of the page's own serve that, told apart by their state: one while another
+// place than Today is open ('view'), one while a picture is open ('pic').
+let backView = history.state?.fur === 'view', backPic = false;
+if (history.state?.fur === 'pic') history.back(); // reloaded with a picture open: step off the picture's entry
+function onPop(e) {
+  const rel = RELS.find(x => x.no === +hashArgs().get('r')) || RELS[RELS.length - 1];
+  if (REL && rel && rel.no !== REL.no) { location.reload(); return; } // the link now names another update: each update is a page of its own
+  const st = e.state && e.state.fur;
+  if (st === 'pic' && !LB) { history.back(); return; } // forward onto a picture that is no longer open
+  backPic = false; if (LB) closePhotos();
+  backView = st === 'view';
+  const h = hashArgs(), v = h.get('v'), to = VIEWS.includes(v) ? v : h.get('m') || h.get('t') ? 'site' : 'today';
+  if (to !== VIEW) setView(to, { pop: true }); else if (D) saveHash();
+}
+let siteSeen = false;
+function firstSite() { // the first time Site is opened, the structure goes up from the first day to the progress date
+  if (siteSeen || !three || VIEW !== 'site' || INTRO) return;
+  siteSeen = true;
+  for (const p of PHOTOS) if (p.thumb) new Image().src = p.thumb; // the small photos, ahead of the slider: none arrives late while it plays
+  if (!hashArgs().get('t') && !S.focus && !S.hl && S.present < 0 && S.t === D.dd && !reducedMotion()) { wkHold = true; buildUp(); wkHold = S.playing; }
+}
+function renderTabs() {
+  const b = $('#tabs [data-view=villa]'); if (b) b.hidden = !hasVilla();
+  if (VIEW === 'villa' && !hasVilla()) setView('today');
+}
+
+/* ---------- Today ---------- */
+// The sentence at the top: what was finished since the last update, and the next thing to watch for. A release may
+// carry its own wording, approved with the update (releases.json: headline, headlineAr).
+const hasPrev = () => !!(D.prev && D.prev.dd != null && D.prev.dd < D.dd);
+const prevPct = a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd); // where an activity stood at the last update; one added to the plan since then is placed by its own dates
+const MS_THE = { S: ['site set-up', 'تجهيز الموقع'], 1: ['the basement', 'القبو'], 2: ['the ground floor', 'الدور الأرضي'], 3: ['the first floor', 'الدور الأول'], 4: ['the second floor', 'الدور الثاني'], 5: ['the roof', 'السطح'], H: ['handover', 'التسليم'] };
+const theMs = m => L(...MS_THE[m.k]);
+const capFirst = s => (AR() || !s ? s : s[0].toUpperCase() + s.slice(1));
+function finishedSince() { // the work finished since the last update: per milestone, its parts in plain words
+  if (!hasPrev()) return [];
+  const done = D.acts.filter(a => a.act >= 100 && prevPct(a) < 100 && a.ms !== 'S');
+  const by = new Map(); for (const g of groupLines(done)) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(g); }
+  return [...by].map(([ms, groups]) => ({ ms, groups, parts: groups.map(g => g.part) }));
+}
+function headline() {
+  if (REL?.headline) return L(REL.headline, REL.headlineAr || REL.headline);
+  const onNow = MS.filter(m => m.st === 'prog'), top = onNow.filter(m => m.pct < 95).pop() || onNow[onNow.length - 1];
+  let a = null, said = null;
+  if (hasPrev()) {
+    const wasDone = m => m.cost > 0 && 100 * sum(m.acts, x => x.cost * prevPct(x) / 100) / m.cost >= 99.95;
+    const closed = MS.filter(m => m.st === 'done' && !wasDone(m)).pop(), fin = finishedSince().pop();
+    if (closed) a = closed.k === 'H' ? L('The structure is handed over', 'تم تسليم الهيكل') : closed.k === 'S' ? L('The site is set up', 'اكتمل تجهيز الموقع') : L(`${theMs(closed)} is finished`, `اكتملت أعمال ${theMs(closed)}`);
+    else if (fin) {
+      const g = fin.groups.slice().sort((x, y) => y.cost - x.cost)[0], m = MSK[fin.ms];
+      const w = itemsOfAct(g.acts[0].id)[0], named = !!(w && PART[w.key]); // a part with a name of its own (the ramp, the water tank)
+      const place = m.model && (m.k !== '1' || !named);
+      const en = `the ${place ? `${m.short.toLowerCase()} ` : ''}${g.part}`, plural = /s$| and /.test(g.part);
+      a = L(`${en} ${plural ? 'are' : 'is'} finished`, `اكتمل تنفيذ ${g.part}${place ? ` في ${m.shortAr}` : ''}`);
+    }
+  }
+  if (!a) {
+    if (top) { a = L(`work is under way on ${theMs(top)}`, `الأعمال جارية في ${theMs(top)}`); said = top; }
+    else a = MS.every(m => m.st === 'done') ? L('the structural works are complete', 'اكتملت الأعمال الإنشائية') : L('the works are about to start', 'الأعمال على وشك البدء');
+  }
+  const { from, to } = D.next, inWin = t => t >= from && t <= to, open = MS.filter(m => m.k !== 'S' && m.st !== 'done');
+  const starts = open.filter(m => m.k !== 'H' && m.pct < 0.05 && inWin(m.s))[0], hand = open.find(m => m.k === 'H' && inWin(m.f));
+  const pours = [...new Set(D.casts.filter(c => c.act < 100 && inWin(c.f)).map(c => c.f))].sort((x, y) => x - y), ends = open.filter(m => m.k !== 'H' && inWin(m.f))[0];
+  let b = null;
+  if (starts) b = L(`${theMs(starts)} starts on ${fmtD(starts.s)}`, `تبدأ أعمال ${theMs(starts)} في ${fmtD(starts.s)}`);
+  else if (hand) b = L(`handover is on ${fmtD(hand.f)}`, `التسليم في ${fmtD(hand.f)}`);
+  else if (pours.length) b = L(`the next concrete pour is on ${fmtD(pours[0])}`, `صب الخرسانة القادم في ${fmtD(pours[0])}`);
+  else if (ends) b = L(`${theMs(ends)} will be finished by ${fmtD(ends.f)}`, `تنتهي أعمال ${theMs(ends)} في ${fmtD(ends.f)}`);
+  else if (top && top !== said) b = L(`work continues on ${theMs(top)}`, `تستمر الأعمال في ${theMs(top)}`);
+  return b ? L(`${capFirst(a)}, and ${b}.`, `${a}، و${b}.`) : `${capFirst(a)}.`;
+}
+const eyebrowHtml = () => esc(REL ? L(`Update ${REL.no} · progress at ${fmtD(D.dd, true)}`, `التحديث ${REL.no} · الإنجاز حتى ${fmtD(D.dd, true)}`) : L(`Progress update · ${fmtD(D.dd, true)}`, `تحديث الإنجاز · ${fmtD(D.dd, true)}`))
+  + (REL && isLatest() && parseIso(REL.next) + DAY > Date.now() ? ` <span class="nextu">· ${esc(L(`next update ${fmtD(parseIso(REL.next))}`, `التحديث القادم ${fmtD(parseIso(REL.next))}`))}</span>` : '');
+const relCut = () => (REL && !isLatest() ? Math.max(parseIso(REL.date) ?? 0, D.dd) + DAY : Infinity); // an older update shows the photos it had
+const photosNow = () => PHOTOS.filter(p => p.t != null && p.t <= relCut());
+const picHtml = (p, attr, cls = '') => `<button type="button" class="pic${cls}" ${attr} style="background-image:url('${esc(p.thumb || p.file)}')" aria-label="${esc(`${photoCap(p) || L('Site photo', 'صورة من الموقع')}, ${fmtD(p.t, true)}`)}"><span class="cap">${cls ? '' : `<span>${esc(photoCap(p))}</span>`}<small>${esc(fmtD(p.t))}</small></span></button>`;
+const STRIP = { S: ['Start', 'البدء'], 1: ['Basement', 'القبو'], 2: ['Ground', 'الأرضي'], 3: ['First', 'الأول'], 4: ['Second', 'الثاني'], 5: ['Roof', 'السطح'], H: ['Handover', 'التسليم'] };
+const fmtDM = t => (AR() ? `${new Date(t).getUTCDate()}/${new Date(t).getUTCMonth() + 1}` : fmtD(t));
+function renderToday() {
+  if (!D || !$('#tdHead')) return;
+  const pct = 100 * D.del / D.total, prev = hasPrev();
+  $('#tdEy').innerHTML = eyebrowHtml();
+  $('#tdHead').textContent = headline();
+  const was = prev ? 100 * sum(D.acts, a => a.cost * prevPct(a) / 100) / D.total : null;
+  const finSub = D.bl == null ? '' : D.bl === D.finish ? L('As first planned', 'كما خُطط من البداية') : L(`First planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`);
+  const fact = (k, v, sub) => `<div class="fact"><span>${esc(k)}</span><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  $('#tdFacts').innerHTML = fact(L('Handover', 'التسليم'), fmtD(D.finish, true), finSub)
+    + fact(L('Structural works done', 'المنجز من الأعمال الإنشائية'), pc(pct), prev ? (pc(was) === pc(pct) ? L(`as on ${fmtD(D.prev.dd)}`, `كما في ${fmtD(D.prev.dd)}`) : L(`up from ${pc(was)} on ${fmtD(D.prev.dd)}`, `ارتفاعًا من ${pc(was)} في ${fmtD(D.prev.dd)}`)) : '');
+  // the stages in one line: done, under way with its figure, and the day each of the others starts
+  $('#tdStrip').innerHTML = MS.map(m => {
+    const v = m.st === 'done' ? ICON.check : m.st === 'prog' ? esc(pc(m.pct)) : esc(fmtDM(m.k === 'H' ? m.f : m.s));
+    const say = `${msName(m)}: ${m.st === 'done' ? L('done', 'مُنجز') : m.st === 'prog' ? pc(m.pct) : m.k === 'H' ? fmtD(m.f, true) : L(`starts ${fmtD(m.s, true)}`, `تبدأ ${fmtD(m.s, true)}`)}`;
+    return `<li class="${m.st}"><button type="button" data-ms="${m.k}" aria-label="${esc(say)}" title="${esc(say)}"><i><b style="width:${m.st === 'done' ? 100 : clamp(m.pct, 0, 100)}%"></b></i><span>${esc(L(...STRIP[m.k]))}</span><small>${v}</small></button></li>`;
+  }).join('');
+  $$('#tdStrip [data-ms]').forEach(b => b.addEventListener('click', () => { setView('site'); const k = b.dataset.ms; if (S.open !== k) toggleMilestone(k); }));
+  // what is new, and what comes next
+  const sep = L(', ', '، '), fin = finishedSince(), nx = nextPlain();
+  const finLines = fin.map(f => `<li><span><b>${esc(msShort(MSK[f.ms]))}:</b> ${esc(f.parts.length > 4 ? `${f.parts.slice(0, 3).join(sep)} ${L(`and ${f.parts.length - 3} more`, `و${f.parts.length - 3} أعمال أخرى`)}` : f.parts.join(sep))}</span></li>`);
+  if (D.rev && D.rev.date != null && D.rev.date > (D.prev?.dd ?? D.dd - 7 * DAY)) finLines.push(`<li><span><b>${esc(revLead(false))}:</b> ${esc(revNote())}</span></li>`);
+  const nowLines = MS.filter(m => m.st === 'prog').map(m => `<li><span><b>${esc(msShort(m))}:</b> ${esc(pc(m.pct))}, ${esc(msWhen(m).replace(/^./, c => c.toLowerCase()))}</span></li>`);
+  $('#tdLists').innerHTML = (finLines.length ? `<section class="blk"><h2><span>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما اكتمل منذ ${fmtD(D.prev.dd)}`))}</span></h2><ul>${finLines.join('')}</ul></section>`
+    : nowLines.length ? `<section class="blk"><h2><span>${esc(L('Under way now', 'قيد التنفيذ الآن'))}</span></h2><ul>${nowLines.join('')}</ul></section>` : '')
+    + `<section class="blk nxt"><h2><span>${esc(nextHead())}</span><small>${esc(fmtRange(D.next.from, D.next.to, false))}</small></h2>${nx.length ? `<ul>${nx.map(g => `<li><span><b>${esc(msShort(MSK[g.ms]))}:</b> ${esc(g.text)}</span></li>`).join('')}</ul>` : `<p class="empty">${esc(L('Nothing planned in this period.', 'لا أعمال مخططة في هذه الفترة.'))}</p>`}</section>`;
+  // how the figure is counted, said once
+  const big = MS.filter(m => m.model).sort((x, y) => y.cost - x.cost)[0], share = big && D.total ? Math.round(100 * big.cost / D.total) : 0;
+  $('#tdFoot').textContent = L(`The percentage counts every piece of work by its share of the plan${share >= 35 ? `. ${capFirst(theMs(big))}, with its foundations, is ${share}% of it, so the figure runs ahead of the floors still to come` : ''}. Dates are from the project plan${REL ? `, update ${REL.no}` : ''}.`,
+    `تُحتسب النسبة بوزن كل عمل حسب حصته من الخطة${share >= 35 ? `. ويمثل ${theMs(big)} مع أساساته ${share}% منها، ولذلك تتقدم النسبة على الأدوار التي لم تُنفذ بعد` : ''}. التواريخ من الخطة الزمنية للمشروع${REL ? `، التحديث ${REL.no}` : ''}.`);
+  renderTodayPics();
+}
+function renderTodayPics() { // the newest site photo on top (before any photo: the 3D at the progress date), the latest photos, and the ways on
+  if (!D || !$('#tdHero')) return;
+  const ph = photosNow().slice().reverse(), hero = ph[0], rest = ph.slice(1, 4);
+  const still = SHOTS.today, box = $('#tdHero');
+  if (hero) { box.innerHTML = picHtml({ ...hero, thumb: hero.file }, 'data-i="0"'); box.firstChild.onclick = () => openList(ph, 0); }
+  else {
+    box.innerHTML = `<button type="button" class="pic" ${still ? `style="background-image:url(${still})"` : ''} aria-label="${esc(L('See the site in 3D', 'عرض الموقع ثلاثي الأبعاد'))}"><span class="cap"><span>${esc(SHOTS.fresh ? L('The structure in 3D, with the new work in yellow', 'الهيكل ثلاثي الأبعاد، والجديد باللون الأصفر') : L('The structure in 3D, on its site', 'الهيكل ثلاثي الأبعاد في موقعه'))}</span><small>${esc(fmtD(D.dd))}</small></span></button>`;
+    box.firstChild.onclick = () => setView('site');
+  }
+  const sec = $('#tdPhotos'); sec.hidden = rest.length < 2;
+  if (!sec.hidden) {
+    sec.innerHTML = `<h2><span>${esc(L('Latest photos', 'أحدث الصور'))}</span><button type="button" class="lnk">${esc(L(`All ${ph.length} photos`, `كل الصور (${ph.length})`))}</button></h2><div class="td-ph">${rest.map((p, i) => picHtml(p, `data-i="${i + 1}"`, ' sm')).join('')}</div>`;
+    sec.querySelectorAll('.pic').forEach(b => { b.onclick = () => openList(ph, +b.dataset.i); });
+    sec.querySelector('.lnk').onclick = () => { setView('site', { keepScroll: true }); showAllPhotos(true); $('#secPh').scrollIntoView({ block: 'start' }); };
+  }
+  const cards = [];
+  if (hero) cards.push(['site', still, L('See it in 3D', 'شاهده ثلاثي الأبعاد'), SHOTS.fresh ? L(`The structure on ${fmtD(D.dd)}, with the new work in yellow`, `الهيكل في ${fmtD(D.dd)}، والجديد باللون الأصفر`) : L(`The structure on ${fmtD(D.dd)}, on its site`, `الهيكل في ${fmtD(D.dd)} في موقعه`)]);
+  if (hasVilla()) { const r = villaHero(); cards.push(['villa', r ? r.thumb : SHOTS.final, L('Your villa', 'فيلتك'), L('The finished design, inside and out', 'التصميم النهائي من الداخل والخارج')]); }
+  $('#tdCards').innerHTML = cards.map(([v, img, t, s]) => `<button type="button" class="go" data-go="${v}"><span class="im"${img ? ` style="background-image:url(${img})"` : ''}></span><span class="tx"><b>${esc(t)}</b><span>${esc(s)}</span></span></button>`).join('');
+  $$('#tdCards [data-go]').forEach(b => { b.onclick = () => setView(b.dataset.go); });
+}
+
+/* ---------- Site: the photos near the slider's date, and all of them ---------- */
+function photosNear(t) { // the photos of the three weeks up to day t, newest first; at the progress date also the ones taken since
+  if (t > D.dd) return null; // ahead of the progress date: the plan, no photos yet
+  const to = t >= D.dd ? relCut() : t + DAY;
+  return PHOTOS.filter(p => p.t != null && p.t <= to && p.t > t - 21 * DAY).reverse().slice(0, 8);
+}
+let wkKey = null, wkAt = 0, wkHold = false; // wkHold: while the structure first goes up, the newest photos stay
+function renderWeekPhotos(force) {
+  const sec = $('#secPh'); if (!sec || !D) return;
+  if (wkHold && !force) { if (S.playing) return; wkHold = false; }
+  const all = photosNow(); sec.hidden = !all.length; if (sec.hidden) return;
+  const t = S.t ?? D.dd, list = photosNear(t), key = `${LANG}|${list && list.length ? list.map(p => p.file).join(',') : `${list ? 'none' : 'plan'}${t}`}`;
+  if (!force && key === wkKey) return;
+  if (!force && S.playing && performance.now() - wkAt < 450) return; // while the slider plays: not on every day
+  wkKey = key; wkAt = performance.now();
+  const box = $('#wkph');
+  if (!list) { $('#phWin').textContent = ''; box.className = ''; box.innerHTML = `<p class="wknote">${esc(L(`${fmtD(t, true)} is still ahead: this part of the slider shows the plan. Photos come with each update.`, `${fmtD(t, true)} لم يحن بعد: هذا الجزء من الشريط يعرض الخطة. تُضاف الصور مع كل تحديث.`))}</p>`; }
+  else if (!list.length) { $('#phWin').textContent = ''; box.className = ''; box.innerHTML = `<p class="wknote">${esc(L(`No photos from the three weeks before ${fmtD(t, true)}.`, `لا صور من الأسابيع الثلاثة السابقة لتاريخ ${fmtD(t, true)}.`))}</p>`; }
+  else {
+    $('#phWin').textContent = fmtRange(list[list.length - 1].t, list[0].t, false);
+    box.className = 'wkph'; box.innerHTML = list.map((p, i) => picHtml(p, `data-i="${i}"`)).join(''); box.scrollLeft = 0;
+    box.querySelectorAll('.pic').forEach(b => { b.onclick = () => openList(list, +b.dataset.i); });
+  }
+  const btn = $('#bAllPh'); btn.hidden = all.length < 2;
+  btn.textContent = btn.getAttribute('aria-expanded') === 'true' ? L('Hide the photos', 'إخفاء الصور') : L(`All ${all.length} photos`, `كل الصور (${all.length})`);
+  if (!$('#allph').hidden) showAllPhotos(true);
+}
+function showAllPhotos(on) { // every photo, month by month, the newest first
+  const box = $('#allph'), btn = $('#bAllPh'), all = photosNow().slice().reverse();
+  box.hidden = !on; btn.setAttribute('aria-expanded', String(on));
+  btn.textContent = on ? L('Hide the photos', 'إخفاء الصور') : L(`All ${all.length} photos`, `كل الصور (${all.length})`);
+  if (!on) { box.innerHTML = ''; return; }
+  const months = new Map(); all.forEach((p, i) => { const k = new Date(p.t).toLocaleDateString(LOC(), { month: 'long', year: 'numeric', timeZone: 'UTC' }); if (!months.has(k)) months.set(k, []); months.get(k).push([p, i]); });
+  box.innerHTML = [...months].map(([k, list]) => `<div><h3>${esc(k)}</h3><div class="td-ph">${list.map(([p, i]) => picHtml(p, `data-i="${i}"`, ' sm')).join('')}</div></div>`).join('');
+  box.querySelectorAll('.pic').forEach(b => { b.onclick = () => openList(all, +b.dataset.i); });
+}
+
+/* ---------- Your villa ---------- */
+// The design's pictures, large and in groups: outside, then each floor with the rooms the pictures show (from the rooms
+// file), then any left over. The 3D follows the first group: the Final look with its slider and its floors.
+const villaHero = () => RENDERS.find(r => r.f === RINTRO[RINTRO.length - 1]?.f && r.kind === 'out') || RENDERS.find(r => r.kind === 'out') || RENDERS[0] || null;
+function villaGroups() {
+  const used = new Set(), groups = [], out = RENDERS.filter(r => r.kind === 'out');
+  if (out.length) { groups.push({ k: 'out', name: L('Outside', 'من الخارج'), pics: out }); out.forEach(r => used.add(r.f)); }
+  for (const lv of ROOMS ? ROOMS.levels.slice().sort((a, b) => (a.z < -1) - (b.z < -1) || a.z - b.z) : []) { // from the ground up, the basement last
+    const rooms = ROOMS.rooms.filter(r => r.k === lv.k && r.r.length), pics = [], names = [];
+    for (const r of rooms) for (const p of roomPics(r)) if (!used.has(p.f)) { used.add(p.f); pics.push(p); if (!names.includes(roomName(r))) names.push(roomName(r)); }
+    if (pics.length) groups.push({ k: lv.k, floor: lv.k, name: L(lv.en, lv.ar), sub: names.join(L(', ', '، ')), pics });
+  }
+  const rest = RENDERS.filter(r => !used.has(r.f));
+  if (rest.length) groups.push({ k: 'in', name: groups.length > (out.length ? 1 : 0) ? L('More rooms', 'غرف أخرى') : L('Inside', 'من الداخل'), pics: rest });
+  return groups;
+}
+function renderVilla() {
+  const top = $('#vlTop'); if (!top || !D) return;
+  const groups = villaGroups(), hero = villaHero(), has3d = !!FILES.arc;
+  const note = L('From the architectural design. Materials and colours may still change.', 'من التصميم المعماري. قد تتغير المواد والألوان.');
+  top.innerHTML = (hero ? `<div class="vl-hero"><img src="${hero.file}" alt="${esc(renderName(hero))}"><div class="tx"><span class="ey">${esc(L('From the design', 'من التصميم'))}</span><h1>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</h1><p>${esc(note)}</p></div><button type="button" class="hit" aria-label="${esc(L('Open this picture', 'فتح الصورة'))}"></button></div>` : '')
+    + (groups.length + (has3d ? 1 : 0) > 1 ? `<nav class="vl-chips" aria-label="${esc(L('Parts of the villa', 'أجزاء الفيلا'))}">${groups.map((g, i) => `<button type="button" data-to="vlg-${g.k}">${esc(g.name)}</button>${i === 0 && has3d ? `<button type="button" data-to="vl3d">${esc(L('In 3D', 'ثلاثي الأبعاد'))}</button>` : ''}`).join('')}</nav>` : '');
+  const sizes = '(max-width:600px) 100vw, (max-width:1340px) 46vw, 600px';
+  const sec = g => {
+    const list = g.pics, shown = g.k === 'out' && hero && list.length > 1 ? list.filter(p => p !== hero) : list; // the opening picture is not repeated under it
+    return `<section class="vl-g" id="vlg-${g.k}"><header><h2>${esc(g.name)}</h2>${g.floor && has3d ? `<button type="button" class="btn" data-floor="${g.floor}">${esc(L('See this floor in 3D', 'عرض هذا الدور ثلاثي الأبعاد'))}</button>` : ''}${g.sub ? `<p>${esc(g.sub)}</p>` : ''}</header>
+      <div class="vl-pics${shown.length < 2 ? ' one' : ''}">${shown.map(p => `<figure style="--ar:${((p.w || 16) / (p.h || 9)).toFixed(3)}"><button type="button" data-g="${g.k}" data-i="${list.indexOf(p)}" aria-label="${esc(renderName(p))}"><img loading="lazy" decoding="async" src="${p.thumb}" srcset="${p.thumb} 720w, ${p.file} 2000w" sizes="${sizes}" alt="${esc(renderName(p))}"></button><figcaption>${esc(renderName(p))}</figcaption></figure>`).join('')}</div></section>`;
+  };
+  $('#vlFirst').innerHTML = groups.slice(0, 1).map(sec).join('');
+  $('#vlRest').innerHTML = groups.slice(1).map(sec).join('');
+  $('#vl3d').hidden = !has3d;
+  $('#vlFoot').textContent = groups.length ? L('Pictures from the design, not photos.', 'الصور من التصميم، وليست صورًا من الموقع.') : '';
+  const byK = Object.fromEntries(groups.map(g => [g.k, g]));
+  if (hero) top.querySelector('.hit').onclick = () => { const g = groups.find(x => x.pics.includes(hero)); openList(g ? [hero, ...g.pics.filter(p => p !== hero)] : [hero], 0); };
+  $$('#vVilla [data-g]').forEach(b => { b.onclick = () => openList(byK[b.dataset.g].pics, +b.dataset.i); });
+  const go = el => el?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  const to3d = () => go(PHONE.matches || $('#vl3d').offsetHeight > $('#views').clientHeight - 50 ? $('#villaStage') : $('#vl3d')); // the whole 3D in view; its heading too where there is room
+  $$('#vVilla [data-to]').forEach(b => { b.onclick = () => (b.dataset.to === 'vl3d' ? to3d() : go($(`#${b.dataset.to}`))); });
+  $$('#vVilla [data-floor]').forEach(b => { b.onclick = () => { to3d(); if (S.final) setFloor(b.dataset.floor); }; });
+}
+let villaSeen = false;
+function villaReveal() { // the first time the villa's 3D is in view, it grows from today's structure to the finished villa
+  if (villaSeen || VIEW !== 'villa' || !S.final || S.floor) return;
+  const r = $('#villaStage').getBoundingClientRect(), vis = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+  if (vis < 0.5 * Math.min(r.height, innerHeight)) return;
+  villaSeen = true; if (!reducedMotion()) animateReveal(0, 1, 4200);
+}
+
+/* ---------- stills of the 3D, drawn off the page ---------- */
+// The structure at the progress date with the new work in yellow (Today: "See it in 3D"), and the finished villa (the
+// card to Your villa, while the design has no pictures).
+const SHOTS = { today: null, final: null, fresh: false }; // fresh: the picture of today has new work on it
+function takeShots() {
+  if (!three || !three.ready || !D || !M || S.present >= 0) return;
+  const { renderer, scene } = three, src = renderer.domElement, W = 880, H = 550;
+  const keep = { t: S.t, focus: S.focus, hl: S.hl, sel: S.sel, bare: S.bare, col: S.col, final: S.final, reveal: S.reveal, floor: S.floor };
+  const cam = new THREE.PerspectiveCamera(36, W / H, 0.3, 900);
+  const grab = (pos, target) => {
+    cam.position.copy(pos); cam.lookAt(target); renderer.render(scene, cam);
+    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
+    return c.toDataURL('image/jpeg', 0.86);
+  };
+  const mode = fin => { S.final = fin; if (FIN) FIN.setShown(fin); site.setFinal(fin, fin && S.reveal > 0.75 && !S.floor); finalLights(fin); three.finalN = -1; paint(); };
+  renderer.setSize(W, H, false);
+  if (three.roomsG) three.roomsG.visible = false;
+  Object.assign(S, { t: D.dd, focus: null, hl: null, sel: -1, bare: false, col: 'progress', floor: null, reveal: 1 });
+  mode(false);
+  const target = new THREE.Vector3(-1.5, 2.4, 1); // near: what is built and what is new fill the picture
+  SHOTS.today = grab(target.clone().add(viewDir().multiplyScalar(46)), target);
+  SHOTS.fresh = M.els.some(e => !e.hide && e.ms && (S.states[e.n] === 'prog' || (S.states[e.n] === 'built' && !!S.fresh?.[e.n])));
+  if (FIN) { mode(true); const v = finalView(W / H, 44); SHOTS.final = grab(v.pos, v.target); }
+  Object.assign(S, keep);
+  if (three.roomsG) three.roomsG.visible = !!S.floor;
+  mode(keep.final);
+  resize(); renderer.render(scene, three.camera); // back to the page's own size at once: no empty frame
+  renderTodayPics();
+}
+
 
 /* ---------- milestones on the model ---------- */
 function toggleMilestone(k) {
@@ -1477,6 +1764,7 @@ function updateTimeline() {
   $('#tlVal').textContent = pc(100 * v / D.total);
   $('#playIco').innerHTML = S.playing ? '<path d="M3 1.5h3v11H3zM8 1.5h3v11H8z"/>' : '<path d="M3 1.5l9 5.5-9 5.5z"/>';
   $('#bPlay').setAttribute('aria-label', S.playing ? L('Pause', 'إيقاف مؤقت') : L('Play', 'تشغيل'));
+  renderWeekPhotos();
 }
 function setT(t, opt = {}) {
   t = clamp(Math.round(t / DAY) * DAY, D.T0, D.T1);
@@ -1543,6 +1831,7 @@ function buildSteps() {
 const presentStep = () => STEPS[S.present];
 function enterPresent() {
   if (!three) return;
+  siteSeen = true; setView('site', { keepScroll: true });
   if (S.final) exitFinal(false);
   STEPS = buildSteps(); S.present = 0; document.body.classList.add('presenting'); $('#present').hidden = false; renderPresentBtn();
   try { document.documentElement.requestFullscreen?.().catch(() => {}); } catch (e) { /* not allowed */ }
@@ -1592,17 +1881,21 @@ async function loadPhotos() {
 const photosOf = k => PHOTOS.filter(p => p.milestone === k);
 const photoCap = p => L(p.caption || '', p.captionAr || p.caption || '');
 let LB = null;
-function openList(list, i) { if (!list.length) return; LB = { list, i: clamp(i, 0, list.length - 1) }; $('#lb').hidden = false; showPhoto(); $('#lbX').focus(); }
+function openList(list, i) {
+  if (!list.length) return;
+  const was = !!LB; LB = { list, i: clamp(i, 0, list.length - 1) }; $('#lb').hidden = false; showPhoto(); $('#lbX').focus();
+  if (!was && !backPic) { try { history.pushState({ fur: 'pic' }, ''); backPic = true; } catch (e) { /* a frame that keeps no history */ } }
+}
 const openPhotos = (k, i) => openList(photosOf(k), i);
 function showPhoto() {
   const p = LB.list[LB.i];
   $('#lbImg').src = p.file; $('#lbImg').alt = p.render ? renderName(p) : photoCap(p);
   $('#lbCap').innerHTML = p.render
     ? `${esc(renderName(p))}<small>${esc(L('From the design, not a photo', 'من التصميم، وليست صورة من الموقع'))} · ${LB.i + 1}/${LB.list.length}</small>`
-    : `${esc(photoCap(p))}<small>${esc(msName(MSK[p.milestone]))} · ${esc(fmtD(p.t, true))} · ${LB.i + 1}/${LB.list.length}</small>`;
+    : `${esc(photoCap(p))}<small>${esc(msName(MSK[p.milestone]))} · ${esc(fmtD(p.t, true))} · ${LB.i + 1}/${LB.list.length}${p.edited ? ` · ${esc(L('edited for presentation', 'مُعدّلة للعرض'))}` : ''}</small>`;
   $('#lbPrev').hidden = $('#lbNext').hidden = LB.list.length < 2;
 }
-function closePhotos() { LB = null; $('#lb').hidden = true; $('#lbImg').removeAttribute('src'); }
+function closePhotos() { LB = null; $('#lb').hidden = true; $('#lbImg').removeAttribute('src'); if (backPic) { backPic = false; history.back(); } }
 
 /* ---------- the design's pictures: intro on entry, and the Final look's strip ---------- */
 const renderName = r => L(r.en || '', r.ar || r.en || '');
@@ -1611,7 +1904,7 @@ async function loadRenders() {
   try {
     const r = await fetch(FILES.renders, { cache: 'no-store' }); if (!r.ok) return;
     const j = await r.json(), ok = f => typeof f === 'string' && /^[\w-]+$/.test(f);
-    const all = (j.renders || []).filter(x => x && ok(x.f)).map(x => ({ f: x.f, kind: x.kind === 'out' ? 'out' : 'in', en: x.en, ar: x.ar, render: true, file: `data/renders/${x.f}.jpg`, thumb: `data/renders/${x.f}-s.jpg` }));
+    const all = (j.renders || []).filter(x => x && ok(x.f)).map(x => ({ f: x.f, kind: x.kind === 'out' ? 'out' : 'in', en: x.en, ar: x.ar, w: +x.w || 16, h: +x.h || 9, render: true, file: `data/renders/${x.f}.jpg`, thumb: `data/renders/${x.f}-s.jpg` }));
     RENDERS = [...all.filter(x => x.kind === 'in'), ...all.filter(x => x.kind === 'out')]; // rooms first: the outside is in the 3D
     const by = new Map(all.map(x => [x.f, x]));
     RINTRO = (Array.isArray(j.intro) ? j.intro.map(f => by.get(f)).filter(Boolean) : []);
@@ -1620,7 +1913,7 @@ async function loadRenders() {
 }
 let INTRO = null; // the intro while it plays: { end() }
 function playIntro() { // the first visit after each update (or #intro=1): the villa, a few rooms, the progress; about 8 s, Skip ends it
-  const h = hashArgs(), key = REL ? `r${REL.no}` : 'team';
+  const h = OPENED, key = REL ? `r${REL.no}` : 'team';
   if (RINTRO.length < 2 || h.get('print') === '1' || (h.get('intro') !== '1' && store.get('furClient.intro') === key)) return Promise.resolve(false);
   const el = $('#intro'), sl = $('#inSlides'), tx = $('#inTxt'), bar = $('#inBar');
   const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1679,8 +1972,11 @@ function saveHash() {
   if (S.col !== 'progress') h.set('c', S.col);
   if (LANG === 'ar') h.set('lang', 'ar');
   if (REL && !isLatest()) h.set('r', REL.no);
+  if (VIEW !== 'site') { h.delete('m'); h.delete('t'); } // a milestone or a date belongs to Site: the link from another place opens that place
+  if (VIEW !== 'today' && !(VIEW === 'site' && (h.has('m') || h.has('t')))) h.set('v', VIEW);
   const s = h.toString();
-  history.replaceState(null, '', s ? `#${s}` : location.pathname + location.search);
+  try { history.replaceState(history.state, '', s ? `#${s}` : location.pathname + location.search); } // the entry keeps its state (see onPop)
+  catch (e) { /* a browser that limits how often the link may change, or a frame that keeps no history */ }
 }
 function readHash() {
   const h = hashArgs();
@@ -1696,8 +1992,10 @@ function applyLang() {
   renderPresentBtn();
   $('#c').setAttribute('aria-label', L('3D model of the building and its site', 'نموذج ثلاثي الأبعاد للمبنى وموقعه'));
   for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#tlR', 'Date', 'التاريخ'], ['#fR', 'From today to finished', 'من اليوم إلى الاكتمال']]) $(id).setAttribute('aria-label', L(en, ar));
-  if (FIN) { renderFinalBtn(); renderFinalPlay(); }
+  if (FIN) renderFinalPlay();
   $('#bTheme').textContent = THEME === 'dark' ? L('Light', 'فاتح') : L('Dark', 'داكن');
+  $('#bTheme2').textContent = THEME === 'dark' ? L('Switch to light', 'التحويل إلى الفاتح') : L('Switch to dark', 'التحويل إلى الداكن');
+  $('#tabs').setAttribute('aria-label', L('Sections', 'الأقسام'));
   document.title = L('Al-Furaih Villa · Progress', 'فيلا الفريح · تقرير الإنجاز');
   renderLive();
   $$('#colSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.col === S.col)));
@@ -1731,7 +2029,9 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = fal
 /* ---------- events ---------- */
 function bind() {
   $('#bLang').onclick = () => setLang(AR() ? 'en' : 'ar');
-  $('#bTheme').onclick = () => setTheme(THEME === 'dark' ? 'light' : 'dark');
+  $('#bTheme').onclick = $('#bTheme2').onclick = () => setTheme(THEME === 'dark' ? 'light' : 'dark');
+  $$('#tabs [data-view]').forEach(b => { b.onclick = () => setView(b.dataset.view); });
+  $('#bAllPh').onclick = () => showAllPhotos($('#allph').hidden);
   $('#bPresent').onclick = () => (S.present >= 0 ? exitPresent() : enterPresent());
   $('#bLive').onclick = () => { S.live = !S.live; renderLive(); if (three) three.need = true; };
   $$('#colSeg button').forEach(b => b.onclick = () => { S.col = b.dataset.col; $$('#colSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); paint(); renderStamp(); saveHash(); });
@@ -1743,6 +2043,8 @@ function bind() {
   };
   $('#bPrint').onclick = () => window.print();
   addEventListener('beforeprint', preparePrint);
+  addEventListener('afterprint', () => placeStage()); // the report shows the progress: back to the villa's own 3D after it
+  addEventListener('popstate', onPop);
   $('#bPlay').onclick = () => { if (S.playing) stopPlay(); else { if (S.t >= D.T1) S.t = D.T0; S.playTo = null; startPlay(); } };
   $('#tlR').addEventListener('input', e => { stopPlay(); setT(tOf(+e.target.value)); });
   $('#bStart').onclick = () => { stopPlay(); setT(D.T0); };
@@ -1751,13 +2053,21 @@ function bind() {
   $('#pPrev').onclick = () => showStep(S.present - 1);
   $('#pNext').onclick = () => (S.present >= STEPS.length - 1 ? exitPresent() : showStep(S.present + 1));
   $('#pExit').onclick = exitPresent;
-  $('#bFinal').onclick = () => (S.final ? exitFinal() : enterFinal());
   $('#fR').addEventListener('input', e => { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); setReveal(+e.target.value / 1000); });
   $('#fPlay').onclick = () => { if (revealAnim) { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); return; } animateReveal(S.reveal >= 0.999 ? 0 : S.reveal, 1, 4200 * (1 - (S.reveal >= 0.999 ? 0 : S.reveal))); };
   $('#lbX').onclick = closePhotos; $('#lb').addEventListener('click', e => { if (e.target.id === 'lb' || e.target.tagName === 'FIGURE') closePhotos(); });
   $('#lbPrev').onclick = () => { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; showPhoto(); };
   $('#lbNext').onclick = () => { LB.i = (LB.i + 1) % LB.list.length; showPhoto(); };
   $('#inSkip').onclick = () => INTRO?.end();
+  let swipe = null; // on a phone the pictures turn with a swipe; a swipe down closes them
+  $('#lb').addEventListener('touchstart', e => { swipe = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+  $('#lb').addEventListener('touchend', e => {
+    if (!swipe || !LB) return;
+    const dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y; swipe = null;
+    if (Math.abs(dx) > 44 && Math.abs(dx) > 1.5 * Math.abs(dy)) $((dx < 0) !== AR() ? '#lbNext' : '#lbPrev').click();
+    else if (dy > 90 && dy > 2 * Math.abs(dx)) closePhotos();
+  }, { passive: true });
+  new IntersectionObserver(() => villaReveal(), { threshold: [0.5] }).observe($('#villaStage'));
   document.addEventListener('keydown', e => {
     if (INTRO) { if (e.key === 'Escape') INTRO.end(); return; }
     if (LB) { if (e.key === 'Escape') closePhotos(); else if (e.key === 'ArrowLeft') $(AR() ? '#lbNext' : '#lbPrev').click(); else if (e.key === 'ArrowRight') $(AR() ? '#lbPrev' : '#lbNext').click(); return; }
@@ -1767,7 +2077,7 @@ function bind() {
       else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); AR() && e.key === 'ArrowLeft' ? $('#pNext').click() : showStep(S.present - 1); }
       return;
     }
-    if (e.key === 'Escape') { if (S.floor) setFloor(null); else if (S.final) exitFinal(); else if (S.sel >= 0) select(-1); else if (S.hl) clearHighlight(); else if (S.focus) focusMilestone(null, true); }
+    if (e.key === 'Escape') { if (S.floor) setFloor(null); else if (S.sel >= 0) select(-1); else if (S.hl) clearHighlight(); else if (S.focus) focusMilestone(null, true); }
   });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.present >= 0) { /* presenter left full screen: keep the story */ } setTimeout(resize, 60); });
 }
@@ -1818,10 +2128,9 @@ async function main() {
   }
   S.t = D.dd; readHash();
   renderPanel(); renderTimeline(); updateTimeline();
-  await loadRenders();
-  const deepLink = S.focus || hashArgs().get('t');
-  let introDone = false, built = false;
-  const introP = playIntro().then(shown => { introDone = true; if (shown && !deepLink && three && !built) { built = true; buildUp(); } return shown; });
+  await loadRenders(); await loadRooms();
+  renderVilla(); renderTabs(); renderTodayPics(); setView(VIEW, { keepScroll: true });
+  playIntro().then(() => firstSite());
   const ctxP = FILES.context ? fetch(FILES.context, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null);
   try {
     M = await loadModel(p => { lbar.style.width = `${Math.round(p * 100)}%`; msgP.textContent = `${Math.round(p * 100)}%`; });
@@ -1831,14 +2140,15 @@ async function main() {
     buildProps();
     paint(); updateTimeline(); renderStamp();
     $('#msg').hidden = true;
+    placeStage();
     if (S.focus) setTimeout(() => focusMilestone(S.focus, true, true), 150);
-    if (introDone) introP.then(shown => { if (shown && !deepLink && !built) { built = true; buildUp(); } });
+    firstSite();
     loadFinal();
-    if (hashArgs().get('print') === '1') { saveHash(); setTimeout(() => window.print(), 400); } // "Print" on an older update
+    if (OPENED.get('print') === '1') { saveHash(); setTimeout(() => window.print(), 400); } // "Print" on an older update
   } catch (e) {
     $('#msg').innerHTML = `<p><b>${esc(L('The 3D model could not be shown', 'تعذّر عرض النموذج ثلاثي الأبعاد'))}</b>${esc(String(e.message || e))}</p>`;
     console.error(e);
   }
-  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, rooms: () => ROOMS, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal, setFloor, openRoom };
+  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, rooms: () => ROOMS, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal, setFloor, openRoom, setView, view: () => VIEW, takeShots, shots: () => SHOTS };
 }
 main();

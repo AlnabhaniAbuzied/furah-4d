@@ -67,7 +67,11 @@ def main():
     ap.add_argument('--model', default='model.json')
     ap.add_argument('--out', default='client/data')
     ap.add_argument('--replace', action='store_true', help='rewrite the latest release instead of adding one')
+    ap.add_argument('--headline', help="Today's sentence for this update, in place of the one the page writes from the plan")
+    ap.add_argument('--headline-ar', help='the same sentence in Arabic (needs --headline)')
     a = ap.parse_args()
+    if a.headline_ar and not a.headline:
+        sys.exit('--headline-ar needs --headline: the English sentence is the one the page falls back to.')
 
     with open(a.programme, encoding='utf-8') as f:
         P = json.load(f)
@@ -109,6 +113,10 @@ def main():
     meta = {k: P['meta'][k] for k in KEEP_META if P['meta'].get(k)}
     meta['dataDateISO'] = dd.isoformat()
     rel = {'no': no, 'file': f'release-{no:03d}.json', 'dataDate': dd.isoformat(), 'date': date.isoformat(), 'next': nxt.isoformat(), 'weeks': a.weeks}
+    if a.headline and a.headline.strip():  # the client reads it as written: one plain sentence, approved with the update
+        rel['headline'] = a.headline.strip()
+        if a.headline_ar and a.headline_ar.strip():
+            rel['headlineAr'] = a.headline_ar.strip()
     doc = {'release': rel, 'meta': meta, 'activities': acts, 'prev': prev}
     with open(os.path.join(a.out, rel['file']), 'w', encoding='utf-8') as f:
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))

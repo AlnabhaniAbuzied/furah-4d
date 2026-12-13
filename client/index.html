@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -25,10 +25,10 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-/* The client's page (v2, 8 Dec 2026): where the job stands in one screen. The structure on its site, the full value
-   of the plan in seven parts (start-up, five structural milestones, handover), what comes next, and site photos.
-   Same look as the team 5D (the AHB Projects Dashboard style). Totals only: no BOQ lines, no internal checks. */
-:root{color-scheme:dark;
+/* The client's page. v2 (8 Dec 2026): the structure on its site, the plan in seven parts (start-up, five structural
+   milestones, handover), what comes next, and site photos. Totals only: no BOQ lines, no internal checks.
+   v4 (13 Dec 2026): four places (Today, Site, Your villa, Reports), light first: see the v4 block below. */
+:root{color-scheme:light;
   /* ahb brand (Brand Guidelines V01, Feb 2026): black and white first, then the greys #4B4B4C #95969A #AFB0B4 #C9CACD #E3E4E6,
      the accent PANTONE 2716U #AAC5E7 and, for Build, the yellow #FBED9B as the main accent. The brand font (ABC Favorit) may
      not be stored on a public server without a web licence, so Inter and IBM Plex Sans Arabic stand in for it. */
@@ -47,7 +47,7 @@
   --m1:#926761;--m2:#AFAC87;--m3:#5E6671;--m4:#AAC7F4;--m5:light-dark(#5A524F,#847C7A);
   --m1t:#000;--m2t:#000;--m3t:#fff;--m4t:#000;--m5t:light-dark(#fff,#000);
   --m0:light-dark(#4B4B4C,#C9CACD);--m0t:#fff}
-:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
 :root[lang=ar]{--sans:"IBM Plex Sans Arabic",Inter,system-ui,"Segoe UI",Tahoma,sans-serif;--mono:"JetBrains Mono","IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
@@ -256,11 +256,7 @@ button{font:inherit;color:inherit}
 .pin .plb span{color:var(--mute);margin-inline-start:6px;font-family:var(--mono);font-size:11.5px}
 .pin[aria-pressed=true] .plb{box-shadow:0 0 0 1px var(--ink),0 2px 8px rgb(0 0 0 / .12)}
 .pin.dim{opacity:.45}
-/* the Final look: the circle that opens it (a picture of the finished villa), the compass, the slider */
-.fbtn{position:absolute;inset-inline-end:14px;top:calc(var(--toolsh,34px) + 26px);z-index:3;display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;padding:0;cursor:pointer;color:var(--ink);font:inherit}
-.fbtn .ph{width:68px;height:68px;border-radius:50%;background:var(--raise) center/cover no-repeat;border:2px solid #fff;box-shadow:0 3px 12px rgb(0 0 0 / .35);transition:transform .15s}
-.fbtn:hover .ph{transform:scale(1.05)}
-.fbtn .l{font-size:12px;font-weight:600;line-height:1.2;padding:3px 8px;border-radius:2px;background:color-mix(in srgb,var(--raise) 92%,transparent);border:1px solid var(--line);backdrop-filter:blur(6px);white-space:nowrap}
+/* the compass, and the Final look's slider */
 .compass{position:absolute;inset-inline-start:14px;bottom:calc(var(--tlh) + 14px);z-index:2;width:44px;height:44px;border-radius:50%;background:color-mix(in srgb,var(--raise) 88%,transparent);border:1px solid var(--line);box-shadow:0 2px 8px rgb(0 0 0 / .14);backdrop-filter:blur(6px);pointer-events:none}
 .compass svg{display:block;width:100%;height:100%}
 .compass g{transform:rotate(var(--a,0deg))}
@@ -270,7 +266,7 @@ button{font:inherit;color:inherit}
 .fbar .frow{display:flex;align-items:center;gap:12px}
 .fbar .fl{font-size:12.5px;font-weight:600;white-space:nowrap}
 .fbar input{flex:1;min-width:60px;margin:0;accent-color:var(--ink);height:22px;cursor:pointer}
-body.presenting .fbtn,body.presenting .compass{display:none}
+body.presenting .compass{display:none}
 /* inside the villa, floor by floor: the floors, the rooms' labels, the name of a room pointed at */
 .floors{position:absolute;inset-inline-end:14px;top:50%;transform:translateY(-50%);z-index:3;display:none;flex-direction:column;min-width:132px;border:1px solid var(--edge);border-radius:2px;background:color-mix(in srgb,var(--raise) 92%,transparent);backdrop-filter:blur(6px);box-shadow:0 2px 10px rgb(0 0 0 / .12)}
 body.final .floors:not([hidden]){display:flex}
@@ -368,9 +364,146 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
 .lb .x{top:12px;inset-inline-end:12px}
 .lb .pv{top:50%;left:12px;transform:translateY(-50%)}
 .lb .nx2{top:50%;right:12px;transform:translateY(-50%)}
-@media (max-width:1240px){.hmeta .m3{display:none}}
-@media (max-width:1080px){.hmeta{display:none}.app{grid-template-columns:minmax(0,350px) minmax(0,1fr)}.tools .tl2{display:none}}
-@media (max-width:760px){
+/* ---------- v4 (13 Dec 2026): four places. Today (how far, what is new, the date), Site (the 3D and the photos on
+   one slider), Your villa (the design's pictures, then the 3D and its floors) and Reports. A bar moves between them:
+   tabs in the black bar on a wide screen, a bar at the bottom of a phone. Light first; the yellow marks where the
+   reader is (the open place, the stage under way, the progress date on the slider). ---------- */
+:root{--toph:58px;--navh:0px}
+.brand{margin-inline-end:0}
+.hmeta{display:none}
+.tabs{display:flex;align-self:stretch;gap:2px;margin:-8px auto}
+.tabs button{position:relative;display:inline-flex;align-items:center;gap:8px;padding:0 15px;border:0;background:none;color:#C9CACD;font-size:14px;font-weight:500;cursor:pointer;white-space:nowrap}
+.tabs button:hover{color:#fff}
+.tabs button svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.tabs button[aria-current=page]{color:#fff}
+.tabs button[aria-current=page]::after{content:"";position:absolute;inset-inline:12px;bottom:0;height:3px;background:var(--accent)}
+.tabs button[aria-current=page] svg{color:var(--accent)}
+.tabs button:focus-visible{outline:2px solid #AAC5E7;outline-offset:-3px}
+body.presenting .tabs{visibility:hidden}
+.oldrel{margin:0;border-radius:0;border-width:0 0 1px;border-inline-start:3px solid var(--next);background:var(--panel);padding:9px 18px}
+.views{flex:1;min-height:0;overflow:auto;background:var(--bg)}
+.view{display:none}
+body[data-view=today] .v-today,body[data-view=site] .v-site,body[data-view=villa] .v-villa,body[data-view=reports] .v-reports{display:block}
+.v-site,.v-site .app{height:100%}
+@media screen{.panel > .hero{display:none}}
+.toast{position:fixed;top:auto;bottom:calc(var(--navh) + 22px + env(safe-area-inset-bottom));z-index:45}
+/* pictures: a site photo or a picture from the design, with its line of text over the foot */
+.pic{all:unset;box-sizing:border-box;display:block;position:relative;width:100%;aspect-ratio:16/9;background:var(--chip) center/cover no-repeat;border-radius:3px;overflow:hidden;cursor:pointer}
+.pic:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.pic .cap{position:absolute;inset:auto 0 0 0;padding:34px 14px 11px;color:#fff;font-size:13.5px;line-height:1.4;background:linear-gradient(transparent,rgb(0 0 0 / .7));display:flex;justify-content:space-between;gap:12px;align-items:flex-end}
+.pic .cap small{font:500 12px var(--mono);opacity:.92;white-space:nowrap}
+.pic.sm .cap{padding:18px 7px 5px;font-size:11px}
+.pic.sm .cap small{font-size:11px}
+/* Today */
+.td{max-width:1180px;margin:0 auto;padding:36px 28px 44px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:28px 48px;align-items:start}
+.td-a,.td-b{display:grid;gap:26px}
+.td-head .eyebrow{margin:0 0 10px;font-size:13px;letter-spacing:0;text-transform:none;line-height:1.45}
+.td h1{margin:0;font-size:clamp(26px,2.6vw,36px);line-height:1.22;font-weight:600;letter-spacing:-.015em;text-wrap:balance}
+:root[lang=ar] .td h1{letter-spacing:0;line-height:1.5}
+.td-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto auto auto;border-block:1px solid var(--line)}
+.fact{display:grid;grid-row:span 3;grid-template-rows:subgrid;padding-inline-end:14px} /* the two facts share their lines: name, figure, note */
+.fact > :first-child{padding-top:14px}
+.fact > :last-child{padding-bottom:15px}
+.fact + .fact{border-inline-start:1px solid var(--line);padding-inline-start:18px}
+.fact span{display:block;font-size:12.5px;color:var(--mute);line-height:1.35}
+.fact b{display:block;margin-top:3px;font-size:24px;line-height:1.2;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+:root[lang=ar] .fact b{letter-spacing:0}
+.fact small{display:block;margin-top:3px;font-size:12.5px;color:var(--mute);line-height:1.4}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;margin:0;padding:0;list-style:none}
+.strip button{all:unset;box-sizing:border-box;display:grid;gap:6px;align-content:start;width:100%;cursor:pointer;padding-bottom:2px}
+.strip button:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.strip i{display:block;height:6px;border-radius:3px;background:var(--chip);box-shadow:inset 0 0 0 1px var(--line);position:relative;overflow:hidden}
+.strip i b{position:absolute;inset-inline-start:0;top:0;bottom:0;background:var(--ink);border-radius:3px}
+.strip li.prog i b{background:var(--k-prog)}
+.strip span{font-size:11.5px;line-height:1.25;color:var(--mute)}
+.strip li.done span,.strip li.prog span{color:var(--ink)}
+.strip small{font:500 11px/1.2 var(--mono);color:var(--mute);white-space:nowrap}
+.strip small svg{width:11px;height:11px;fill:var(--ink);vertical-align:-1px}
+.td-lists{display:grid;gap:22px}
+.blk h2{margin:0 0 8px;font-size:15px;font-weight:600;display:flex;gap:8px;align-items:baseline;justify-content:space-between;flex-wrap:wrap}
+.blk h2 small{font-size:12.5px;font-weight:400;color:var(--mute)}
+.blk ul{margin:0;padding:0;list-style:none;display:grid;gap:7px}
+.blk li{display:grid;grid-template-columns:14px minmax(0,1fr);gap:8px;align-items:baseline;font-size:14.5px;line-height:1.45}
+.blk li::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--ink);transform:translateY(-1px);justify-self:center}
+.blk.nxt li::before{background:transparent;box-shadow:inset 0 0 0 1.5px var(--ink)}
+.blk li b{font-weight:600}
+.blk .lnk{all:unset;cursor:pointer;font-size:12.5px;font-weight:500;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.blk .lnk:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.td-ph{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.td-ph .pic{aspect-ratio:4/3}
+.td-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.go{all:unset;box-sizing:border-box;display:grid;grid-template-rows:auto 1fr;cursor:pointer;border:1px solid var(--line);border-radius:3px;overflow:hidden;background:var(--panel)}
+.go:hover{border-color:var(--ink)}
+.go:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.go .im{aspect-ratio:16/10;background:var(--chip) center/cover no-repeat}
+.go .tx{padding:11px 13px 13px;display:grid;gap:2px;align-content:start}
+.go b{font-size:15px;font-weight:600;display:flex;justify-content:space-between;gap:8px;align-items:center}
+.go b::after{content:"›";font-size:20px;line-height:.8;color:var(--mute)}
+:root[dir=rtl] .go b::after{content:"‹"}
+.go span{font-size:12.5px;color:var(--mute);line-height:1.4}
+.td-cards .go:only-child{grid-column:1/-1;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:auto}
+.td-cards .go:only-child .tx{align-content:center}
+.td > .foot{grid-column:1/-1;max-width:760px}
+/* Site: the photos near the slider's date, and all of them */
+.wkph{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;margin-inline:calc(-1 * var(--pp));padding:0 var(--pp) 6px}
+.wkph .pic{flex:0 0 72%;scroll-snap-align:center}
+.wkph .pic:only-child{flex-basis:100%}
+.wknote{margin:0;font-size:13px;color:var(--mute);line-height:1.5}
+.sec-ph .btn{margin-top:10px}
+.allph{display:grid;gap:14px;margin-top:14px}
+.allph h3{margin:0 0 6px;font-size:13px;font-weight:600}
+.allph .pic{aspect-ratio:4/3}
+/* Your villa */
+.vl-hero{position:relative;background:#000;color:#fff;height:min(66vh,760px);min-height:320px;overflow:hidden}
+.vl-hero img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.vl-hero .hit{all:unset;position:absolute;inset:0;cursor:zoom-in}
+.vl-hero .hit:focus-visible{outline:2px solid #AAC5E7;outline-offset:-4px}
+.v-villa{--vlpad:max(clamp(16px,4vw,56px),calc((100% - 1240px) / 2 + clamp(16px,4vw,56px)))}
+.vl-hero .tx{position:absolute;inset:auto 0 0 0;padding:110px var(--vlpad) clamp(18px,3vw,36px);background:linear-gradient(transparent,rgb(0 0 0 / .74));pointer-events:none}
+.vl-hero .ey{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.86}
+:root[lang=ar] .vl-hero .ey{letter-spacing:0;font-size:12.5px}
+.vl-hero h1{margin:6px 0 0;font-size:clamp(28px,4.4vw,52px);font-weight:600;letter-spacing:-.015em;line-height:1.1;text-wrap:balance}
+:root[lang=ar] .vl-hero h1{letter-spacing:0;line-height:1.35}
+.vl-hero p{margin:8px 0 0;font-size:14px;line-height:1.5;opacity:.88;max-width:560px}
+#vlTop{display:contents}
+.vl-chips{position:sticky;top:0;z-index:6;display:flex;gap:8px;overflow-x:auto;padding:10px var(--vlpad);background:color-mix(in srgb,var(--bg) 96%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);scrollbar-width:none}
+.vl-chips::-webkit-scrollbar{display:none}
+.vl-chips button{flex:none;border:1px solid var(--edge);background:var(--panel);color:var(--ink);border-radius:999px;padding:7px 15px;font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap;min-height:36px}
+.vl-chips button:hover{border-color:var(--ink)}
+.vl-g{max-width:1240px;margin:0 auto;padding:30px clamp(16px,4vw,56px) 4px;scroll-margin-top:56px}
+.vl-g > header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 16px;margin-bottom:14px}
+.vl-g > header h2{grid-column:1}
+.vl-g > header .btn{grid-column:2;grid-row:1}
+.vl-g > header p{grid-column:1/-1}
+.vl-g h2{margin:0;font-size:24px;font-weight:600;letter-spacing:-.01em;line-height:1.25}
+:root[lang=ar] .vl-g h2{letter-spacing:0}
+.vl-g > header p{margin:0;font-size:14px;color:var(--mute);line-height:1.5;max-width:640px}
+/* rows of one height: each picture as wide as its shape asks, nothing cut off */
+.vl-pics{display:flex;flex-wrap:wrap;gap:16px 14px}
+.vl-pics figure{margin:0;min-width:0;flex:var(--ar) 1 calc(var(--ar) * 300px);max-width:calc(var(--ar) * 480px)}
+.vl-pics.one figure{max-width:calc(var(--ar) * 560px)}
+.vl-pics button{all:unset;box-sizing:border-box;display:block;width:100%;aspect-ratio:var(--ar);cursor:zoom-in;border-radius:3px;overflow:hidden;background:var(--chip)}
+.vl-pics button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.vl-pics img{display:block;width:100%;height:100%;object-fit:cover}
+.vl-pics figcaption{font-size:13px;color:var(--mute);padding:6px 1px 0}
+.vl-stage{position:relative;height:min(700px,calc(100vh - 230px));min-height:440px;background:var(--stage);border-radius:3px;overflow:hidden;scroll-margin-top:62px}
+.vl-stage .work{position:absolute;inset:0}
+.vl-wait{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px;margin:0}
+.vl-foot{max-width:1240px;margin:0 auto;padding:12px clamp(16px,4vw,56px) 40px}
+/* Reports */
+.rp{max-width:760px;margin:0 auto;padding:36px 28px 48px;display:grid;gap:22px}
+.rp h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.015em}
+:root[lang=ar] .rp h1{letter-spacing:0}
+.rp .lede{margin:-14px 0 0;color:var(--mute);font-size:15px;line-height:1.5}
+.rp-act{display:flex;gap:8px;flex-wrap:wrap}
+.rp-opt{display:none;align-items:center;justify-content:space-between;gap:12px;border-block:1px solid var(--line);padding:12px 0;font-size:14px}
+.lb{background:rgb(0 0 0 / .95)}
+/* on the model: fewer controls; the progress date on the slider wears the accent */
+.track .mk{border-left-color:var(--k-prog)}
+body.final .stamp .frow{margin-top:2px}
+@media (max-width:1080px){.app{grid-template-columns:minmax(0,350px) minmax(0,1fr)}}
+@media (max-width:900px){
   body{overflow:auto;height:auto;display:block}
   body.presenting{overflow:hidden;height:100vh;height:100dvh;display:flex}
   body.presenting .app{flex:1;min-height:0}
@@ -383,17 +516,14 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .hb{min-height:34px;padding:4px 9px;font-size:12.5px}
   .hb .l{display:none}
   .app{display:flex;flex-direction:column;height:auto;background:var(--panel);padding-bottom:30px}
-  /* on a phone the three answers come first (how far, the keys, what is new), then the model, then the rest */
   .panel{display:contents;--pp:16px}
   .panel > *{margin:0 var(--pp) 22px}
-  .panel > .hero{order:-2;margin-top:18px}
-  .work{order:-1;height:70vh;height:70svh;min-height:470px;margin-bottom:22px}
+  .work{order:-1}
   .hero h1 b{font-size:46px}
   .stamp{top:8px;inset-inline-start:8px;max-width:calc(100% - 16px);padding:7px 10px 8px}
   .stamp b{font-size:14px}
   .tools{top:auto;bottom:calc(var(--tlh) + 8px);inset-inline-end:8px;max-width:calc(100% - 16px)}
   .tools .tl2,.tools .tl3{display:none}
-  .tools #bShare{display:inline-flex}
   .card{inset-inline:8px;width:auto;bottom:calc(var(--tlh) + 8px);max-height:62%}
   .tl{left:8px;right:8px;bottom:8px;padding:8px 10px 6px}
   .tl .d{font-size:15px;min-width:0}
@@ -401,14 +531,11 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .tl .sp{display:none}
   .track .mo:nth-child(even){display:none}
   .pin .plb{display:none}
-  .fbtn{top:auto;bottom:calc(var(--tlh) + 8px);inset-inline-end:auto;inset-inline-start:8px;gap:4px}
-  .fbtn .ph{width:54px;height:54px}
-  .fbtn .l{font-size:11.5px;padding:2px 7px}
-  .compass{bottom:calc(var(--tlh) + 96px);inset-inline-start:15px;width:40px;height:40px}
+  .compass{inset-inline-start:10px;width:40px;height:40px}
   .fbar .fl{font-size:12px}
   body.final .stamp .x{display:none}
-  /* the floors in one row at the bottom, beside the circle; the tools above them */
-  .floors{flex-direction:row;inset-inline-start:70px;inset-inline-end:8px;top:auto;bottom:calc(var(--tlh) + 8px);transform:none;min-width:0}
+  /* the floors in one row at the bottom; the tools above them */
+  .floors{flex-direction:row;inset-inline-start:8px;inset-inline-end:8px;top:auto;bottom:calc(var(--tlh) + 8px);transform:none;min-width:0}
   .floors .fh,.floors .lg,.floors button i{display:none}
   .floors .sh{display:inline}
   .floors button{flex:1;justify-content:center;border-top:0;font-size:12px;padding:5px 4px;min-height:34px;white-space:nowrap}
@@ -468,11 +595,92 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .mrow{padding:6px 4px 7px}
   .purl{display:inline;margin-inline-start:6px;font-family:var(--mono);font-size:11px;color:var(--mute)}
 }
+@media (max-width:1080px){.tabs button{padding:0 11px;font-size:13.5px}.tabs button svg{display:none}}
+@media (max-width:1000px){.td{gap:24px 32px;padding-inline:22px}.strip span{font-size:10.5px}}
+@media (max-width:900px){
+  /* a phone, or a tablet held upright: each place is a page of its own that scrolls; the bar that moves between them sits at the bottom */
+  :root{--toph:50px;--navh:60px}
+  .topbar{position:sticky;top:0;z-index:30}
+  #bTheme,#bPresent{display:none}
+  .tabs{position:fixed;inset-inline:0;bottom:0;margin:0;height:calc(var(--navh) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--line);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;align-self:auto}
+  .tabs button{flex-direction:column;justify-content:center;gap:3px;padding:6px 2px 7px;color:var(--mute);font-size:11px;font-weight:500}
+  .tabs button:hover{color:var(--ink)}
+  .tabs button svg{display:block;width:22px;height:22px;box-sizing:content-box;padding:3px 18px;border-radius:999px}
+  .tabs button[aria-current=page]{color:var(--ink);font-weight:600}
+  .tabs button[aria-current=page]::after{display:none}
+  .tabs button[aria-current=page] svg{background:var(--accent);color:#000}
+  .tabs button:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}
+  .views{overflow:visible;padding-bottom:calc(var(--navh) + env(safe-area-inset-bottom))}
+  body.presenting .views{flex:1;min-height:0;padding-bottom:0;display:flex;flex-direction:column}
+  body.presenting .v-site{flex:1;min-height:0;display:flex;flex-direction:column}
+  .oldrel{padding:9px 16px}
+  /* Today: the picture first, edge to edge */
+  .hbtns{margin-inline-start:auto}
+  .td{display:flex;flex-direction:column;align-items:stretch;gap:22px;padding:0 0 26px}
+  .td-a,.td-b{display:contents}
+  .td-a > *,.td-b > *,.td > .foot{margin-inline:max(16px,calc((100% - 720px) / 2))}
+  .td .td-hero{order:-1;margin-inline:0}
+  .td-hero .pic{border-radius:0}
+  .td h1{font-size:25px}
+  .fact b{font-size:21px}
+  .strip{gap:4px}
+  .strip span{font-size:10px;letter-spacing:-.01em}
+  :root[lang=ar] .strip span{letter-spacing:0;font-size:11px}
+  .strip small{font-size:10px;letter-spacing:-.02em}
+  .td-cards{gap:10px}
+  .go .tx{padding:9px 10px 11px}
+  .go b{font-size:14px}
+  .td-cards .go:only-child{grid-template-columns:minmax(0,1fr)}
+  /* Site: the 3D first and nearly the whole screen; the photos, the stages and the next weeks follow under it */
+  .v-site,.v-site .app{height:auto}
+  .v-site .work{height:calc(100vh - var(--toph) - var(--navh) - 84px);height:calc(100svh - var(--toph) - var(--navh) - 84px);min-height:430px;margin-bottom:18px}
+  .tools #bLive{display:none}
+  .floors{inset-inline-start:8px}
+  .compass{bottom:calc(var(--tlh) + 10px)}
+  body.final .compass{bottom:calc(var(--tlh) + 52px)}
+  /* Your villa */
+  .vl-hero{height:62vh;height:62svh;min-height:380px}
+  .vl-chips{top:var(--toph)}
+  .vl-g{padding-top:24px;scroll-margin-top:calc(var(--toph) + 54px)}
+  .vl-g h2{font-size:21px}
+  .rp-opt{display:flex}
+}
+@media (max-width:600px){
+  .vl-g{padding-inline:16px}
+  .vl-pics{display:block}
+  .vl-pics figure,.vl-pics.one figure{max-width:none;margin:0 -16px 14px}
+  .vl-pics button{border-radius:0}
+  .vl-pics figcaption{padding-inline:16px}
+}
+@media (max-width:900px){
+  .vl-3d{padding-inline:0}
+  .vl-3d > header{padding-inline:clamp(16px,4vw,56px)}
+  .vl-stage{height:72vh;height:min(72svh,calc(100svh - var(--toph) - var(--navh) - 62px));min-height:400px;border-radius:0;scroll-margin-top:calc(var(--toph) + 56px)}
+  .vl-stage .work{height:auto;min-height:0;margin:0;order:0}
+  /* the large picture: its words sit between the two arrows, clear of them */
+  .lb .cap{padding:10px 62px calc(16px + env(safe-area-inset-bottom));min-height:66px;display:grid;align-content:center}
+  .lb .pv,.lb .nx2{bottom:calc(14px + env(safe-area-inset-bottom))}
+  .rp{padding:22px 16px 26px}
+  .rp h1{font-size:25px}
+}
+@media print{
+  .views{overflow:visible !important;display:block !important}
+  .view{display:none !important}
+  .v-site{display:block !important;height:auto !important}
+  .tabs,.oldrel{display:none !important}
+  .sec-ph{display:none !important}
+}
 </style>
 </head>
-<body>
+<body data-view="today">
 <header class="topbar">
   <div class="brand"><img src="ahb-logo.png" alt="ahb"><span class="ttl" data-t="app">Al-Furaih Villa</span><span class="cl" data-t="cl">Progress</span><span class="cl rep" id="hRep"></span></div>
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <button type="button" data-view="today" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/><circle cx="12" cy="15" r="1.4" fill="currentColor" stroke="none"/></svg><span data-t="navToday">Today</span></button>
+    <button type="button" data-view="site"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21h13M8 21V4M8 4h12M8 4L4.5 7.5M8 8.5l4.5-4.5M16.5 4v5"/><rect x="14.5" y="9" width="4" height="3.5"/></svg><span data-t="navSite">Site</span></button>
+    <button type="button" data-view="villa" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5L12 5l8.5 6.5M6 10v10h12V10M10 20v-5.5h4V20"/></svg><span data-t="navVilla">Your villa</span></button>
+    <button type="button" data-view="reports"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h7l4 4v14H7zM14 3v4h4M10 12h5M10 16h5"/></svg><span data-t="navReports">Reports</span></button>
+  </nav>
   <dl class="hmeta">
     <div><dt data-t="hDate">Progress date</dt><dd id="hDate">—</dd></div>
     <div><dt data-t="hDone">Delivered</dt><dd id="hDone">—</dd></div>
@@ -480,84 +688,129 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   </dl>
   <div class="hbtns">
     <button class="hb" id="bLang" type="button" lang="ar">العربية</button>
-    <button class="hb" id="bTheme" type="button">Light</button>
+    <button class="hb" id="bTheme" type="button">Dark</button>
     <button class="hb pri" id="bPresent" type="button" aria-label="Present"><svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 1.5l9 5.5-9 5.5z"/></svg><span class="l">Present</span></button>
   </div>
 </header>
-<div class="app">
-  <aside class="panel" id="panel">
-    <section class="hero">
-      <p class="oldrel" id="oldRel" hidden></p>
-      <p class="eyebrow" id="eyebrow"></p>
-      <h1><b id="heroPct">—</b><span id="heroLbl"></span></h1>
-      <div class="hbar" id="heroBar"><i></i></div>
-      <div class="kpis" id="kpis"></div>
-      <div class="since" id="since"></div>
-    </section>
-    <figure class="pshot" aria-hidden="true"><canvas id="pc" width="2" height="1"></canvas><figcaption id="pcap"></figcaption></figure>
-    <section class="sec sec-ms">
-      <h2><span data-t="msHead">Milestones</span><small data-t="msHint">Tap one to see it on the model</small></h2>
-      <ol class="ms" id="ms"></ol>
-      <div class="mtot" id="msTot"></div>
-    </section>
-    <section class="sec sec-next">
-      <h2><span data-t="nextHead">Next 2 weeks</span><small id="nextWin"></small></h2>
-      <div id="next"></div>
-    </section>
-    <section class="sec sec-rep" id="secRep" hidden>
-      <h2><span data-t="repHead">Reports</span><small data-t="repHint">Every update, ready to print</small></h2>
-      <ul class="reps" id="reps"></ul>
-    </section>
-    <p class="foot" id="foot"></p>
-  </aside>
-  <main class="work" id="work">
-    <div class="stage" id="stage">
-      <canvas id="c" role="img" aria-label="3D model of the building and its site"></canvas>
-      <div id="pins"></div>
-      <div id="rooms" hidden></div>
-      <div class="rtip" id="roomTip" hidden></div>
-      <div class="stamp" id="stamp"></div>
-      <div class="tools" id="tools">
-        <button type="button" id="bLive" aria-pressed="true"></button>
-        <span class="seg tl3" role="group" id="colSeg"><button type="button" data-col="progress" aria-pressed="true" data-t="cProgress">Progress</button><button type="button" data-col="milestone" aria-pressed="false" data-t="cMilestone">Milestones</button></span>
-        <button type="button" id="bReset" data-t="reset">Reset view</button>
-        <button type="button" id="bShare" class="tl2" data-t="share">Share</button>
-        <button type="button" id="bPrint" class="tl2" data-t="print">Print</button>
-      </div>
-      <button type="button" class="fbtn" id="bFinal" hidden><span class="ph"></span><span class="l">Final look</span></button>
-      <div class="floors" id="floors" role="group" aria-label="Floors" hidden></div>
-      <div class="compass" id="compass" aria-hidden="true"><svg viewBox="-20 -20 40 40"><g><text x="0" y="-9.5">N</text><path class="n" d="M0 -7.5 3.4 0 -3.4 0z"/><path class="s" d="M0 9 3.4 0 -3.4 0z"/></g></svg></div>
-      <div class="card" id="card" role="dialog" aria-live="polite" hidden></div>
-      <div class="tl" id="tl">
-        <div class="top">
-          <button class="play" id="bPlay" type="button" aria-label="Play"><svg viewBox="0 0 14 14" id="playIco"><path d="M3 1.5l9 5.5-9 5.5z"/></svg></button>
-          <div class="d" id="tlDate">—</div>
-          <div class="val"><span id="tlValL"></span><b id="tlVal">—</b></div>
-          <div class="sp"><button type="button" id="bStart" data-t="toStart">Start</button><button type="button" id="bToday" data-t="toToday">Today</button><button type="button" id="bEnd" data-t="toEnd">Handover</button></div>
+<p class="oldrel" id="oldRel" hidden></p>
+<div class="views" id="views">
+  <section class="view v-today" id="vToday" aria-labelledby="tdHead">
+    <div class="td">
+      <div class="td-a">
+        <div class="td-head">
+          <p class="eyebrow" id="tdEy"></p>
+          <h1 id="tdHead"></h1>
         </div>
-        <div class="track" id="track"><input type="range" id="tlR" min="0" max="1000" value="0" aria-label="Date"></div>
+        <div class="td-facts" id="tdFacts"></div>
+        <ol class="strip" id="tdStrip"></ol>
+        <div class="td-lists" id="tdLists"></div>
       </div>
-      <div class="tl fbar" id="fbar" hidden>
-        <div class="frow">
-          <button class="play" id="fPlay" type="button" aria-label="Play"><svg viewBox="0 0 14 14"><path d="M3 1.5l9 5.5-9 5.5z"/></svg></button>
-          <span class="fl" data-t="finalToday">Today</span>
-          <input type="range" id="fR" min="0" max="1000" value="1000" aria-label="From today to finished">
-          <span class="fl" data-t="finalDone">Finished</span>
-        </div>
+      <div class="td-b">
+        <div class="td-hero" id="tdHero"></div>
+        <section class="blk" id="tdPhotos" hidden></section>
+        <div class="td-cards" id="tdCards"></div>
       </div>
-      <div class="present" id="present" hidden>
-        <div class="ey" id="pEy"></div>
-        <h2 id="pTitle"></h2>
-        <p id="pText"></p>
-        <div class="figs" id="pFigs"></div>
-        <div class="photos" id="pPhotos"></div>
-        <div class="nav"><button type="button" id="pPrev" aria-label="Back">‹</button><button type="button" id="pNext" aria-label="Next">›</button><span class="dots" id="pDots"></span><button type="button" id="pExit" data-t="exit">Exit</button></div>
-      </div>
-      <div class="msg" id="msg"><p><b data-t="loading">Loading the model</b><span id="msgP"></span><span class="lbar"><i id="lbar"></i></span></p></div>
-      <div class="toast" id="toast" role="status" hidden></div>
+      <p class="foot" id="tdFoot"></p>
     </div>
-  </main>
+  </section>
+  <section class="view v-site" id="vSite">
+    <div class="app">
+      <aside class="panel" id="panel">
+        <section class="hero">
+          <p class="eyebrow" id="eyebrow"></p>
+          <h1><b id="heroPct">—</b><span id="heroLbl"></span></h1>
+          <div class="hbar" id="heroBar"><i></i></div>
+          <div class="kpis" id="kpis"></div>
+          <div class="since" id="since"></div>
+        </section>
+        <figure class="pshot" aria-hidden="true"><canvas id="pc" width="2" height="1"></canvas><figcaption id="pcap"></figcaption></figure>
+        <section class="sec sec-ph" id="secPh" hidden>
+          <h2><span data-t="phHead">Site photos</span><small id="phWin"></small></h2>
+          <div id="wkph"></div>
+          <button class="btn" type="button" id="bAllPh" aria-expanded="false" aria-controls="allph"></button>
+          <div class="allph" id="allph" hidden></div>
+        </section>
+        <section class="sec sec-ms">
+          <h2><span data-t="msHead">Milestones</span><small data-t="msHint">Tap one to see it on the model</small></h2>
+          <ol class="ms" id="ms"></ol>
+          <div class="mtot" id="msTot"></div>
+        </section>
+        <section class="sec sec-next">
+          <h2><span data-t="nextHead">Next 2 weeks</span><small id="nextWin"></small></h2>
+          <div id="next"></div>
+        </section>
+        <p class="foot" id="foot"></p>
+      </aside>
+      <main class="work" id="work">
+        <div class="stage" id="stage">
+          <canvas id="c" role="img" aria-label="3D model of the building and its site"></canvas>
+          <div id="pins"></div>
+          <div id="rooms" hidden></div>
+          <div class="rtip" id="roomTip" hidden></div>
+          <div class="stamp" id="stamp"></div>
+          <div class="tools" id="tools">
+            <button type="button" id="bLive" aria-pressed="true"></button>
+            <span class="seg tl3" role="group" id="colSeg" hidden><button type="button" data-col="progress" aria-pressed="true" data-t="cProgress">Progress</button><button type="button" data-col="milestone" aria-pressed="false" data-t="cMilestone">Milestones</button></span>
+            <button type="button" id="bReset" data-t="reset">Reset view</button>
+          </div>
+          <div class="floors" id="floors" role="group" aria-label="Floors" hidden></div>
+          <div class="compass" id="compass" aria-hidden="true"><svg viewBox="-20 -20 40 40"><g><text x="0" y="-9.5">N</text><path class="n" d="M0 -7.5 3.4 0 -3.4 0z"/><path class="s" d="M0 9 3.4 0 -3.4 0z"/></g></svg></div>
+          <div class="card" id="card" role="dialog" aria-live="polite" hidden></div>
+          <div class="tl" id="tl">
+            <div class="top">
+              <button class="play" id="bPlay" type="button" aria-label="Play"><svg viewBox="0 0 14 14" id="playIco"><path d="M3 1.5l9 5.5-9 5.5z"/></svg></button>
+              <div class="d" id="tlDate">—</div>
+              <div class="val"><span id="tlValL"></span><b id="tlVal">—</b></div>
+              <div class="sp"><button type="button" id="bStart" data-t="toStart">Start</button><button type="button" id="bToday" data-t="toToday">Today</button><button type="button" id="bEnd" data-t="toEnd">Handover</button></div>
+            </div>
+            <div class="track" id="track"><input type="range" id="tlR" min="0" max="1000" value="0" aria-label="Date"></div>
+          </div>
+          <div class="tl fbar" id="fbar" hidden>
+            <div class="frow">
+              <button class="play" id="fPlay" type="button" aria-label="Play"><svg viewBox="0 0 14 14"><path d="M3 1.5l9 5.5-9 5.5z"/></svg></button>
+              <span class="fl" data-t="finalToday">Today</span>
+              <input type="range" id="fR" min="0" max="1000" value="1000" aria-label="From today to finished">
+              <span class="fl" data-t="finalDone">Finished</span>
+            </div>
+          </div>
+          <div class="present" id="present" hidden>
+            <div class="ey" id="pEy"></div>
+            <h2 id="pTitle"></h2>
+            <p id="pText"></p>
+            <div class="figs" id="pFigs"></div>
+            <div class="photos" id="pPhotos"></div>
+            <div class="nav"><button type="button" id="pPrev" aria-label="Back">‹</button><button type="button" id="pNext" aria-label="Next">›</button><span class="dots" id="pDots"></span><button type="button" id="pExit" data-t="exit">Exit</button></div>
+          </div>
+          <div class="msg" id="msg"><p><b data-t="loading">Loading the model</b><span id="msgP"></span><span class="lbar"><i id="lbar"></i></span></p></div>
+        </div>
+      </main>
+    </div>
+  </section>
+  <section class="view v-villa" id="vVilla" aria-label="Your villa">
+    <div id="vlTop"></div>
+    <div id="vlFirst"></div>
+    <section class="vl-g vl-3d" id="vl3d" hidden>
+      <header><h2 data-t="vl3dHead">From today to finished</h2><p data-t="vl3dSub">Move the slider to watch the villa grow from today's structure. Choose a floor to look inside.</p></header>
+      <div class="vl-stage" id="villaStage"><p class="vl-wait" id="vlWait" data-t="vlWait">Loading the 3D…</p></div>
+    </section>
+    <div id="vlRest"></div>
+    <p class="foot vl-foot" id="vlFoot"></p>
+  </section>
+  <section class="view v-reports" id="vReports" aria-labelledby="rpHead">
+    <div class="rp">
+      <h1 id="rpHead" data-t="repHead">Reports</h1>
+      <p class="lede" data-t="repLede">Every update stays here as a report, to open again or to print.</p>
+      <section class="sec-rep" id="secRep" hidden><ul class="reps" id="reps"></ul></section>
+      <div class="rp-act">
+        <button type="button" class="btn pri" id="bPrint" data-t="printThis">Print this update</button>
+        <button type="button" class="btn" id="bShare" data-t="share">Share the link</button>
+      </div>
+      <div class="rp-opt"><span data-t="display">Display</span><button type="button" class="btn" id="bTheme2"></button></div>
+      <p class="foot" id="rpFoot"></p>
+    </div>
+  </section>
 </div>
+<div class="toast" id="toast" role="status" hidden></div>
 <div class="intro" id="intro" hidden>
   <div class="slides" id="inSlides" aria-hidden="true"></div>
   <div class="shade"></div>
