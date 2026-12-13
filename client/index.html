@@ -392,7 +392,7 @@ body[data-view=today] .v-today,body[data-view=site] .v-site,body[data-view=villa
 .pic:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
 .pic .cap{position:absolute;inset:auto 0 0 0;padding:34px 14px 11px;color:#fff;font-size:13.5px;line-height:1.4;background:linear-gradient(transparent,rgb(0 0 0 / .7));display:flex;justify-content:space-between;gap:12px;align-items:flex-end}
-.pic .cap small{font:500 12px var(--mono);opacity:.92;white-space:nowrap}
+.pic .cap small{font:500 12px var(--mono);opacity:.92;white-space:nowrap;flex:none}
 .pic.sm .cap{padding:18px 7px 5px;font-size:11px}
 .pic.sm .cap small{font-size:11px}
 /* Today */
@@ -449,6 +449,7 @@ body[data-view=today] .v-today,body[data-view=site] .v-site,body[data-view=villa
 .wkph{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;margin-inline:calc(-1 * var(--pp));padding:0 var(--pp) 6px}
 .wkph .pic{flex:0 0 72%;scroll-snap-align:center}
 .wkph .pic:only-child{flex-basis:100%}
+.wkph .pic .cap{flex-direction:column-reverse;align-items:flex-start;gap:2px} /* a narrow card: the date above the caption, which keeps the full width */
 .wknote{margin:0;font-size:13px;color:var(--mute);line-height:1.5}
 .sec-ph .btn{margin-top:10px}
 .allph{display:grid;gap:14px;margin-top:14px}
