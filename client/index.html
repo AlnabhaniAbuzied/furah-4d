@@ -58,6 +58,7 @@ button{font:inherit;color:inherit}
 .brand .ttl{font-size:16.5px;font-weight:500;white-space:nowrap;letter-spacing:-.005em}
 .brand .cl{font:600 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#0b0b0b;background:var(--accent);padding:4px 6px;border-radius:2px}
 :root[lang=ar] .brand .cl{letter-spacing:0;font-family:var(--sans);font-size:11px}
+.brand .rep{display:none}
 .hmeta{display:flex;gap:26px;margin:0}
 .hmeta div{display:grid;gap:1px}
 .hmeta dt{font-size:11.5px;color:#a3a3a3;line-height:1.25;white-space:nowrap}
@@ -376,6 +377,10 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .topbar{background:none;color:var(--ink);border-bottom:2px solid var(--ink);padding:0 0 10px;min-height:0}
   .brand img{filter:invert(1);height:24px}
   .brand .cl{display:inline-block}
+  /* in print the badge names the report: "Progress report 1" */
+  .brand .rep{display:none}
+  .brand.hasrep .rep{display:inline-block}
+  .brand.hasrep .cl:not(.rep){display:none}
   .hmeta{display:flex !important;gap:22px}
   .hmeta .m3{display:grid !important}
   .hmeta dt{color:var(--mute)}
@@ -384,8 +389,13 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
   .app,.app[class]{display:block;height:auto}
   .panel{overflow:visible;border:0;padding:16px 0 0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px 28px;align-items:start}
   .panel > *{grid-column:1/-1}
-  .since{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 28px}
-  .since > div:only-child{grid-column:1/-1}
+  .since{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px}
+  .since > div:only-child,.since > .nph{grid-column:1/-1}
+  .photos.nph{gap:8px}
+  .photos.nph button span{font-size:10px;padding:10px 6px 3px}
+  /* the report: page 1 is the summary, the update's photos and the model; page 2 the milestones and what comes next */
+  .sec-ms{break-before:page}
+  .sec-rep,.oldrel{display:none !important}
   .hero h1 b{font-size:46px}
   .pshot{display:block;margin:0;break-inside:avoid}
   .pshot canvas{display:block;width:100%;height:auto;border:1px solid var(--line)}
@@ -404,7 +414,7 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
 </head>
 <body>
 <header class="topbar">
-  <div class="brand"><img src="ahc-logo.png" alt="ahc"><span class="ttl" data-t="app">Al-Furaih Villa</span><span class="cl" data-t="cl">Progress</span></div>
+  <div class="brand"><img src="ahc-logo.png" alt="ahc"><span class="ttl" data-t="app">Al-Furaih Villa</span><span class="cl" data-t="cl">Progress</span><span class="cl rep" id="hRep"></span></div>
   <dl class="hmeta">
     <div><dt data-t="hDate">Progress date</dt><dd id="hDate">—</dd></div>
     <div><dt data-t="hDone">Delivered</dt><dd id="hDone">—</dd></div>
@@ -427,7 +437,7 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
       <div class="since" id="since"></div>
     </section>
     <figure class="pshot" aria-hidden="true"><canvas id="pc" width="2" height="1"></canvas><figcaption id="pcap"></figcaption></figure>
-    <section class="sec">
+    <section class="sec sec-ms">
       <h2><span data-t="msHead">Milestones</span><small data-t="msHint">Tap one to see it on the model</small></h2>
       <ol class="ms" id="ms"></ol>
       <div class="mtot" id="msTot"></div>

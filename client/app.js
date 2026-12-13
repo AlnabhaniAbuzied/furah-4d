@@ -837,6 +837,7 @@ function renderCard() {
 function renderHeader() {
   const pct = 100 * D.del / D.total;
   $('#hDate').textContent = fmtD(D.dd, true);
+  const rep = $('#hRep'); if (rep) { rep.textContent = REL ? L(`Progress report ${REL.no}`, `تقرير الإنجاز ${REL.no}`) : ''; $('.brand').classList.toggle('hasrep', !!REL); }
   $('#hDone').innerHTML = `<i></i>${esc(pc(pct))} · ${esc(sarM(D.del))}`;
   $('#hFin').textContent = fmtD(D.finish, true);
 }
