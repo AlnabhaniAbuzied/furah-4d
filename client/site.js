@@ -218,9 +218,9 @@ export function createSite(opt) {
     box(0.08, 2.2, 3.9, C.post, gate[0] + 0.1, g0 + 1.15, F.maxZ - 1.95, fence);
     box(0.08, 2.2, 3.9, C.post, gate[1] - 0.1, g0 + 1.15, F.maxZ - 1.95, fence);
     const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 256;
-    const x = cv.getContext('2d'); x.fillStyle = '#111316'; x.fillRect(0, 0, 1024, 256); x.fillStyle = '#fbeb96'; x.fillRect(0, 238, 1024, 18);
+    const x = cv.getContext('2d'); x.fillStyle = '#000000'; x.fillRect(0, 0, 1024, 256); x.fillStyle = '#FBED9B'; x.fillRect(0, 238, 1024, 18); // ahb black and Build yellow
     x.fillStyle = '#ffffff'; x.font = '600 92px Inter, Arial, sans-serif'; x.textBaseline = 'middle'; x.fillText('AL FURAIH VILLA', 48, 100);
-    x.font = '400 46px Inter, Arial, sans-serif'; x.fillStyle = '#c9c9c9'; x.fillText('Structural works', 50, 186);
+    x.font = '400 46px Inter, Arial, sans-serif'; x.fillStyle = '#C9CACD'; x.fillText('Structural works', 50, 186);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 1.6), new THREE.MeshBasicMaterial({ map: tex }));
     sign.position.set(gate[1] + 8.5, g0 + 1.55, F.maxZ + 0.05); fence.add(sign);

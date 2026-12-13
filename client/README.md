@@ -83,9 +83,20 @@ WhatsApp, Teams and email show `og.jpg` (1200 x 630) with the title when the lin
 structure in the five milestone colours, with no figures, so it does not go out of date. On a phone, Share opens the
 phone's own share sheet; "Add to Home Screen" gives an app icon that opens the page full screen (`manifest.webmanifest`).
 
+## Brand
+ahb Brand Guidelines V01 (Feb 2026): black and white first, the greys #4B4B4C #95969A #AFB0B4 #C9CACD #E3E4E6, the accent
+PANTONE 2716U #AAC5E7 and, for Build, the yellow #FBED9B. The milestones use the extended palette (brown, olive, blue-grey,
+light blue, warm grey), each with its number. On the lit 3D model the light yellow and blue fade to white, so the model and
+its key use a deeper shade of the same hues (`--k-prog`, `--k-next`). The brand font, ABC Favorit, may not be stored on a
+public server without a web licence from Dinamo, so Inter and IBM Plex Sans Arabic stand in for it; never commit the font.
+
 ## Files
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
 - `site.js`: the building site and its animation.
-- `photos.json`: the photo list. `ahb-logo.png`: the ahb logo (white; print turns it black). The client always sees ahb.
+- `photos.json`: the photo list. `ahb-logo.png`: the official ahb logomark (white) from the brand guidelines; print turns it black.
+  The client always sees ahb.
+- `print-letterhead.css`: the printed report on the ahb A4 letterhead (logomark top left, company wordmark top right,
+  address, UNN and www.ahb.sa at the foot, page numbers). It needs @page margin boxes, so the page loads it only in
+  Chromium browsers from version 131 (Chrome, Edge); others print the logo in the header row instead.
 - `og.jpg`: the link preview picture. `icon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: page and
   home-screen icons (the logo on black). `manifest.webmanifest`: the home-screen app settings.

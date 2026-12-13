@@ -373,12 +373,14 @@ const css = (() => { let probe = null; return v => { if (!probe) { probe = docum
 const colorCache = new Map();
 function col3(v) { if (!colorCache.has(v)) { const c = new THREE.Color(); c.setStyle(v, THREE.SRGBColorSpace); colorCache.set(v, c); } return colorCache.get(v); }
 const msCol = k => col3(css(`--m${k}`));
-const KEY = { built: () => col3('#c9c4b9'), prog: () => col3('#e9a23b'), next: () => col3('#2f6fdc'), ghost: () => col3(three?.dark ? '#7d8790' : '#9aa1a8') };
+// the model's key: colours set in index.html (--built, --k-prog, --k-next); the faint 'later' grey is the brand #95969A
+const KEY = { built: () => col3(css('--built')), prog: () => col3(css('--k-prog')), next: () => col3(css('--k-next')), ghost: () => col3('#95969A') };
 function skyTexture(dark) {
   const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d');
   const g = x.createLinearGradient(0, 0, 0, 256);
-  if (dark) { g.addColorStop(0, '#090c10'); g.addColorStop(0.55, '#161b21'); g.addColorStop(1, '#262b30'); }
-  else { g.addColorStop(0, '#a9c6e3'); g.addColorStop(0.55, '#dbe7f0'); g.addColorStop(1, '#f1eee6'); }
+  // brand colours: black to the darkest warm grey at night; PANTONE 2716U to the lightest blue and the lightest olive by day
+  if (dark) { g.addColorStop(0, '#000000'); g.addColorStop(0.55, '#171615'); g.addColorStop(1, '#2C2A29'); }
+  else { g.addColorStop(0, '#AAC5E7'); g.addColorStop(0.55, '#E2EFFF'); g.addColorStop(1, '#EEEDDC'); }
   x.fillStyle = g; x.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -481,7 +483,7 @@ function applyTheme3D() {
   const dark = THEME === 'dark';
   three.dark = dark;
   three.scene.background = skyTexture(dark);
-  three.scene.fog = new THREE.Fog(dark ? 0x262b30 : 0xf1eee6, 110, 330);
+  three.scene.fog = new THREE.Fog(dark ? 0x2C2A29 : 0xEEEDDC, 110, 330);
   three.hemi.intensity = dark ? 1.65 : 2.0; three.sun.intensity = dark ? 1.35 : 1.65;
   three.selMesh.material.color.set(dark ? 0xffffff : 0x111316);
   colorCache.clear();
@@ -760,7 +762,7 @@ function placePins() {
   const useLeft = left.p[0] > 190 && (W - right.p[0] < 190 || (AR() && S.present >= 0 && W > 900)); // in an Arabic presentation the card sits on the right
   const cn = useLeft ? left : right;
   if (!box.children.length) {
-    box.innerHTML = STRUCT.map(m => `<button type="button" class="pin" data-ms="${m.k}" style="--c:var(${m.c})">${badge(m)}<span class="plb"><b></b><span></span></span></button>`).join('');
+    box.innerHTML = STRUCT.map(m => `<button type="button" class="pin" data-ms="${m.k}" style="--c:var(${m.c});--ct:var(${m.c}t)">${badge(m)}<span class="plb"><b></b><span></span></span></button>`).join('');
     box.querySelectorAll('.pin').forEach(p => p.addEventListener('click', () => focusMilestone(p.dataset.ms)));
   }
   const fm = S.focus && MSK[S.focus].model ? MSK[S.focus] : null, shown = [];
@@ -819,15 +821,15 @@ function renderCard() {
   if (S.sel < 0 || !M) { card.hidden = true; return; }
   const e = M.els[S.sel], m = MSK[e.ms], s = S.states?.[S.sel] || 'later', w = elemWhen(S.sel);
   const lv = LEVELS[e.l] ? L(...LEVELS[e.l]) : '';
-  const word = { built: L('Built', 'تم التنفيذ'), prog: L('Under construction', 'قيد الإنشاء'), next: L('Coming in the next 3 weeks', 'خلال الأسابيع الثلاثة القادمة'), later: L('Planned', 'مخطط') }[s];
-  const sw = { built: '#c9c4b9', prog: '#e9a23b', next: '#2f6fdc', later: 'transparent' }[s];
+  const word = { built: L('Built', 'تم التنفيذ'), prog: L('Under construction', 'قيد الإنشاء'), next: L(`Coming in the next ${NEXT_WEEKS} weeks`, ['', 'خلال الأسبوع القادم', 'خلال الأسبوعين القادمين', 'خلال الأسابيع الثلاثة القادمة', 'خلال الأسابيع الأربعة القادمة'][NEXT_WEEKS] || 'قريبًا'), later: L('Planned', 'مخطط') }[s];
+  const sw = { built: 'var(--built)', prog: 'var(--k-prog)', next: 'var(--k-next)', later: 'transparent' }[s];
   const when = s === 'built' ? (w.built ? L(`on ${fmtD(w.built - DAY, true)}`, `في ${fmtD(w.built - DAY, true)}`) : '')
     : s === 'prog' ? (w.built ? L(`to finish by ${fmtD(w.built, true)}`, `ينتهي بحلول ${fmtD(w.built, true)}`) : '')
       : w.start ? L(`starts ${fmtD(w.start, true)}`, `يبدأ ${fmtD(w.start, true)}`) : '';
   card.innerHTML = `<button class="x" type="button" aria-label="${esc(L('Close', 'إغلاق'))}">×</button>
     <h3>${esc(elName(e))}</h3><div class="k">${esc(lv)}</div>
     <div class="st"><i style="background:${sw};box-shadow:inset 0 0 0 1px var(--edge)"></i>${esc(word)} <span class="k" style="font-weight:400">${esc(when)}</span></div>
-    <div class="k" style="margin-top:8px;display:flex;gap:8px;align-items:center;--c:var(${m.c})">${badge(m)}<span>${esc(L('Part of', 'ضمن'))} <b style="color:var(--ink)">${esc(msName(m))}</b></span></div>
+    <div class="k" style="margin-top:8px;display:flex;gap:8px;align-items:center;--c:var(${m.c});--ct:var(${m.c}t)">${badge(m)}<span>${esc(L('Part of', 'ضمن'))} <b style="color:var(--ink)">${esc(msName(m))}</b></span></div>
     <div class="row"><button class="btn" type="button" data-go="${m.k}">${esc(L('Show this milestone', 'عرض هذه المرحلة'))}</button></div>`;
   card.hidden = false;
   card.querySelector('.x').onclick = () => select(-1);
@@ -907,7 +909,7 @@ const chip = m => `<span class="chip ${m.st}">${m.st === 'done' ? ICON.check.rep
 function renderMilestones() {
   $('#ms').innerHTML = MS.map(m => {
     const open = S.open === m.k, ph = photosOf(m.k);
-    return `<li style="--c:var(${m.c})"><button class="mrow" type="button" data-ms="${m.k}" aria-expanded="${open}">
+    return `<li style="--c:var(${m.c});--ct:var(${m.c}t)"><button class="mrow" type="button" data-ms="${m.k}" aria-expanded="${open}">
       ${badge(m)}<span class="nm">${esc(msName(m))}</span><span class="v">${esc(sar(m.cost))}</span>
       <span class="sub"><span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">${chip(m)}<span>${esc(msWhen(m))}</span></span><span style="display:inline-flex;gap:10px;align-items:center">${ph.length ? `<span class="cam">${ICON.cam}${ph.length}</span>` : ''}<span class="p">${esc(pc(m.pct))}</span></span></span>
       <span class="mb"><i style="width:${clamp(m.pct, 0, 100)}%"></i></span></button>${open ? msDetail(m) : ''}</li>`;
@@ -971,7 +973,7 @@ function renderNext() {
   $('#nextWin').textContent = fmtRange(D.next.from, D.next.to, false);
   const box = $('#next');
   if (!lines.length) { box.innerHTML = `<p class="empty">${esc(L('Nothing planned in this period.', 'لا أعمال مخططة في هذه الفترة.'))}</p>`; return; }
-  box.innerHTML = `<ul class="nx">${lines.map(g => `<li><button type="button" data-nx="${esc(g.key)}" aria-pressed="${S.hlKey === g.key}" style="--c:var(${MSK[g.ms].c})">
+  box.innerHTML = `<ul class="nx">${lines.map(g => `<li><button type="button" data-nx="${esc(g.key)}" aria-pressed="${S.hlKey === g.key}" style="--c:var(${MSK[g.ms].c});--ct:var(${MSK[g.ms].c}t)">
     <span class="sw"></span><span class="t">${esc(msShort(MSK[g.ms]))}</span><span></span><span class="m">${esc(g.Text)}</span></button></li>`).join('')}</ul>`;
   $$('#next [data-nx]').forEach(b => b.addEventListener('click', () => { const g = lines.find(x => x.key === b.dataset.nx); if (g) highlight(g); }));
 }
@@ -1068,7 +1070,7 @@ function renderStamp() {
   const fw = S.propsOn ? `<span><i class="fw"></i>${esc(L('Supports in place', 'الشدات قائمة'))}</span>` : '';
   const key = S.col === 'milestone' && !S.hl
     ? STRUCT.map(m => `<span><i style="background:var(${m.c})"></i>${esc(msShort(m))}</span>`).join('') + fw + `<span><i class="ghost"></i>${esc(L('Faint: still to build', 'الباهت: لم يُنفذ بعد'))}</span>`
-    : [['#c9c4b9', L('Built', 'تم التنفيذ')], ['#e9a23b', L('Under way', 'قيد التنفيذ')], ['#2f6fdc', S.hl ? L('Highlighted', 'المحدد') : nextHead()], [null, L('Later', 'لاحقًا')]]
+    : [['var(--built)', L('Built', 'تم التنفيذ')], ['var(--k-prog)', L('Under way', 'قيد التنفيذ')], ['var(--k-next)', S.hl ? L('Highlighted', 'المحدد') : nextHead()], [null, L('Later', 'لاحقًا')]]
       .map(([c, w]) => `<span>${c ? `<i style="background:${c}"></i>` : '<i class="ghost"></i>'}${esc(w)}</span>`).join('') + fw;
   st.innerHTML = `<span class="ey">${esc(ey)}</span><b>${esc(title)}</b>${sub ? `<span class="s2">${esc(sub)}</span>` : ''}<div class="k">${key}</div>${fm || S.hl ? `<button class="x" type="button">${esc(L('Show the whole building', 'عرض المبنى كاملاً'))}</button>` : ''}`;
   const x = st.querySelector('.x'); if (x) x.onclick = () => { if (S.hl) clearHighlight(); else focusMilestone(null, true); };
@@ -1130,7 +1132,7 @@ function renderTimeline() {
   let html = `<span class="mk" style="left:${pos(D.dd)}"><b>${esc(fmtD(D.dd))}</b></span>`;
   const tw = tr.clientWidth, dots = MS.map(m => ({ m, p: clamp((m.f - D.T0) / (D.T1 - D.T0), 0, 1) * tw }));
   if (tw > 0) spread(dots, 17, 8, tw - 8);
-  for (const { m, p } of dots) html += `<span class="ms2${m.n ? '' : ' k0'}" style="left:${tw > 0 ? `${p.toFixed(1)}px` : pos(m.f)};--c:var(${m.c})" title="${esc(msName(m))}">${m.n || (m.k === 'S' ? ICON.check : ICON.flag)}</span>`;
+  for (const { m, p } of dots) html += `<span class="ms2${m.n ? '' : ' k0'}" style="left:${tw > 0 ? `${p.toFixed(1)}px` : pos(m.f)};--c:var(${m.c});--ct:var(${m.c}t)" title="${esc(msName(m))}">${m.n || (m.k === 'S' ? ICON.check : ICON.flag)}</span>`;
   renderTimeline.w = tw;
   const d = new Date(D.T0); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
   for (let t = d.getTime(); t < D.T1; ) { html += `<span class="mo" style="left:${pos(t)}">${esc(fmtMon(t))}</span>`; const n = new Date(t); n.setUTCMonth(n.getUTCMonth() + 1); t = n.getTime(); }
@@ -1378,6 +1380,14 @@ async function loadRelease() { // the client update to show: the latest, or the 
   if (!f.ok) throw new Error(`${rel.file} (${f.status})`);
   return { rel, data: await f.json() };
 }
+// The printed report goes on the ahb A4 letterhead, which needs @page margin boxes: Chromium browsers from version 131.
+// Others (Safari, Firefox) keep the logo in the report's header row.
+(() => {
+  const v = /Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent);
+  if (!v || +v[1] < 131) return;
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.media = 'print'; l.href = 'print-letterhead.css';
+  document.head.appendChild(l); document.documentElement.classList.add('pagebox');
+})();
 async function main() {
   document.documentElement.dataset.theme = THEME;
   applyLang(); bind();

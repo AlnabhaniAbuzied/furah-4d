@@ -29,19 +29,24 @@
    of the plan in seven parts (start-up, five structural milestones, handover), what comes next, and site photos.
    Same look as the team 5D (the AHB Projects Dashboard style). Totals only: no BOQ lines, no internal checks. */
 :root{color-scheme:dark;
+  /* ahb brand (Brand Guidelines V01, Feb 2026): black and white first, then the greys #4B4B4C #95969A #AFB0B4 #C9CACD #E3E4E6,
+     the accent PANTONE 2716U #AAC5E7 and, for Build, the yellow #FBED9B as the main accent. The brand font (ABC Favorit) may
+     not be stored on a public server without a web licence, so Inter and IBM Plex Sans Arabic stand in for it. */
   --sans:Inter,"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
   --mono:"JetBrains Mono","IBM Plex Sans Arabic",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
-  --bg:light-dark(#ffffff,#0b0b0b);--panel:light-dark(#ffffff,#0b0b0b);--stage:light-dark(#eef1f4,#14181d);--raise:light-dark(#ffffff,#161616);
-  --ink:light-dark(#0b0b0b,#f4f4f4);--mute:light-dark(#575757,#a9a9a9);--faint:light-dark(#6e6e6e,#8c8c8c);
-  --line:light-dark(#e2e2df,#262626);--rule:light-dark(#0b0b0b,#4a4a4a);--edge:light-dark(#b9b9b6,#4f4f4f);
-  --chip:light-dark(#f4f4f2,#171717);
-  --accent:#fbeb96;--accent-hi:#fff3b5;--accent-ink:#0b0b0b;--accent-edge:light-dark(#d8c35a,#fbeb96);
-  --bad:light-dark(#c0362c,#f2766b);--good:light-dark(#1d7a4b,#5fd08f);--focus:#2f6fdc;
-  /* the model's key: delivered (concrete), under way, next 3 weeks, later */
-  --built:#c9c4b9;--prog:#e9a23b;--next:#2f6fdc;--ghost:light-dark(#aeb3b8,#5a636b);
-  /* the five structural milestones, in a fixed order (validated for colour-blind readers in both modes) */
-  --m1:light-dark(#257de0,#338ced);--m2:light-dark(#f47230,#e76624);--m3:light-dark(#00b894,#00a888);--m4:light-dark(#f2a600,#d28e05);--m5:light-dark(#ee7fac,#e24d8b);
-  --m0:light-dark(#575757,#a9a9a9)}
+  --bg:light-dark(#ffffff,#000000);--panel:light-dark(#ffffff,#000000);--stage:light-dark(#E3E4E6,#000000);--raise:light-dark(#ffffff,color-mix(in srgb,#4B4B4C 24%,#000));
+  --ink:light-dark(#000000,#ffffff);--mute:light-dark(#4B4B4C,#C9CACD);--faint:light-dark(#4B4B4C,#95969A);
+  --line:light-dark(#E3E4E6,color-mix(in srgb,#4B4B4C 55%,#000));--rule:light-dark(#000000,#4B4B4C);--edge:light-dark(#C9CACD,#4B4B4C);
+  --chip:light-dark(color-mix(in srgb,#E3E4E6 50%,#fff),color-mix(in srgb,#4B4B4C 28%,#000));
+  --accent:#FBED9B;--accent-hi:#FFF8AB;--accent-ink:#000000;--accent-edge:light-dark(#726E5A,#FBED9B);
+  --bad:light-dark(#c0362c,#f2766b);--good:light-dark(#000000,#ffffff);--focus:light-dark(#000000,#AAC5E7);
+  /* status colours: built (concrete grey), under way (brand yellow), next 2 weeks (2716U blue), later. On the lit 3D model the
+     brand's light yellow and blue fade to white, so the model and its key use a deeper shade of the same two hues (--k-*). */
+  --built:#C9CACD;--prog:#FBED9B;--next:#AAC5E7;--k-prog:#E0C23E;--k-next:#5B8FD1;--ghost:light-dark(#AFB0B4,#4B4B4C);
+  /* the five structural milestones, floor by floor, from the brand's extended palette; each also shows its number (--mNt = number colour) */
+  --m1:#926761;--m2:#AFAC87;--m3:#5E6671;--m4:#AAC7F4;--m5:light-dark(#5A524F,#847C7A);
+  --m1t:#000;--m2t:#000;--m3t:#fff;--m4t:#000;--m5t:light-dark(#fff,#000);
+  --m0:light-dark(#4B4B4C,#C9CACD);--m0t:#fff}
 :root[data-theme=light]{color-scheme:light}
 :root[lang=ar]{--sans:"IBM Plex Sans Arabic",Inter,system-ui,"Segoe UI",Tahoma,sans-serif;--mono:"JetBrains Mono","IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -56,18 +61,18 @@ button{font:inherit;color:inherit}
 .brand{display:flex;align-items:center;gap:14px;margin-inline-end:auto;flex:none}
 .brand img{display:block;height:28px;width:auto}
 .brand .ttl{font-size:16.5px;font-weight:500;white-space:nowrap;letter-spacing:-.005em}
-.brand .cl{font:600 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:#0b0b0b;background:var(--accent);padding:4px 6px;border-radius:2px}
+.brand .cl{font:600 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--accent-ink);background:var(--accent);padding:4px 6px;border-radius:2px}
 :root[lang=ar] .brand .cl{letter-spacing:0;font-family:var(--sans);font-size:11px}
 .brand .rep{display:none}
 .hmeta{display:flex;gap:26px;margin:0}
 .hmeta div{display:grid;gap:1px}
-.hmeta dt{font-size:11.5px;color:#a3a3a3;line-height:1.25;white-space:nowrap}
-.hmeta dd{margin:0;font:500 13px/1.3 var(--mono);color:#f2f2f2;white-space:nowrap}
-.hmeta dd i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:7px;vertical-align:1px;background:#4ade80;box-shadow:0 0 0 3px rgb(74 222 128 / .2)}
+.hmeta dt{font-size:11.5px;color:#AFB0B4;line-height:1.25;white-space:nowrap}
+.hmeta dd{margin:0;font:500 13px/1.3 var(--mono);color:#fff;white-space:nowrap}
+.hmeta dd i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-inline-end:7px;vertical-align:1px;background:var(--accent);box-shadow:0 0 0 3px rgb(251 237 155 / .22)}
 .hmeta dd i.bad{background:#f2766b;box-shadow:0 0 0 3px rgb(242 118 107 / .2)}
 .hbtns{display:flex;gap:8px;flex:none}
 .hb{min-height:34px;padding:5px 12px;border:1px solid rgb(255 255 255 / .78);background:transparent;color:#fff;border-radius:2px;font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:7px}
-.hb:hover{background:#1c1c1c}
+.hb:hover{background:#2C2A29}
 .hb.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .hb.pri:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
 .hb svg{width:12px;height:12px;fill:currentColor}
@@ -127,7 +132,7 @@ button{font:inherit;color:inherit}
 .mrow:hover{background:var(--chip)}
 .mrow[aria-expanded=true]{background:var(--chip);border-inline-start-color:var(--c)}
 .mrow:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.num{width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;font:700 12px/1 var(--sans);display:grid;place-items:center;flex:none}
+.num{width:24px;height:24px;border-radius:50%;background:var(--c);color:var(--ct,#fff);font:700 12px/1 var(--sans);display:grid;place-items:center;flex:none}
 .num.k0{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
 .num svg{width:12px;height:12px;fill:currentColor}
 .mrow .nm{font-size:14px;font-weight:600;line-height:1.3}
@@ -140,10 +145,9 @@ button{font:inherit;color:inherit}
 .mrow .mb i{position:absolute;inset-inline-start:0;top:0;bottom:0;background:var(--c)}
 .chip{flex:none;display:inline-flex;align-items:center;gap:5px;font:600 10px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:3px 6px;border-radius:2px;white-space:nowrap;border:1px solid currentColor}
 :root[lang=ar] .chip{letter-spacing:0;font-family:var(--sans);font-size:11px}
-.chip.done{background:var(--good);border-color:var(--good);color:light-dark(#fff,#0b0b0b)}
-.chip.prog{background:var(--prog);border-color:var(--prog);color:#1b1d1f}
-.chip.next{color:var(--next)}
-:root[data-theme=dark] .chip.next{color:#84b9f3}
+.chip.done{background:var(--good);border-color:var(--good);color:light-dark(#fff,#000)}
+.chip.prog{background:var(--prog);border-color:var(--prog);color:#000}
+.chip.next{background:var(--next);border-color:var(--next);color:#000}
 .chip.later{color:var(--faint)}
 .mdet{padding:2px 8px 14px 47px;display:grid;gap:12px;border-inline-start:3px solid var(--c);background:var(--chip)}
 :root[dir=rtl] .mdet{padding:2px 47px 14px 8px}
@@ -191,7 +195,7 @@ button{font:inherit;color:inherit}
 .nx .m{grid-column:2/4;font-size:12.5px;color:var(--mute);line-height:1.4}
 .nx .m.s{font-size:11.5px;color:var(--faint)}
 .nx .more{color:var(--faint);white-space:nowrap}
-.nx .pour{font:600 10px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:light-dark(#9a5b00,var(--prog));border:1px solid currentColor;padding:3px 5px;border-radius:2px;white-space:nowrap;margin-top:2px}
+.nx .pour{font:600 10px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:light-dark(#726E5A,var(--prog));border:1px solid currentColor;padding:3px 5px;border-radius:2px;white-space:nowrap;margin-top:2px}
 :root[lang=ar] .nx .pour{font-family:var(--sans);letter-spacing:0;font-size:11px}
 .empty{color:var(--mute);font-size:13px;margin:0}
 /* value chart */
@@ -285,7 +289,7 @@ button{font:inherit;color:inherit}
 .track .seg2{position:absolute;top:24px;height:4px;border-radius:1px;opacity:.9}
 .track .mk{position:absolute;top:-2px;height:28px;width:0;border-left:2px solid var(--ink);pointer-events:none}
 .track .mk b{position:absolute;top:-14px;left:4px;font:600 10px var(--mono);white-space:nowrap;color:var(--ink)}
-.track .ms2{position:absolute;top:21px;transform:translateX(-50%);width:16px;height:16px;border-radius:50%;background:var(--c);color:#fff;font:700 9.5px/16px var(--sans);text-align:center;border:1.5px solid var(--panel);pointer-events:none}
+.track .ms2{position:absolute;top:21px;transform:translateX(-50%);width:16px;height:16px;border-radius:50%;background:var(--c);color:var(--ct,#fff);font:700 9.5px/16px var(--sans);text-align:center;border:1.5px solid var(--panel);pointer-events:none}
 .track .ms2.k0{background:var(--panel);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
 .track .ms2 svg{width:8px;height:8px;fill:currentColor;vertical-align:-0.5px}
 .track .mo{position:absolute;top:36px;font:500 10px var(--mono);color:var(--faint);white-space:nowrap;transform:translateX(-50%)}
