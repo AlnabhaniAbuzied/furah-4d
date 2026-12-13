@@ -1,7 +1,8 @@
 """Build the client page's "Final look" model (arc.json) from the ARC export (ARC.ndjson.gz + ARC_info.json).
 
 The export comes from an export script kept with the project files, run in Revit on the ARC model linked in the open STR model
-(read only). This keeps what shows from outside, groups the triangles by look (stone, render, glass, frames, roof,
+(read only). This keeps what shows from outside and the floors inside the rooms (seen when the page cuts the villa at a
+floor), groups the triangles by look (stone, render, glass, frames, roof,
 paving, planting...) and writes them like model.json: positions as millimetres from an origin (uint16) and indices.
 
 The architectural design is private to the client: arc.json must not be committed to this public repository in
@@ -22,7 +23,6 @@ def drop_element(r):
     u = (fam + ' : ' + typ).upper()
     if cat == 'Toposolid': return True                       # the street ground: the page draws its own from the survey
     if cat == 'Floors' and 'PATHWAY' in u: return True       # the pavement: the page draws it
-    if cat == 'Floors' and '_FIN_' in u: return True         # floor finishes inside the rooms
     if cat == 'Doors' and ('WITH EXTRUSION' in u or ' D2.' in u): return True   # room doors
     if cat == 'Railings': return True
     return False

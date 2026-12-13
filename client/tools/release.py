@@ -12,7 +12,9 @@ Run from the repo root:
   python3 -I client/tools/release.py --weeks 2 --replace     # redo the latest release (before it is published)
 
 Only what the client page needs goes in: the data date, the original finish date,
-and per activity its id, name, dates, % done and value. model.json is written to
+and per activity its id, name, dates, % done and weight. No money: the weight `w` is
+the activity's share of the plan in points out of 100 (its cost over the total), which
+is all the page needs for its percentages (13 Dec 2026). model.json is written to
 client/data/model.json with only what the page reads from it (no project number, file
 names, family names or BOQ codes), when that changed.
 """
@@ -24,7 +26,7 @@ import re
 import sys
 
 KEEP_META = ['dataDate', 'dataDateISO', 'blFinish', 'blFinishISO']
-KEEP_ACT = ['id', 'name', 'act', 'cost', 'start', 'finish', 'tStart', 'tFinish']
+KEEP_ACT = ['id', 'name', 'act', 'start', 'finish', 'tStart', 'tFinish']
 # what client/app.js reads from each model element
 KEEP_EL = ['id', 'c', 't', 'w', 'l', 'vo', 'vn', 'io', 'in']
 # the activities the client page counts (the same test as msOfAct in client/app.js)
@@ -99,7 +101,11 @@ def main():
 
     no = (last['no'] + 1) if last else 1
     nxt = date + dt.timedelta(weeks=a.weeks)
-    acts = [{k: r.get(k) for k in KEEP_ACT} for r in P['activities'] if CLIENT_ACT.match(r['id'])]
+    src = [r for r in P['activities'] if CLIENT_ACT.match(r['id'])]
+    total = sum(float(r.get('cost') or 0) for r in src)
+    if total <= 0:
+        sys.exit('The programme has no costs to weigh the activities by.')
+    acts = [{**{k: r.get(k) for k in KEEP_ACT}, 'w': round(100 * float(r.get('cost') or 0) / total, 5)} for r in src]
     meta = {k: P['meta'][k] for k in KEEP_META if P['meta'].get(k)}
     meta['dataDateISO'] = dd.isoformat()
     rel = {'no': no, 'file': f'release-{no:03d}.json', 'dataDate': dd.isoformat(), 'date': date.isoformat(), 'next': nxt.isoformat(), 'weeks': a.weeks}

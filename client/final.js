@@ -2,7 +2,8 @@
    (arc.json, made by tools/arc_build.py), in its finishes: the stone cladding with its pentagon joints, smooth render
    in the stone's colour, the white screen of the gate (open cells in the stone's pattern), glass, dark frames, the roof, paving and planters. It
    stands on the structure in the same coordinates (the page's model centre), and setReveal() shows it from the ground
-   up to a height, so the page can move between the structure as it stands and the finished villa.
+   up to a height, so the page can move between the structure as it stands and the finished villa. setCut() cuts it
+   at a height above a floor, as in a plan: the walls cut open show dark (their insides, drawn flat), as in a drawing.
    arc.json is the client's design: it is not in the public repository (see tools/arc_build.py). */
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -27,6 +28,7 @@ const LOOK = {
 const ENV = 0.36;      // the room light the surfaces reflect (the page's sun and sky light them too)
 const STONE_M = 1.5;   // one stone texture covers 1.5 m: pentagons of about 0.75 m, as on the renders
 const SCREEN_M = 1.6;  // the gate's screen: the same pattern, open, a little larger
+const CAP = new Set(['stone', 'render', 'block', 'concrete']); // the solids a floor's cut opens: walls, piers, parapets
 
 // the pentagons of a Cairo tiling over 2 x 2 grid units (one texture), with the points (in grid units) of each face
 function cairoFaces() {
@@ -82,8 +84,9 @@ export function createFinal(mj, { centre, renderer, scene, shadows }) {
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromScene(new RoomEnvironment(), 0.04).texture; pm.dispose();
   const an = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const stoneMap = cairoTexture(an), screenMap = screenTexture(an);
-  let minY = 1e9, maxY = -1e9;
-  const box = new THREE.Box3();
+  let minY = 1e9, maxY = -1e9, cutOn = false;
+  const box = new THREE.Box3(), caps = [];
+  const capMat = new THREE.MeshBasicMaterial({ color: 0x3a3634, side: THREE.BackSide, clippingPlanes: [plane] });
   for (const c of H.classes) {
     const pos = new Float32Array(c.vn * 3);
     for (let i = 0; i < c.vn; i++) {
@@ -115,12 +118,21 @@ export function createFinal(mj, { centre, renderer, scene, shadows }) {
     if (shadows) { m.castShadow = c.k !== 'glass'; m.receiveShadow = true; }
     if (c.k === 'glass') m.renderOrder = 5;
     group.add(m);
+    if (CAP.has(c.k)) { const cm = new THREE.Mesh(geo, capMat); cm.name = 'cut'; cm.visible = false; group.add(cm); caps.push({ m, cm }); }
     geo.computeBoundingBox(); box.union(geo.boundingBox);
   }
   scene.add(group);
   return {
-    group, minY, maxY, box,
+    group, minY, maxY, box, plane, capMat,
     setReveal(v) { plane.constant = minY - 0.02 + (maxY - minY + 0.06) * Math.min(1, Math.max(0, v)); },
+    setCut(y) { // y: show the villa up to this height, as in a plan, the cut walls dark; null: back to setReveal
+      const on = y != null;
+      if (on) plane.constant = y;
+      if (on === cutOn) return;
+      cutOn = on; // the cut faces show the walls' insides: front faces only on the walls, and their back faces dark
+      for (const { m, cm } of caps) { cm.visible = on; m.material.side = on ? THREE.FrontSide : THREE.DoubleSide; m.material.needsUpdate = true; }
+    },
+    setCutColor(hex) { capMat.color.setHex(hex); },
     setShown(on) { group.visible = !!on; },
     setDark(dark) { // at night the windows glow warm, as on the dusk render
       group.traverse(o => {

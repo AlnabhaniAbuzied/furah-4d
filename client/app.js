@@ -1,8 +1,9 @@
 /* Al-Furaih Villa: the client's progress page (v2, 8 Dec 2026).
    Reads the team 5D's programme (../programme.json: the floor-order programme with the planner's progress) and its
-   structural model (../model.json). The whole value of the plan, SAR 1.97M, in seven parts: start-up (site set-up,
-   shop drawings, procurement), five structural milestones (the basement with its foundations and walls, then each
-   floor's frame, then the roof) and handover. Totals only, no BOQ lines. Site photos come from photos.json beside
+   structural model (../model.json). The plan in seven parts: start-up (site set-up, shop drawings, procurement),
+   five structural milestones (the basement with its foundations and walls, then each floor's frame, then the roof)
+   and handover. Percentages only (13 Dec 2026: no money on the page or in its data files; each activity counts by
+   its share of the plan, in points out of 100, field w in a release). Site photos come from photos.json beside
    this page. The building stands on its site (site.js): excavation, hoarding, cabins, crane, machines and workers,
    which follow the programme's dates; machines and people are illustrative. So is the slab formwork: props stand
    under each slab from the day its formwork goes up to the day the programme removes it.
@@ -15,12 +16,14 @@
    published only behind the client's code; without them the site keeps its plain neighbours.
    The design's pictures (renders.json, named by releases.json as renders; private the same way): a short intro on the
    first visit after each update (the villa outside, a few rooms, the progress), with Skip, then the structure builds up
-   to today; and in the Final look a strip of the pictures that opens them full screen. */
+   to today; and in the Final look a strip of the pictures that opens them full screen.
+   v3.2 (13 Dec 2026): no money: percentages only (Nabhani). Inside, floor by floor: the Final look cut at a floor
+   (rooms.json, named by releases.json as rooms; private the same way), its rooms named, a room's pictures on a tap. */
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createSite } from './site.js';
 
-const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json', arc: null, context: null, renders: null, // arc: the Final look's model, context: the surroundings, renders: the design's pictures, when releases.json names them
+const FILES = { releases: 'data/releases.json', model: 'data/model.json', photos: './photos.json', arc: null, context: null, renders: null, rooms: null, // arc: the Final look's model, context: the surroundings, renders: the design's pictures, rooms: the villa's rooms, when releases.json names them
   programme: '../programme.json', prev: '../programme-prev.json', teamModel: '../model.json' }; // the team 5D's files: used only while the page has no release
 const MODEL_BYTES = 1065108; // the team model.json; a release says the size of its own copy (modelBytes)
 let modelExpect = MODEL_BYTES;
@@ -58,8 +61,8 @@ let THEME = store.get('furClient.theme') === 'light' ? 'light' : 'dark';
 const T = {
   app: ['Al-Furaih Villa', 'فيلا الفريح'], cl: ['Progress', 'تقرير الإنجاز'], hDate: ['Progress date', 'تاريخ الإنجاز'], hDone: ['Done', 'المنجز'],
   hFin: ['Handover', 'التسليم'], present: ['Present', 'عرض'], msHead: ['Milestones', 'المراحل'], msHint: ['Tap one to see it on the model', 'اضغط على مرحلة لعرضها على النموذج'],
-  nextHead: ['Next 2 weeks', 'الأسبوعان القادمان'], repHead: ['Reports', 'التقارير'], repHint: ['Every update, ready to print', 'كل تحديث جاهز للطباعة'], curveHead: ['Value delivered over time', 'قيمة الأعمال المنجزة عبر الزمن'], curveUnit: ['SAR, cumulative', 'ر.س، تراكمي'],
-  kDelivered: ['Delivered', 'المنجز'], kForecast: ['Forecast', 'المتوقع'], kPlanned: ['Programme', 'البرنامج الزمني'], cProgress: ['Progress', 'الإنجاز'],
+  nextHead: ['Next 2 weeks', 'الأسبوعان القادمان'], repHead: ['Reports', 'التقارير'], repHint: ['Every update, ready to print', 'كل تحديث جاهز للطباعة'],
+  cProgress: ['Progress', 'الإنجاز'],
   cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share', 'مشاركة'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
   toToday: ['Progress date', 'تاريخ الإنجاز'], toEnd: ['Handover', 'التسليم'], exit: ['Exit', 'خروج'], loading: ['Loading the model', 'جارٍ تحميل النموذج'],
   finalToday: ['Today', 'اليوم'], finalDone: ['Finished', 'بعد الاكتمال'],
@@ -80,10 +83,6 @@ function fmtRange(a, b, y = true) {
   if (x.getUTCMonth() === z.getUTCMonth() && !AR()) return `${x.getUTCDate()}–${fmtD(b, y)}`;
   return `${fmtD(a)} – ${fmtD(b, y)}`;
 }
-const num = v => Math.round(v).toLocaleString('en-US');
-const SARW = () => L('SAR', 'ر.س');
-const sar = v => (AR() ? `${num(v)} ${SARW()}` : `${SARW()} ${num(v)}`);
-function sarM(v) { const s = Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(2)}${L('M', ' مليون')}` : `${Math.round(v / 1e3)}${L('k', ' ألف')}`; return AR() ? `${s} ${SARW()}` : `${SARW()} ${s}`; }
 function pc(v) { if (v == null || isNaN(v)) return '—'; if (v >= 99.95) return '100%'; if (v > 0 && v < 1) return '<1%'; return `${Math.min(99, Math.round(v))}%`; }
 function days(n) { n = Math.abs(Math.round(n)); if (!AR()) return `${n} day${n === 1 ? '' : 's'}`; if (n === 1) return 'يوم واحد'; if (n === 2) return 'يومان'; if (n <= 10) return `${n} أيام`; return `${n} يومًا`; }
 
@@ -238,7 +237,7 @@ function prep(P, prevP) {
     if (act <= 0 && s < dd) { s = dd; f = Math.max(f, s + len); }
     const tS = parseIso(r.tStart) ?? s, tF = Math.max(parseIso(r.tFinish) ?? f, tS);
     const struct = /^FUR\.M\.C\.(SB|SP)\./.test(r.id);
-    acts.push({ id: r.id, name: String(r.name || '').replace(/\s+/g, ' ').trim(), ms, cost: +r.cost || 0, act, s, f, tS, tF, stage: struct ? stageOf(r.name) : 'other', struct });
+    acts.push({ id: r.id, name: String(r.name || '').replace(/\s+/g, ' ').trim(), ms, cost: +(r.w ?? r.cost) || 0, act, s, f, tS, tF, stage: struct ? stageOf(r.name) : 'other', struct });
   }
   const byId = new Map(acts.map(a => [a.id, a]));
   // from the 8 Dec 2026 programme the beams and slab between L00 and L01 have activities of their own (SP.GF.19 to .22)
@@ -298,7 +297,6 @@ function valueAt(a, t) {
 // the programme as issued: % planned by day t
 function planAt(a, t) { const e = a.tF + DAY; return t >= e ? 100 : t <= a.tS ? 0 : 100 * (t - a.tS) / (e - a.tS); }
 const valueSum = (list, t) => sum(list, a => a.cost * valueAt(a, t) / 100);
-const planSum = (list, t) => sum(list, a => a.cost * planAt(a, t) / 100);
 
 /* ---------- model ---------- */
 let M = null;
@@ -388,7 +386,7 @@ function elemWhen(n) { // the day an element starts and the day it is built, fro
 }
 
 /* ---------- state ---------- */
-const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0, final: false, reveal: 1 };
+const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0, final: false, reveal: 1, floor: null, hoverRoom: null };
 let three = null, site = null, PHOTOS = [], FIN = null, CTX = null, RENDERS = [], RINTRO = []; // FIN: the Final look (final.js), once data/arc.json is there; CTX: the surroundings; RENDERS: the design's pictures
 
 /* ---------- three.js scene ---------- */
@@ -490,7 +488,7 @@ function initThree() {
     const shown = three.onScreen && !document.hidden, moving = S.live && shown && !RM.matches;
     if (moving && now - three.lastTick >= 33) { site.tick(Math.min(0.1, (now - three.lastTick) / 1000)); three.lastTick = now; three.need = true; }
     if (!moving) three.lastTick = now;
-    if (three.need && shown) { three.need = false; renderer.render(scene, camera); placePins(); updateCompass(); }
+    if (three.need && shown) { three.need = false; renderer.render(scene, camera); placePins(); placeRooms(); updateCompass(); }
   };
   requestAnimationFrame(loop);
   setupPicking(canvas);
@@ -531,7 +529,7 @@ function applyTheme3D() {
   colorCache.clear();
   if (S.final) finalLights(true);
   paint();
-  if (FIN) { FIN.setDark(dark); finalThumbs(); }
+  if (FIN) { FIN.setDark(dark); finalThumbs(); if (S.floor) buildRooms(levelOf(S.floor)); }
 }
 function resize() {
   if (!three) return;
@@ -863,6 +861,7 @@ async function loadFinal() { // only when the release names the architectural mo
     finalThumbs();
     $('#bFinal').hidden = false; renderFinalBtn();
   } catch (e) { console.warn('The Final look is not available:', e); FIN = null; }
+  await loadRooms();
 }
 function todayTop() { // the top of the structure as it stands at the progress date
   const st = statesAt(D.dd); let top = GROUND;
@@ -870,15 +869,18 @@ function todayTop() { // the top of the structure as it stands at the progress d
   return top;
 }
 function paintFinal() { // the structure in plain concrete: today's, and above it the rest up to the height the slider has reached
-  const v = S.reveal, top = FIN.todayTop ?? (FIN.todayTop = todayTop());
+  const v = S.reveal, top = FIN.todayTop ?? (FIN.todayTop = todayTop()), lv = S.floor ? levelOf(S.floor) : null;
   const hS = v <= 0 ? -Infinity : top + (M.box.maxY + 0.5 - top) * ease(v / 0.55);
   const st = S.states = statesAt(D.dd), L0 = three.solid, arr = L0.ix.array, own = L0.owner;
-  const list = M.els.filter(e => !e.hide && e.ms && (st[e.n] === 'built' || st[e.n] === 'prog' || e.min[1] < hS));
-  FIN.setReveal(ease((v - 0.3) / 0.7));
-  site.setFinal(true, v > 0.75);
+  const list = lv ? M.els.filter(e => !e.hide && e.ms && e.min[1] < lv.cut) // a floor: the structure below its cut, cut with the villa
+    : M.els.filter(e => !e.hide && e.ms && (st[e.n] === 'built' || st[e.n] === 'prog' || e.min[1] < hS));
+  if (lv) FIN.setCut(lv.cut); else { FIN.setCut(null); FIN.setReveal(ease((v - 0.3) / 0.7)); }
+  cutStructure(!!lv);
+  site.setFinal(true, v > 0.75 && !lv); // a floor's plan: no trees over it
   if (three.edges) three.edges.visible = false;
-  if (list.length !== three.finalN) { // the set only grows with the slider, so its size says whether it changed
-    three.finalN = list.length;
+  const key = `${lv ? lv.k : ''}|${list.length}`;
+  if (key !== three.finalN) { // the set only grows with the slider, so its size (and the floor) says whether it changed
+    three.finalN = key;
     const c = KEY.built(), cols = three.colors, shown = new Int8Array(M.els.length).fill(-1);
     for (const l of [three.solid, three.next, three.ctx, three.ghost]) l.n = 0;
     for (const e of list) {
@@ -932,7 +934,8 @@ function renderFinalBtn() {
   b.querySelector('.ph').style.backgroundImage = img ? `url(${img})` : '';
 }
 function finalThumbs() { // the circle's pictures, drawn once off the page: the finished villa, and the structure today
-  const { renderer, scene } = three, src = renderer.domElement, keep = { final: S.final, reveal: S.reveal };
+  const { renderer, scene } = three, src = renderer.domElement, keep = { final: S.final, reveal: S.reveal, floor: S.floor };
+  S.floor = null; if (three.roomsG) three.roomsG.visible = false;
   const cam = new THREE.PerspectiveCamera(30, 1, 0.3, 900), v = finalView(2, 46);
   cam.position.copy(v.pos); cam.lookAt(v.target);
   const shot = (fin, rev) => {
@@ -944,7 +947,7 @@ function finalThumbs() { // the circle's pictures, drawn once off the page: the 
   };
   renderer.setSize(132, 132, false);
   FIN.thumbs = { final: shot(true, 1), progress: shot(false, 1) };
-  S.final = keep.final; S.reveal = keep.reveal; FIN.setShown(S.final); site.setFinal(S.final, S.final && S.reveal > 0.75); finalLights(S.final);
+  S.final = keep.final; S.reveal = keep.reveal; S.floor = keep.floor; if (three.roomsG) three.roomsG.visible = !!S.floor; FIN.setShown(S.final); site.setFinal(S.final, S.final && S.reveal > 0.75); finalLights(S.final);
   three.finalN = -1; paint();
   resize(); renderer.render(scene, three.camera); // back to the page's own size at once: no empty frame
   renderFinalBtn();
@@ -959,16 +962,175 @@ function enterFinal(animate = true) {
   FIN.setShown(true); finalLights(true); updateSite();
   const anim = animate && !reducedMotion();
   setReveal(anim ? 0 : 1);
-  renderStamp(); renderFinalBtn(); resize();
+  renderStamp(); renderFinalBtn(); renderFloors(); resize();
   const v = finalView(); moveCamera(v.pos, v.target, animate, 1200);
   if (anim) setTimeout(() => { if (S.final) animateReveal(0, 1, 4200); }, 500);
 }
 function exitFinal(animate = true) {
   if (!S.final) return;
   cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay();
+  if (S.floor) setFloor(null, false);
   S.final = false; FIN.setShown(false); site.setFinal(false); finalLights(false);
   document.body.classList.remove('final'); $('#tl').hidden = false; $('#fbar').hidden = true;
   paint(); renderStamp(); renderFinalBtn(); resize(); fitView(animate);
+}
+/* ---------- inside the villa, floor by floor (in the Final look) ---------- */
+// The architectural model's rooms (rooms.json: each room's outline, floor height, plain name and the design's pictures
+// of it), named by releases.json as rooms: the client's design, so published only behind the client's code. A floor
+// cuts the villa 1.3 m above it, as in a plan (the cut walls dark), and names its rooms; a room with pictures opens them.
+let ROOMS = null;
+const ROOM_PIC = 0xE0C23E; // the brand yellow, deeper for the 3D (the light one washes out)
+async function loadRooms() {
+  if (!FILES.rooms || !FIN) return;
+  try {
+    const r = await fetch(FILES.rooms, { cache: 'no-store' }); if (!r.ok) return;
+    const j = await r.json();
+    if (!Array.isArray(j.levels) || !Array.isArray(j.rooms)) return;
+    const pics = new Set(RENDERS.map(x => x.f)), num = v => typeof v === 'number' && isFinite(v);
+    const levels = j.levels.filter(l => l && /^[\w]+$/.test(l.k) && num(l.z) && num(l.cut));
+    const rooms = j.rooms.filter(x => x && levels.some(l => l.k === x.k) && num(x.y) && Array.isArray(x.lp) && Array.isArray(x.loops) && x.loops.length && x.loops.every(lp => Array.isArray(lp) && lp.length >= 3))
+      .map((x, i) => ({ ...x, i, r: (Array.isArray(x.r) ? x.r : []).filter(f => pics.has(f)) }));
+    if (!rooms.length) return;
+    ROOMS = { levels, rooms };
+  } catch (e) { ROOMS = null; return; }
+  renderFloors();
+}
+const levelOf = k => ROOMS?.levels.find(l => l.k === k) || null;
+const sqm = () => L('m²', 'م²');
+const roomName = r => L(r.en, r.ar || r.en);
+function roomPics(r) { // the design's pictures of a room; a picture of one of several alike rooms says so
+  if (!r) return [];
+  return r.r.map(f => RENDERS.find(x => x.f === f)).filter(Boolean).map(p => (r.typical ? { ...p, en: `${p.en} (typical)`, ar: `${p.ar || p.en} (نموذجية)` } : p));
+}
+function renderFloors() {
+  const box = $('#floors'); if (!box) return;
+  box.hidden = !ROOMS || !S.final;
+  if (box.hidden) return;
+  const pics = k => ROOMS.rooms.some(r => r.k === k && r.r.length);
+  const SHORT = { B01: ['Basement', 'القبو'], L00: ['Ground', 'الأرضي'], L01: ['1st', 'الأول'], L02: ['2nd', 'الثاني'] }; // on a phone
+  const rows = [['', L('Whole villa', 'الفيلا كاملة'), L('Villa', 'الفيلا')], ...ROOMS.levels.slice().reverse().map(l => [l.k, L(l.en, l.ar), SHORT[l.k] ? L(...SHORT[l.k]) : L(l.en, l.ar)])];
+  box.innerHTML = `<span class="fh">${esc(L('Inside', 'من الداخل'))}</span>` + rows.map(([k, t, sh]) => `<button type="button" data-fl="${k}" aria-pressed="${(S.floor || '') === k}" aria-label="${esc(t)}"><span class="lg">${esc(t)}</span><span class="sh">${esc(sh)}</span>${k && pics(k) ? `<i title="${esc(L('Has pictures', 'فيه صور'))}">${ICON.cam}</i>` : ''}</button>`).join('');
+  box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => setFloor(b.dataset.fl || null)));
+}
+function floorView(lv, aspect = three.camera.aspect) { // from the street, high: the whole floor, the front at the bottom
+  const narrow = aspect < 1.15 ? Math.min(2.2, 1.15 / aspect) : 1, P = SURVEY.plot, { cx, cz } = M.centre;
+  const target = new THREE.Vector3((P.x0 + P.x1) / 2 - cx, lv.z + 0.6, -(P.y0 + P.y1) / 2 - cz);
+  target.z += 1.5; // a little to the front: the street side is nearer the camera and runs off first
+  return { pos: target.clone().add(new THREE.Vector3(-0.14, 1.75, 1).normalize().multiplyScalar(42 * narrow)), target };
+}
+function cutStructure(on) { // on a floor the structure is cut with the villa, its cut walls and columns dark the same way
+  const m = three.solid.m.material;
+  if (on && !three.solidCap) {
+    three.solidCap = new THREE.Mesh(three.solid.g, FIN.capMat); three.solidCap.frustumCulled = false; three.solidCap.raycast = () => {};
+    three.scene.add(three.solidCap);
+  }
+  if (three.solidCap) three.solidCap.visible = on;
+  // below the street the plot is earth round the basement: a box of it, seen only where it is cut (dark, as the walls)
+  const under = on && S.floor && levelOf(S.floor).z < GROUND - 1;
+  if (under && !three.soil) {
+    const P = SURVEY.plot, { cx, cz } = M.centre, y0 = levelOf(S.floor).z - 0.6, y1 = GROUND + 0.2;
+    const X0 = P.x0 - 1.5, X1 = P.x1 + 1.5, Y0 = P.y0, Y1 = P.y1 + 1.5; // to the neighbours' ground on the three built sides
+    const g = new THREE.BoxGeometry(X1 - X0, y1 - y0, Y1 - Y0); g.translate((X0 + X1) / 2 - cx, (y0 + y1) / 2, -(Y0 + Y1) / 2 - cz);
+    three.soil = new THREE.Mesh(g, FIN.capMat); three.soil.raycast = () => {}; three.scene.add(three.soil);
+  }
+  if (three.soil) three.soil.visible = !!under;
+  if (!!m.clippingPlanes?.length === on) return;
+  m.clippingPlanes = on ? [FIN.plane] : []; m.needsUpdate = true;
+}
+function setFloor(k, animate = true) {
+  if (!FIN || !ROOMS || !S.final) return;
+  const lv = k ? levelOf(k) : null;
+  cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay();
+  S.floor = lv ? lv.k : null; S.hoverRoom = null; closePhotos();
+  document.body.classList.toggle('floor', !!lv);
+  if (lv && S.reveal < 1) setReveal(1);
+  buildRooms(lv);
+  three.finalN = -1; paint(); renderStamp(); renderFloors(); resize();
+  const v = lv ? floorView(lv) : finalView(); moveCamera(v.pos, v.target, animate, 1000);
+}
+function buildRooms(lv) { // the rooms of the floor shown: a fill each (for pointing at it) and a label
+  if (!three.roomsG) { three.roomsG = new THREE.Group(); three.roomsG.name = 'rooms'; three.scene.add(three.roomsG); }
+  const g = three.roomsG;
+  for (const c of g.children.splice(0)) { c.geometry.dispose(); c.material.dispose(); }
+  const box = $('#rooms'); box.innerHTML = '';
+  g.visible = !!lv; three.roomLabels = [];
+  if (!lv) return;
+  const { cx, cz } = M.centre, dark = THEME === 'dark';
+  for (const r of ROOMS.rooms.filter(x => x.k === lv.k)) {
+    const v2 = ([X, Y]) => new THREE.Vector2(X - cx, Y + cz);
+    const shp = new THREE.Shape(r.loops[0].map(v2));
+    for (const h of r.loops.slice(1)) shp.holes.push(new THREE.Path(h.map(v2)));
+    const geo = new THREE.ShapeGeometry(shp); geo.rotateX(-Math.PI / 2); geo.translate(0, r.y + 0.03, 0);
+    const pic = r.r.length > 0;
+    const mat = new THREE.MeshBasicMaterial({ color: pic ? ROOM_PIC : dark ? 0xffffff : 0xfaf8f2, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+    const m = new THREE.Mesh(geo, mat); m.renderOrder = 6; m.userData.room = r; r.mesh = m;
+    g.add(m);
+    const line = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(r.loops[0].map(([X, Y]) => new THREE.Vector3(X - cx, r.y + 0.04, -Y - cz))),
+      new THREE.LineBasicMaterial({ color: pic ? ROOM_PIC : dark ? 0xffffff : 0x2c2a29, transparent: true, opacity: 0, depthWrite: false }));
+    line.renderOrder = 7; line.raycast = () => {}; r.line = line; g.add(line);
+    paintRoom(r);
+    if (r.kind === 'service' && !pic) continue; // stairs, lift, tanks: named when pointed at
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `rlab${pic ? ' pics' : ''}${r.kind === 'outdoor' ? ' out' : ''}`;
+    b.innerHTML = `<b>${esc(roomName(r))}</b>${pic ? `<i>${ICON.cam}${r.r.length > 1 ? `<span>${r.r.length}</span>` : ''}</i>` : `<small>${esc(r.a.toFixed(r.a < 10 ? 1 : 0))} ${esc(sqm())}</small>`}`;
+    b.setAttribute('aria-label', `${roomName(r)}, ${r.a} ${sqm()}${pic ? `, ${L(`${r.r.length} picture${r.r.length > 1 ? 's' : ''}`, `${r.r.length} صورة`)}` : ''}`);
+    b.addEventListener('click', () => openRoom(r));
+    b.addEventListener('pointerenter', () => hoverRoom(r)); b.addEventListener('pointerleave', () => hoverRoom(null));
+    box.appendChild(b); three.roomLabels.push({ r, b, w: 0, h: 0 });
+  }
+  // a label for every room it fits: the rooms with pictures first, then the big ones
+  three.roomLabels.sort((a, b) => (b.r.r.length > 0) - (a.r.r.length > 0) || b.r.a - a.r.a);
+  three.need = true;
+}
+function paintRoom(r) {
+  const hov = S.hoverRoom === r, pic = r.r.length > 0, out = r.kind === 'outdoor';
+  r.mesh.material.opacity = hov ? (pic ? 0.5 : 0.3) : pic ? 0.26 : 0;
+  r.line.material.opacity = hov ? 0.95 : pic ? 0.85 : 0;
+}
+function hoverRoom(r) {
+  if (S.hoverRoom === r) return;
+  const was = S.hoverRoom; S.hoverRoom = r;
+  if (was?.mesh) paintRoom(was); if (r?.mesh) paintRoom(r);
+  $('#c').style.cursor = r ? 'pointer' : '';
+  for (const l of three.roomLabels || []) l.b.classList.toggle('hov', l.r === r);
+  showRoomTip(r);
+  three.need = true;
+}
+function showRoomTip(r) { // a room with no label (small, or the stairs) is named when pointed at
+  const tip = $('#roomTip');
+  if (!r || (three.roomLabels || []).some(l => l.r === r && !l.b.hidden)) { tip.hidden = true; tip.dataset.i = ''; return; }
+  tip.innerHTML = `<b>${esc(roomName(r))}</b><small>${esc(r.a.toFixed(1))} ${esc(sqm())}</small>`;
+  tip.dataset.i = String(r.i); tip.hidden = false; three.need = true;
+}
+function roomAt(e) {
+  if (!three.roomsG?.children.length || !e) return null;
+  const c = $('#c'), b = c.getBoundingClientRect(), ray = three.roomRay || (three.roomRay = new THREE.Raycaster());
+  ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, -((e.clientY - b.top) / b.height) * 2 + 1), three.camera);
+  const hit = ray.intersectObjects(three.roomsG.children.filter(o => o.isMesh), false)[0];
+  return hit ? hit.object.userData.room : null;
+}
+function openRoom(r) {
+  if (!r) return;
+  const pics = roomPics(r);
+  if (pics.length) openList(pics, 0);
+  else toast(`${roomName(r)} · ${r.a.toFixed(1)} ${sqm()} · ${L('No pictures of this room yet', 'لا صور لهذه الغرفة بعد')}`);
+}
+function placeRooms() { // the labels follow the view; one that would cover another is left out (pointing at its room names it)
+  const box = $('#rooms'); if (!box) return;
+  const on = !!(S.final && S.floor && three.roomLabels?.length);
+  box.hidden = !on; if (!on) { $('#roomTip').hidden = true; return; }
+  const stage = $('#stage'), W = stage.clientWidth, H = stage.clientHeight, cam = three.camera, { cx, cz } = M.centre, done = [];
+  for (const l of three.roomLabels) {
+    v3.set(l.r.lp[0] - cx, l.r.y + 0.05, -l.r.lp[1] - cz).project(cam);
+    const x = (v3.x + 1) / 2 * W, y = (1 - v3.y) / 2 * H;
+    if (!l.w) { l.b.hidden = false; l.w = l.b.offsetWidth; l.h = l.b.offsetHeight; }
+    const rc = [x - l.w / 2 - 2, y - l.h / 2 - 2, x + l.w / 2 + 2, y + l.h / 2 + 2];
+    const hide = v3.z > 1 || rc[0] < 4 || rc[2] > W - 4 || rc[1] < 4 || rc[3] > H - 4 || done.some(d => rc[0] < d[2] && rc[2] > d[0] && rc[1] < d[3] && rc[3] > d[1]);
+    l.b.hidden = hide;
+    if (!hide) { done.push(rc); l.b.style.left = `${x}px`; l.b.style.top = `${y}px`; }
+  }
+  const tip = $('#roomTip'), r = !tip.hidden && ROOMS.rooms[+tip.dataset.i];
+  if (r) { v3.set(r.lp[0] - cx, r.y + 0.05, -r.lp[1] - cz).project(cam); tip.style.left = `${(v3.x + 1) / 2 * W}px`; tip.style.top = `${(1 - v3.y) / 2 * H}px`; }
 }
 const compassEl = () => three.compassEl || (three.compassEl = $('#compass'));
 function updateCompass() { // the needle points to true north as the view turns
@@ -986,9 +1148,17 @@ function setupPicking(canvas) {
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   let down = null;
   canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  let hovQ = null; // the room under the pointer, on a floor of the Final look (checked once a frame)
+  canvas.addEventListener('pointermove', e => {
+    if (!S.floor || e.pointerType === 'touch' || e.buttons) return;
+    if (!hovQ) requestAnimationFrame(() => { const ev = hovQ; hovQ = null; hoverRoom(roomAt(ev)); });
+    hovQ = e;
+  });
+  canvas.addEventListener('pointerleave', () => { if (S.floor) hoverRoom(null); });
   canvas.addEventListener('pointerup', e => {
     if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
-    if (moved > 6 || S.final) return;
+    if (moved > 6) return;
+    if (S.final) { if (S.floor) { const room = roomAt(e); if (room) openRoom(room); } return; }
     const r = canvas.getBoundingClientRect();
     ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, three.camera);
@@ -1024,7 +1194,7 @@ function renderHeader() {
   const pct = 100 * D.del / D.total;
   $('#hDate').textContent = fmtD(D.dd, true);
   const rep = $('#hRep'); if (rep) { rep.textContent = REL ? L(`Progress report ${REL.no}`, `تقرير الإنجاز ${REL.no}`) : ''; $('.brand').classList.toggle('hasrep', !!REL); }
-  $('#hDone').innerHTML = `<i></i>${esc(pc(pct))} · ${esc(sarM(D.del))}`;
+  $('#hDone').innerHTML = `<i></i>${esc(pc(pct))}`;
   $('#hFin').textContent = fmtD(D.finish, true);
 }
 function renderHero() {
@@ -1041,13 +1211,15 @@ function renderHero() {
   // where an activity stood at the last update; one added to the plan since then is placed by its own dates
   const hasPrev = D.prev && D.prev.dd != null && D.prev.dd < D.dd;
   const prevPct = a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd);
-  const gain = hasPrev ? D.del - sum(D.acts, a => a.cost * prevPct(a) / 100) : 0;
+  const was = hasPrev ? 100 * sum(D.acts, a => a.cost * prevPct(a) / 100) / D.total : null; // % done at the last update
+  const up = hasPrev ? (parseInt(pc(pct), 10) || 0) - (parseInt(pc(was), 10) || 0) : 0; // in whole points, as the two updates show them
+  const nDone = MS.filter(m => m.st === 'done').length, onNow = MS.filter(m => m.st === 'prog');
   const early = D.bl != null ? Math.round((D.bl - D.finish) / DAY) : null;
   const finSub = early == null ? '' : early === 0 ? L('As first planned', 'كما خُطط من البداية') : L(`First planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`);
   $('#kpis').innerHTML = [
-    [L('Done so far', 'المنجز حتى الآن'), sarM(D.del), L(`of ${sarM(D.total)} in total`, `من ${sarM(D.total)} إجمالاً`)],
-    gain >= 500 ? [L('Since the last update', 'منذ التحديث السابق'), `+${sarM(gain)}`, L(`of work since ${fmtD(D.prev.dd)}`, `أعمال منذ ${fmtD(D.prev.dd)}`)]
-      : [L('Total value', 'القيمة الإجمالية'), sarM(D.total), L('Structural works', 'الأعمال الإنشائية')],
+    hasPrev ? [L('Since the last update', 'منذ التحديث السابق'), up > 0 ? `+${up}%` : pct > was + 0.05 ? '+<1%' : '0%', L(`up from ${pc(was)} on ${fmtD(D.prev.dd)}`, `ارتفاعًا من ${pc(was)} في ${fmtD(D.prev.dd)}`)]
+      : [L('Done so far', 'المنجز حتى الآن'), pc(pct), L('of the structural works', 'من الأعمال الإنشائية')],
+    [L('Milestones done', 'المراحل المنجزة'), L(`${nDone} of ${MS.length}`, `${nDone} من ${MS.length}`), onNow.length ? L(`Under way: ${onNow.map(msShort).join(', ')}`, `قيد التنفيذ: ${onNow.map(msShort).join('، ')}`) : ''],
     [L('Handover', 'التسليم'), fmtD(D.finish, true), finSub],
   ].map(([k, v, sub]) => `<div class="kpi"><span class="kl">${esc(k)}</span><b>${esc(v)}</b><span class="ks">${esc(sub)}</span></div>`).join('');
   // what is new at this update: the work finished since the last one, one plain line per milestone
@@ -1093,11 +1265,11 @@ function renderMilestones() {
   $('#ms').innerHTML = MS.map(m => {
     const open = S.open === m.k, ph = photosOf(m.k);
     return `<li style="--c:var(${m.c});--ct:var(${m.c}t)"><button class="mrow" type="button" data-ms="${m.k}" aria-expanded="${open}">
-      ${badge(m)}<span class="nm">${esc(msName(m))}</span><span class="v">${esc(sar(m.cost))}</span>
-      <span class="sub"><span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">${chip(m)}<span>${esc(msWhen(m))}</span></span><span style="display:inline-flex;gap:10px;align-items:center">${ph.length ? `<span class="cam">${ICON.cam}${ph.length}</span>` : ''}<span class="p">${esc(pc(m.pct))}</span></span></span>
+      ${badge(m)}<span class="nm">${esc(msName(m))}</span><span class="v">${esc(pc(m.pct))}</span>
+      <span class="sub"><span style="display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap">${chip(m)}<span>${esc(msWhen(m))}</span></span><span style="display:inline-flex;gap:10px;align-items:center">${ph.length ? `<span class="cam">${ICON.cam}${ph.length}</span>` : ''}</span></span>
       <span class="mb"><i style="width:${clamp(m.pct, 0, 100)}%"></i></span></button>${open ? msDetail(m) : ''}</li>`;
   }).join('');
-  $('#msTot').innerHTML = `<span>${esc(L('Total, the whole plan', 'الإجمالي، كامل البرنامج'))}</span><span class="mono">${esc(sar(D.total))}</span>`;
+  $('#msTot').innerHTML = `<span>${esc(L('Overall progress', 'نسبة الإنجاز الإجمالية'))}</span><span class="mono">${esc(pc(100 * D.del / D.total))}</span>`;
   $$('#ms .mrow').forEach(b => b.addEventListener('click', () => toggleMilestone(b.dataset.ms)));
   $$('#ms [data-play]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); playMilestone(b.dataset.play); }));
   $$('#ms .photos button[data-ph]').forEach(b => b.addEventListener('click', () => openPhotos(b.dataset.k, +b.dataset.ph)));
@@ -1117,11 +1289,9 @@ function msDates(m) { // the dates a client follows: the start, the last concret
 }
 function msDetail(m) {
   const ph = photosOf(m.k);
-  const facts = [[L('Value', 'القيمة'), sar(m.cost)], [L('Done', 'المنجز'), sar(m.del)], [L('Complete', 'نسبة الإنجاز'), pc(m.pct)]];
   const playable = m.model || m.k === 'S';
   return `<div class="mdet"><p>${esc(msNote(m))}</p>
     ${msDates(m)}
-    <div class="facts">${facts.map(([k, v]) => `<div>${esc(k)}<b>${esc(v)}</b></div>`).join('')}</div>
     ${ph.length ? `<div><div class="eyebrow" style="margin-bottom:6px">${esc(L('Site photos', 'صور الموقع'))}</div><div class="photos">${ph.slice(0, ph.length > 6 ? 5 : 6).map((p, i) => `<button type="button" data-k="${m.k}" data-ph="${i}" style="background-image:url('${esc(p.thumb || p.file)}')" aria-label="${esc(photoCap(p))}"><span>${esc(fmtD(p.t, true))}</span></button>`).join('')}${ph.length > 6 ? `<button type="button" class="more" data-k="${m.k}" data-ph="5">+${ph.length - 5}</button>` : ''}</div></div>` : ''}
     ${playable ? `<div class="btns"><button class="btn pri" type="button" data-play="${m.k}">${ICON.play}${esc(L('Watch it being built', 'شاهد مراحل التنفيذ'))}</button></div>` : ''}</div>`;
 }
@@ -1185,51 +1355,11 @@ function highlight(g) {
 }
 function clearHighlight() { S.hl = null; S.hlKey = null; S.hlLabel = ''; paint(); renderStamp(); renderNextPressed(); }
 const renderNextPressed = () => $$('#next [data-nx]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.nx === S.hlKey)));
-function renderCurve() {
-  const box = $('#curve'), W = 360, H = 176, pl = 44, pr = 12, pt = 14, pb = 22;
-  const t0 = D.T0, t1 = D.T1, x = t => pl + (t - t0) / (t1 - t0) * (W - pl - pr), y = v => pt + (1 - v / D.total) * (H - pt - pb);
-  const pts = []; for (let t = t0; t < t1; t += 7 * DAY) pts.push(t); pts.push(t1);
-  if (!pts.includes(D.dd)) { pts.push(D.dd); pts.sort((a, b) => a - b); }
-  const act = pts.filter(t => t <= D.dd), fc = pts.filter(t => t >= D.dd);
-  const val = t => valueSum(D.acts, t), pln = t => planSum(D.acts, t);
-  const path = (list, f) => list.map((t, i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)},${y(f(t)).toFixed(1)}`).join('');
-  const grid = [0, 0.5e6, 1e6, 1.5e6, 2e6].filter(v => v <= D.total * 1.02);
-  const months = []; { const d = new Date(t0); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1); for (let t = d.getTime(); t < t1; ) { months.push(t); const n = new Date(t); n.setUTCMonth(n.getUTCMonth() + 1); t = n.getTime(); } }
-  const vd = val(D.dd);
-  box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(L('Value delivered over time', 'قيمة الأعمال المنجزة عبر الزمن'))}">
-    ${grid.map(v => `<line class="gl${v ? '' : ' base'}" x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}"/><text class="yl" x="${pl - 6}" y="${y(v) + 3.5}">${v ? (v / 1e6).toFixed(1) + 'M' : '0'}</text>`).join('')}
-    ${months.map((t, i) => (i % (months.length > 7 ? 2 : 1) ? '' : `<text class="xl" x="${x(t)}" y="${H - 6}" text-anchor="middle">${esc(fmtMon(t))}</text>`)).join('')}
-    <path class="area" d="${path(act, val)}L${x(D.dd)},${y(0)}L${x(act[0])},${y(0)}Z"/>
-    <path class="pl" d="${path(pts, pln)}"/>
-    <path class="fc" d="${path(fc, val)}"/>
-    <path class="al" d="${path(act, val)}"/>
-    <line class="dd" x1="${x(D.dd)}" x2="${x(D.dd)}" y1="${pt - 4}" y2="${y(0)}"/>
-    <circle class="dot pl" cx="${x(D.dd)}" cy="${y(pln(D.dd))}" r="4"/>
-    <circle class="dot" cx="${x(D.dd)}" cy="${y(vd)}" r="4.5"/>
-    <text class="lab" x="${x(D.dd) - 8}" y="${y(vd) - 9}" text-anchor="end">${esc(sarM(vd))}</text>
-    <text class="lab mute" x="${W - pr}" y="${y(D.total) - 6}" text-anchor="end">${esc(sarM(D.total))}</text>
-    <line class="hx" x1="0" x2="0" y1="${pt}" y2="${y(0)}" visibility="hidden"/>
-    <rect class="hit" x="${pl}" y="${pt}" width="${W - pl - pr}" height="${H - pt - pb}"/></svg><div class="tip" hidden></div>`;
-  const svg = box.querySelector('svg'), hx = svg.querySelector('.hx'), tip = box.querySelector('.tip');
-  const move = e => {
-    const r = svg.getBoundingClientRect(), sx = (e.clientX - r.left) / r.width * W;
-    const t = clamp(Math.round((t0 + (sx - pl) / (W - pl - pr) * (t1 - t0)) / DAY) * DAY, t0, t1);
-    hx.setAttribute('x1', x(t)); hx.setAttribute('x2', x(t)); hx.setAttribute('visibility', 'visible');
-    const a = val(t), p = pln(t);
-    tip.innerHTML = `<b>${esc(fmtD(t, true))}</b><span><i></i>${esc(t <= D.dd ? L('Delivered', 'المنجز') : L('Forecast', 'المتوقع'))}<span class="mono">${esc(sarM(a))}</span></span><span><i class="pl"></i>${esc(L('Programme', 'البرنامج الزمني'))}<span class="mono">${esc(sarM(p))}</span></span>`;
-    tip.hidden = false;
-    const px = x(t) / W * r.width, w = tip.offsetWidth;
-    tip.style.left = `${clamp(px + 12, 0, r.width - w)}px`; tip.style.top = '0px';
-    if (px + 12 + w > r.width) tip.style.left = `${Math.max(0, px - w - 12)}px`;
-  };
-  svg.querySelector('.hit').addEventListener('pointermove', move);
-  svg.querySelector('.hit').addEventListener('pointerleave', () => { hx.setAttribute('visibility', 'hidden'); tip.hidden = true; });
-}
 function renderFoot() {
   const url = location.origin + location.pathname;
   $('#foot').textContent = L(
-    `Figures from the project plan${REL ? `, update ${REL.no}` : ''}, progress at ${fmtD(D.dd, true)}. Each milestone's value is its total in the plan. The 3D shows the same progress; the site set-up, machines and people on it are for illustration.`,
-    `الأرقام من الخطة الزمنية للمشروع${REL ? `، التحديث ${REL.no}` : ''}، الإنجاز حتى ${fmtD(D.dd, true)}. قيمة كل مرحلة هي إجماليها في الخطة. النموذج ثلاثي الأبعاد يعرض الإنجاز نفسه، وتجهيزات الموقع والمعدات والعمال عليه للتوضيح فقط.`);
+    `Figures from the project plan${REL ? `, update ${REL.no}` : ''}, progress at ${fmtD(D.dd, true)}. Each percentage counts every piece of work by its share of the whole plan. The 3D shows the same progress; the site set-up, machines and people on it are for illustration.`,
+    `الأرقام من الخطة الزمنية للمشروع${REL ? `، التحديث ${REL.no}` : ''}، الإنجاز حتى ${fmtD(D.dd, true)}. تُحتسب كل نسبة بوزن كل عمل حسب حصته من الخطة كاملة. النموذج ثلاثي الأبعاد يعرض الإنجاز نفسه، وتجهيزات الموقع والمعدات والعمال عليه للتوضيح فقط.`);
   $('#foot').insertAdjacentHTML('beforeend', `<span class="purl">${esc(L('Live page', 'الصفحة المباشرة'))}: <span dir="ltr">${esc(url)}</span></span>`);
 }
 function preparePrint() { // the printed page gets a still of the model (a WebGL canvas does not print) and the key under it
@@ -1247,11 +1377,15 @@ function preparePrint() { // the printed page gets a still of the model (a WebGL
 function renderStamp() {
   const st = $('#stamp'); if (!D) return;
   if (S.final) {
-    const n = RENDERS.length, shown = n > 5 ? 4 : n;
-    const strip = n ? `<div class="rnd"><span>${esc(L('Inside and out, from the design', 'من الداخل والخارج، من التصميم'))}</span><div>${RENDERS.slice(0, shown).map((r, i) => `<button type="button" data-i="${i}" style="background-image:url('${r.thumb}')" aria-label="${esc(renderName(r))}" title="${esc(renderName(r))}"></button>`).join('')}${n > shown ? `<button type="button" class="more" dir="ltr" data-i="${shown}" aria-label="${esc(L(`All ${n} pictures`, `كل الصور (${n})`))}">+${n - shown}</button>` : ''}</div></div>` : '';
-    st.innerHTML = `<span class="ey">${esc(L('Final look', 'الشكل النهائي'))}</span><b>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</b><span class="s2">${esc(L('From the architectural design. Materials and colours may still change.', 'من التصميم المعماري. قد تتغير المواد والألوان.'))}</span><div class="frow">${strip}<button class="x" type="button">${esc(L('Back to progress', 'العودة إلى الإنجاز'))}</button></div>`;
-    st.querySelector('.x').onclick = () => exitFinal();
-    st.querySelectorAll('.rnd button').forEach(b => { b.onclick = () => openList(RENDERS, +b.dataset.i); });
+    const lv = S.floor ? levelOf(S.floor) : null;
+    const seen = new Set(), list = lv ? ROOMS.rooms.filter(r => r.k === lv.k).flatMap(r => roomPics(r)).filter(p => !seen.has(p.f) && seen.add(p.f)) : RENDERS;
+    const n = list.length, shown = n > 5 ? 4 : n;
+    const strip = n ? `<div class="rnd"><span>${esc(lv ? L('Pictures of this floor, from the design', 'صور هذا الدور، من التصميم') : L('Inside and out, from the design', 'من الداخل والخارج، من التصميم'))}</span><div>${list.slice(0, shown).map((r, i) => `<button type="button" data-i="${i}" style="background-image:url('${r.thumb}')" aria-label="${esc(renderName(r))}" title="${esc(renderName(r))}"></button>`).join('')}${n > shown ? `<button type="button" class="more" dir="ltr" data-i="${shown}" aria-label="${esc(L(`All ${n} pictures`, `كل الصور (${n})`))}">+${n - shown}</button>` : ''}</div></div>` : '';
+    const head = lv ? [`${L('Final look', 'الشكل النهائي')} · ${L('Inside', 'من الداخل')}`, L(lv.en, lv.ar), L('Tap a room with a camera to see its pictures.', 'اضغط على غرفة عليها كاميرا لعرض صورها.')]
+      : [L('Final look', 'الشكل النهائي'), L('Your villa when it is finished', 'فيلتك عند اكتمالها'), L('From the architectural design. Materials and colours may still change.', 'من التصميم المعماري. قد تتغير المواد والألوان.')];
+    st.innerHTML = `<span class="ey">${esc(head[0])}</span><b>${esc(head[1])}</b><span class="s2">${esc(head[2])}</span><div class="frow">${strip}<button class="x" type="button">${esc(lv ? L('Whole villa', 'الفيلا كاملة') : L('Back to progress', 'العودة إلى الإنجاز'))}</button></div>`;
+    st.querySelector('.x').onclick = () => (lv ? setFloor(null) : exitFinal());
+    st.querySelectorAll('.rnd button').forEach(b => { b.onclick = () => openList(list, +b.dataset.i); });
     return;
   }
   const t = S.t ?? D.dd, fm = S.focus ? MSK[S.focus] : null;
@@ -1286,7 +1420,7 @@ function nowText(t) { // what is happening on site on day t: [headline, second l
   if (t >= D.structFinish + DAY) return [L('Structure complete', 'اكتمل الهيكل'), ''];
   return [L('The structure so far', 'الهيكل حتى الآن'), ''];
 }
-function renderPanel() { renderHeader(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); } // the value curve is left out for the client
+function renderPanel() { renderHeader(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); }
 
 /* ---------- milestones on the model ---------- */
 function toggleMilestone(k) {
@@ -1340,7 +1474,7 @@ function updateTimeline() {
   $('#tlDate').innerHTML = `${esc(fmtD(t, true))}<small>${esc(tag)}</small>`;
   const v = valueSum(D.acts, t);
   $('#tlValL').textContent = t <= D.dd ? L('Done by then', 'المنجز حتى ذلك التاريخ') : L('Planned by then', 'المخطط حتى ذلك التاريخ');
-  $('#tlVal').innerHTML = `${esc(sarM(v))}<small>${esc(pc(100 * v / D.total))}</small>`;
+  $('#tlVal').textContent = pc(100 * v / D.total);
   $('#playIco').innerHTML = S.playing ? '<path d="M3 1.5h3v11H3zM8 1.5h3v11H8z"/>' : '<path d="M3 1.5l9 5.5-9 5.5z"/>';
   $('#bPlay').setAttribute('aria-label', S.playing ? L('Pause', 'إيقاف مؤقت') : L('Play', 'تشغيل'));
 }
@@ -1375,15 +1509,15 @@ function buildSteps() {
   const steps = [{
     k: 'intro', c: '--accent', ey: L(`Progress update · ${fmtD(D.dd, true)}`, `تحديث الإنجاز · ${fmtD(D.dd, true)}`),
     title: L('Al-Furaih Villa', 'فيلا الفريح'),
-    text: L(`<b>${pc(pct)} of the structural works done</b>, worth ${sar(D.del)} of ${sar(D.total)}. Handover is planned for <b>${fmtD(D.finish, true)}</b>${early ? ` (first planned for ${fmtD(D.bl, true)})` : ''}.`,
-      `<b>${pc(pct)} من الأعمال الإنشائية مُنجزة</b> بقيمة ${sar(D.del)} من ${sar(D.total)}. التسليم المتوقع في <b>${fmtD(D.finish, true)}</b>${early ? ` (الموعد الأول ${fmtD(D.bl, true)})` : ''}.`),
-    figs: [fig(L('Total value', 'القيمة الإجمالية'), sarM(D.total)), fig(L('Done', 'المنجز'), sarM(D.del)), fig(L('Handover', 'التسليم'), fmtD(D.finish, true))],
+    text: L(`<b>${pc(pct)} of the structural works done</b>. Handover is planned for <b>${fmtD(D.finish, true)}</b>${early ? ` (first planned for ${fmtD(D.bl, true)})` : ''}.`,
+      `<b>${pc(pct)} من الأعمال الإنشائية مُنجزة</b>. التسليم المتوقع في <b>${fmtD(D.finish, true)}</b>${early ? ` (الموعد الأول ${fmtD(D.bl, true)})` : ''}.`),
+    figs: [fig(L('Done', 'المنجز'), pc(pct)), fig(L('Milestones done', 'المراحل المنجزة'), L(`${MS.filter(m => m.st === 'done').length} of ${MS.length}`, `${MS.filter(m => m.st === 'done').length} من ${MS.length}`)), fig(L('Handover', 'التسليم'), fmtD(D.finish, true))],
     t: D.dd, focus: null, view: 'all',
   }];
   for (const m of MS) {
     const s = { k: m.k, c: m.c, ey: `${m.n ? L(`Milestone ${m.n} of 5`, `المرحلة ${m.n} من 5`) : m.k === 'S' ? L('Before the structure', 'قبل الهيكل') : L('After the structure', 'بعد الهيكل')} · ${L(...CHIP[chipKey(m)])}`,
       title: msName(m), text: esc(msNote(m)), photos: photosOf(m.k),
-      figs: [fig(L('Value', 'القيمة'), sar(m.cost)), fig(L('Complete', 'نسبة الإنجاز'), pc(m.pct)), fig(m.st === 'done' ? L('Finished', 'اكتمل') : L('Finishes', 'ينتهي'), fmtD(m.f, true))],
+      figs: [fig(L('Complete', 'نسبة الإنجاز'), pc(m.pct)), ...(m.k === 'H' ? [] : [fig(m.s <= D.dd ? L('Started', 'البداية') : L('Starts', 'تبدأ'), fmtD(m.s, true))]), fig(m.st === 'done' ? L('Finished', 'اكتمل') : L('Finishes', 'ينتهي'), fmtD(m.f, true))],
       t: D.dd, focus: m.model ? m.k : null };
     if (m.k === 'S') { s.t = exc ? Math.round((exc.s + (exc.f - exc.s) * 0.55) / DAY) * DAY : D.dd; s.view = 'S'; s.bare = true; s.ey = L('Before the structure · Done', 'قبل الهيكل · مُنجز'); }
     if (m.k === 'H') {
@@ -1391,7 +1525,7 @@ function buildSteps() {
       if (m.st !== 'done' && D.rev) s.text += ` ${esc(revNote())}`;
       if (m.st !== 'done') s.text += ` <b>${esc(L(`Last concrete pour ${fmtD(D.lastPour)}, structure finished ${fmtD(D.structFinish)}, handover ${fmtD(m.f, true)}.`, `آخر صبة ${fmtD(D.lastPour)}، واكتمال الهيكل ${fmtD(D.structFinish)}، والتسليم ${fmtD(m.f, true)}.`))}</b>`;
     }
-    if (m.model && m.pour != null && m.st !== 'done') s.figs.splice(2, 0, fig(m.poured ? L('Concrete finished', 'اكتمل الصب') : L('Last concrete pour', 'آخر صبة خرسانة'), fmtD(m.pour, true)));
+    if (m.model && m.pour != null && m.st !== 'done') s.figs.splice(s.figs.length - 1, 0, fig(m.poured ? L('Concrete finished', 'اكتمل الصب') : L('Last concrete pour', 'آخر صبة خرسانة'), fmtD(m.pour, true)));
     steps.push(s);
     if (m.k === '5') {
       const lines = nextPlain(), els = elsOf(lines.flatMap(g => g.acts));
@@ -1578,6 +1712,8 @@ function setLang(l) {
   LANG = l; store.set('furClient.lang', l); applyLang();
   if (D) { renderPanel(); renderTimeline(); updateTimeline(); renderCard(); }
   if ($('#pins')) $('#pins').innerHTML = '';
+  if (S.floor) buildRooms(levelOf(S.floor));
+  if (FIN && ROOMS) renderFloors();
   if (S.present >= 0) { STEPS = buildSteps(); showStep(S.present); }
   if (three) { resize(); three.need = true; }
   saveHash();
@@ -1599,7 +1735,7 @@ function bind() {
   $('#bPresent').onclick = () => (S.present >= 0 ? exitPresent() : enterPresent());
   $('#bLive').onclick = () => { S.live = !S.live; renderLive(); if (three) three.need = true; };
   $$('#colSeg button').forEach(b => b.onclick = () => { S.col = b.dataset.col; $$('#colSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); paint(); renderStamp(); saveHash(); });
-  $('#bReset').onclick = () => { if (S.final) { const v = finalView(); moveCamera(v.pos, v.target); return; } stopPlay(); S.hl = null; S.hlKey = null; S.focus = null; S.open = null; select(-1); setT(D.dd, { force: true }); renderMilestones(); renderNextPressed(); renderStamp(); fitView(); };
+  $('#bReset').onclick = () => { if (S.final) { const v = S.floor ? floorView(levelOf(S.floor)) : finalView(); moveCamera(v.pos, v.target); return; } stopPlay(); S.hl = null; S.hlKey = null; S.focus = null; S.open = null; select(-1); setT(D.dd, { force: true }); renderMilestones(); renderNextPressed(); renderStamp(); fitView(); };
   $('#bShare').onclick = async () => {
     saveHash();
     if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: document.title, url: location.href }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -1631,7 +1767,7 @@ function bind() {
       else if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); AR() && e.key === 'ArrowLeft' ? $('#pNext').click() : showStep(S.present - 1); }
       return;
     }
-    if (e.key === 'Escape') { if (S.final) exitFinal(); else if (S.sel >= 0) select(-1); else if (S.hl) clearHighlight(); else if (S.focus) focusMilestone(null, true); }
+    if (e.key === 'Escape') { if (S.floor) setFloor(null); else if (S.final) exitFinal(); else if (S.sel >= 0) select(-1); else if (S.hl) clearHighlight(); else if (S.focus) focusMilestone(null, true); }
   });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && S.present >= 0) { /* presenter left full screen: keep the story */ } setTimeout(resize, 60); });
 }
@@ -1647,6 +1783,7 @@ async function loadRelease() { // the client update to show: the latest, or the 
   if (typeof j.finalLook === 'string' && /^[\w.-]+$/.test(j.finalLook)) FILES.arc = `data/${j.finalLook}`; // the architectural model (private: published only with the client's code)
   if (typeof j.siteContext === 'string' && /^[\w.-]+$/.test(j.siteContext)) FILES.context = `data/${j.siteContext}`; // the surroundings (private, the same way)
   if (typeof j.renders === 'string' && /^[\w.-]+$/.test(j.renders)) FILES.renders = `data/${j.renders}`; // the design's pictures (private, the same way)
+  if (typeof j.rooms === 'string' && /^[\w.-]+$/.test(j.rooms)) FILES.rooms = `data/${j.rooms}`; // the villa's rooms, floor by floor (private, the same way)
   const want = +hashArgs().get('r'), rel = RELS.find(x => x.no === want) || RELS[RELS.length - 1];
   const f = await fetch(`data/${rel.file}`, { cache: 'no-store' });
   if (!f.ok) throw new Error(`${rel.file} (${f.status})`);
@@ -1702,6 +1839,6 @@ async function main() {
     $('#msg').innerHTML = `<p><b>${esc(L('The 3D model could not be shown', 'تعذّر عرض النموذج ثلاثي الأبعاد'))}</b>${esc(String(e.message || e))}</p>`;
     console.error(e);
   }
-  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal };
+  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, rooms: () => ROOMS, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal, setFloor, openRoom };
 }
 main();

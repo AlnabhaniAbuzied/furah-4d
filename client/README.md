@@ -4,10 +4,10 @@ Public page for the client: https://alnabhaniabuzied.github.io/furah-4d/client/
 
 Written for a client without an engineering background, in plain words. The first screen answers three questions:
 how far along the structural works are, when the handover is (and the date first planned), and what is new since
-the last update, with that update's site photos. Then each milestone with its total, dates and photos, the next
+the last update, with that update's site photos. Then each milestone with its % done, dates and photos, the next
 2 weeks in plain words (one line per floor: work starts, concrete pours, finish), past updates as reports, and the
-3D model on its building site. Totals only: no BOQ lines, no activity costs, no Gantt chart and none of the team's
-internal checks. English and Arabic, dark and light, desktop and phone, a Present mode, and a two-page printed report
+3D model on its building site. Percentages only: no money (values, costs or BOQ lines), no Gantt chart and none of
+the team's internal checks. English and Arabic, dark and light, desktop and phone, a Present mode, and a two-page printed report
 (Print, or Ctrl+P, then Save as PDF) with a still of the model as it is on screen.
 
 ## Client updates (releases)
@@ -15,8 +15,8 @@ The client sees a new update only when one is released, every 2 or 4 weeks, whil
 `programme.json` every week. A release is a snapshot in `data/`:
 - `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`). The page shows the latest;
   `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
-- `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and value,
-  plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
+- `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
+  weight `w` (its share of the plan in points out of 100; no money in the client's files), plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
 - `data/model.json`: the releases' copy of `../model.json`, cut down to what the page reads (no project number, file names, family names or BOQ codes).
 
 Make one from the repo root with `python3 -I client/tools/release.py --weeks 2` (or `--weeks 4`): it takes the team's
@@ -33,7 +33,7 @@ With no `data/releases.json` the page falls back to the team's files below.
   The roof hordi blocks (`RF/BLK`) follow `SP.RF.21` once the programme has it (plan revision 4), else `SP.RF.13`.
 - `photos.json`: site photos per milestone (see below).
 
-## The seven parts (the whole programme, SAR 1,974,341)
+## The seven parts (the whole programme)
 - Site set-up, design and procurement: mobilisation, shop drawings and procurement.
 - 1 Basement, foundations and walls: substructure (SB, from the excavation on) and the basement (SP.B1).
 - 2 Ground floor frame: SP.GF. 3 First floor frame: SP.1ST. 4 Second floor frame: SP.2ND. 5 Roof: SP.RF.
@@ -43,9 +43,10 @@ Activities are counted into a part by the start of their id, so an activity adde
 part by itself. "Since last update" compares with `programme-prev.json`; an activity that file does not have yet is
 placed by its own dates, so work finished long ago and only now given an activity is not listed as newly finished.
 
-A part's total is the sum of its activities' budgeted cost. "Delivered" is each activity's cost times its % complete
-at the data date; after the data date the rest is spread over the forecast dates. The plan line is the issued
-programme of 26 Nov 2026.
+No money on the page (Nabhani, 13 Dec 2026): percentages only. Each activity counts by its weight, its share of the
+plan's budgeted cost (in a release the share itself, `w`, out of 100). A part's % is the weighted % complete of its
+activities at the data date; after the data date the rest is spread over the forecast dates. "Since the last update"
+is the difference between the two updates' whole percentages, as the client saw them.
 
 ## Dates in a milestone
 Opened, a milestone shows the dates a client follows: its start, its last concrete pour and its finish (for a floor,
@@ -104,6 +105,16 @@ The approved renders (outside and inside) come from a private list, `renders.jso
   the update, a few rooms, the progress figure over the villa at dusk; Skip or Esc ends it. Then the structure builds up
   from the first day to the progress date (3.5 s). Reduced motion keeps the pictures still.
 - in the Final look, a strip of the pictures that opens them full screen, marked "From the design, not a photo".
+
+## Inside, floor by floor
+In the Final look, "Inside" lists the floors (on a phone, one row at the bottom). A floor cuts the villa 1.3 m above
+it, as in a plan: the cut walls and the structure show dark, the floors in their finishes (stone, parquet, epoxy),
+the earth round the basement dark too. Its rooms are named on the model (a label where it fits; pointing at a room
+names it), and a room with a camera opens the design's pictures of it; a room with none says so. "Whole villa"
+(or Esc) goes back. The rooms come from a private file, `rooms.json` (per floor its name and cut height; per room
+its plain name in English and Arabic, kind, area, floor height, outline and label point in model metres, and the
+pictures of it by their `renders.json` names), named by `data/releases.json` as `"rooms": "<file>"`; private like
+the design. Its builder is kept with the project files (it reads the rooms exported read only from the ARC link).
 
 ## Site photos
 Put the pictures in `photos/` and list them in `photos.json`:
