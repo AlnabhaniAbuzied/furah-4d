@@ -665,11 +665,124 @@ body.final .stamp .frow{margin-top:2px}
   .rp h1{font-size:25px}
 }
 @media print{
-  .views{overflow:visible !important;display:block !important}
+  .views{overflow:visible !important;display:block !important;padding-bottom:0 !important}
   .view{display:none !important}
   .v-site{display:block !important;height:auto !important}
+  /* an A4 sheet is narrower than 900 px, so the phone layout's room under the last section (for its bottom bar) would add an empty last page */
+  .app{padding-bottom:0 !important}
+  .panel > .foot{margin-bottom:0 !important}
   .tabs,.oldrel{display:none !important}
   .sec-ph{display:none !important}
+}
+/* ---------- the picture report (13 Dec 2026): the update on wide pages of 1280 x 720 px, one after another on screen
+   (each scaled to the window by --prz) and one to a sheet in print or PDF. Paper: black, white and the brand greys,
+   the yellow as the one accent, solid panels and tags over the pictures (no gradients). ---------- */
+.rp-note{margin:-8px 0 0;font-size:13px;color:var(--mute);line-height:1.5;max-width:640px}
+.picrep{position:fixed;inset:0;z-index:42;overflow:auto;overscroll-behavior:contain;background:#4B4B4C;color:#000;color-scheme:light}
+.pr-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 16px;background:#000;color:#fff}
+.pr-bar > b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr-bar > span{margin-inline-end:auto;font:500 12.5px var(--mono);color:#AFB0B4;white-space:nowrap;flex:none}
+.pr-bar button{flex:none;min-height:36px;padding:6px 14px;border:1px solid rgb(255 255 255 / .78);background:transparent;color:#fff;border-radius:2px;font-size:13.5px;font-weight:500;cursor:pointer;white-space:nowrap}
+.pr-bar button:hover{background:#2C2A29}
+.pr-bar button.pri{background:#FBED9B;border-color:#FBED9B;color:#000}
+.pr-bar button.pri:hover{background:#FFF8AB}
+.pr-bar button:disabled{opacity:.5;cursor:default}
+.pr-bar button:focus-visible{outline:2px solid #AAC5E7;outline-offset:2px}
+.pr-turn{display:none;margin:0;padding:0 16px 9px;background:#000;color:#C9CACD;font-size:12.5px;text-align:center}
+@media (max-width:600px) and (orientation:portrait){.pr-turn{display:block}}
+@media (max-width:600px){ /* a narrow phone: the short title and the two buttons, whole */
+  .pr-bar{gap:8px;padding:8px 12px}
+  .pr-bar > b{font-size:14px;margin-inline-end:auto}
+  .pr-bar > span,.pr-bar .pr-wide{display:none}
+  .pr-bar button{padding:6px 11px;font-size:13px}
+}
+.pr-pages{display:flex;flex-direction:column;align-items:center;gap:18px;padding:18px 0 48px}
+.pr-wait{margin:22vh 0 0;color:#fff;font-size:15px}
+.pr-page{position:relative;flex:none;width:1280px;height:720px;zoom:var(--prz,1);overflow:hidden;background:#fff;color:#000;font:20px/1.45 var(--sans);box-shadow:0 2px 14px rgb(0 0 0 / .4);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.pr-page img{display:block}
+.pr-page h1,.pr-page h2,.pr-page p,.pr-page figure,.pr-page dl,.pr-page dd{margin:0}
+.pr-ey{display:block;font:600 14px/1.3 var(--mono);letter-spacing:.1em;text-transform:uppercase}
+:root[lang=ar] .pr-ey{letter-spacing:0;font:600 16px/1.4 var(--sans)}
+/* the cover: the report's name and the sentence on black, the newest photo whole, the three facts under it */
+.pr-cover{display:grid;grid-template-columns:400px minmax(0,1fr)}
+.pr-side{background:#000;color:#fff;padding:48px 44px 46px;display:flex;flex-direction:column;justify-content:space-between}
+.pr-logo{height:44px;width:auto;align-self:flex-start}
+.pr-side .pr-ey{color:#FBED9B}
+.pr-side h1{margin-top:14px;font-size:46px;line-height:1.08;font-weight:600;letter-spacing:-.02em}
+.pr-side p{margin-top:22px;font-size:22px;line-height:1.4;color:#E3E4E6;text-wrap:pretty}
+.pr-main{display:grid;grid-template-rows:495px minmax(0,1fr)}
+.pr-ph{background:#E3E4E6;overflow:hidden}
+.pr-ph img{width:100%;height:100%;object-fit:cover}
+.pr-under{padding:15px 44px 0;display:flex;flex-direction:column}
+.pr-capt{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:15px;line-height:1.4;color:#4B4B4C}
+.pr-capt b{color:#000;font-weight:600}
+.pr-capt i{font-style:normal;margin-inline-start:auto}
+.pr-facts{flex:1;display:grid;grid-template-columns:1.12fr .92fr 1.12fr;align-items:center}
+.pr-facts > div{padding-inline-end:14px}
+.pr-facts > div + div{border-inline-start:1px solid #C9CACD;padding-inline-start:24px}
+.pr-facts dt{font-size:15px;color:#4B4B4C;line-height:1.3}
+.pr-facts dd{margin-top:4px;font-size:34px;line-height:1.15;font-weight:600;letter-spacing:-.02em;white-space:nowrap}
+.pr-facts small{display:block;margin-top:4px;font-size:14px;color:#4B4B4C;line-height:1.35}
+/* the pages inside: a heading, the 3D pictures with their key, a few plain lines, the foot */
+.pr-in{padding:38px 56px 0;display:flex;flex-direction:column}
+.pr-hd .pr-ey{display:flex;align-items:center;gap:10px;color:#4B4B4C}
+.pr-hd .pr-ey::before{content:"";flex:none;width:14px;height:14px;background:#FBED9B;box-shadow:inset 0 0 0 1px #E0C23E}
+.pr-hd h2{margin-top:8px;font-size:42px;line-height:1.12;font-weight:600;letter-spacing:-.02em}
+:root[lang=ar] .pr-page h1,:root[lang=ar] .pr-page h2,:root[lang=ar] .pr-facts dd{letter-spacing:0;line-height:1.4}
+.pr-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:20px}
+.pr-shot{position:relative;aspect-ratio:716/424;background:#E3E4E6;overflow:hidden}
+.pr-shot img{width:100%;height:100%;object-fit:cover}
+.pr-shot figcaption{position:absolute;inset-inline-start:0;top:0;display:flex;gap:10px;align-items:baseline;padding:7px 14px 8px;background:#000;color:#fff;font-size:15px;line-height:1.3}
+.pr-shot figcaption b{font:600 15px/1.3 var(--mono)}
+.pr-shot.now figcaption{background:#FBED9B;color:#000}
+.pr-key{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:12px;font-size:15px;line-height:1.4;color:#4B4B4C}
+.pr-key span{display:inline-flex;align-items:center;gap:8px}
+.pr-key i{flex:none;width:14px;height:14px}
+.pr-key i.b{background:#C9CACD;box-shadow:inset 0 0 0 1px #95969A}
+.pr-key i.n{background:#E0C23E}
+.pr-key i.g{box-shadow:inset 0 0 0 1.5px #95969A}
+.pr-items{display:grid;gap:14px;margin-top:22px}
+.pr-items.row{grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:28px;margin-top:18px}
+.pr-items > div{border-inline-start:3px solid #000;padding-inline-start:14px}
+.pr-items b{display:block;font-size:19px;font-weight:600;line-height:1.35}
+.pr-items p{font-size:18px;line-height:1.4;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.pr-note{margin-top:20px !important;font-size:16px;line-height:1.45;color:#4B4B4C}
+.pr-split{flex:1;min-height:0;display:grid;grid-template-columns:412px minmax(0,1fr);gap:40px}
+.pr-txt{display:flex;flex-direction:column;min-height:0}
+.pr-pic{align-self:center;padding-bottom:10px}
+.pr-ft{margin-top:auto;flex:none;display:flex;align-items:center;gap:14px;height:46px;border-top:1px solid #C9CACD;font-size:13px;color:#4B4B4C}
+.pr-ft img{height:16px;width:auto;filter:invert(1)}
+.pr-ft span{margin-inline-end:auto}
+.pr-ft b{font:500 13px var(--mono);color:#000}
+/* a photo to a page, whole; and the finished villa */
+.pr-photo > img,.pr-villa > img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.pr-tag{position:absolute;inset-inline-start:0;bottom:40px;max-width:880px;display:grid;gap:3px;padding:12px 28px 14px;padding-inline-start:56px;background:#000;color:#fff}
+.pr-tag b{font:600 14px/1.3 var(--mono);letter-spacing:.06em;color:#FBED9B}
+:root[lang=ar] .pr-tag b{letter-spacing:0;font-size:15px}
+.pr-tag span{font-size:22px;line-height:1.35;font-weight:500}
+.pr-tag2{position:absolute;inset-inline-end:0;bottom:40px;display:flex;gap:14px;align-items:baseline;padding:8px 14px 9px;padding-inline-end:56px;background:#000;color:#fff;font-size:13px;line-height:1.3}
+.pr-tag2 b{font:500 13px/1.3 var(--mono)}
+.pr-panel{position:absolute;inset-inline-start:0;bottom:40px;width:580px;padding:26px 32px 28px;padding-inline-start:56px;background:#000;color:#fff}
+.pr-panel .pr-ey{color:#FBED9B}
+.pr-panel h2{margin-top:8px;font-size:38px;line-height:1.12;font-weight:600;letter-spacing:-.02em}
+.pr-panel p{margin-top:10px;font-size:15px;line-height:1.45;color:#C9CACD}
+.pr-qr{display:flex;align-items:center;gap:16px;padding:12px;padding-inline-end:20px;background:#fff;color:#000}
+.pr-qr svg{flex:none;display:block;width:124px;height:124px}
+.pr-qr > div{display:grid;gap:3px}
+.pr-qr b{font-size:17px;font-weight:600;line-height:1.3}
+.pr-qr span{font-size:14px;line-height:1.35;color:#4B4B4C}
+.pr-qr small{margin-top:5px;font:500 12px/1.4 var(--mono);color:#000;word-break:break-all;max-width:260px}
+.pr-villa .pr-qr{position:absolute;inset-inline-end:56px;bottom:40px}
+.pr-villa .pr-qr small{max-width:340px}
+.pr-txt .pr-qr{margin-top:auto;margin-bottom:22px;align-self:flex-start;border:1px solid #C9CACD}
+@media print{
+  html.picrep-on,html.picrep-on body{background:#fff !important}
+  html.picrep-on body > :not(.picrep){display:none !important}
+  html.picrep-on .picrep{position:static;overflow:visible;background:none}
+  html.picrep-on .pr-bar,html.picrep-on .pr-turn{display:none !important}
+  html.picrep-on .pr-pages{display:block;padding:0}
+  html.picrep-on .pr-page{zoom:1;box-shadow:none;break-after:page;break-inside:avoid}
+  html.picrep-on .pr-page:last-child{break-after:auto}
 }
 </style>
 </head>
@@ -803,9 +916,11 @@ body.final .stamp .frow{margin-top:2px}
       <p class="lede" data-t="repLede">Every update stays here as a report, to open again or to print.</p>
       <section class="sec-rep" id="secRep" hidden><ul class="reps" id="reps"></ul></section>
       <div class="rp-act">
-        <button type="button" class="btn pri" id="bPrint" data-t="printThis">Print this update</button>
+        <button type="button" class="btn pri" id="bPicRep" data-t="picRep">Picture report</button>
+        <button type="button" class="btn" id="bPrint" data-t="printThis">Print this update</button>
         <button type="button" class="btn" id="bShare" data-t="share">Share the link</button>
       </div>
+      <p class="rp-note" data-t="repNote">The picture report tells this update in pictures, on wide pages to read here or to save as a PDF. "Print this update" gives the figures on A4.</p>
       <div class="rp-opt"><span data-t="display">Display</span><button type="button" class="btn" id="bTheme2"></button></div>
       <p class="foot" id="rpFoot"></p>
     </div>
@@ -819,6 +934,7 @@ body.final .stamp .frow{margin-top:2px}
   <div class="ibar" id="inBar" aria-hidden="true"></div>
   <button type="button" class="iskip" id="inSkip">Skip</button>
 </div>
+<div class="picrep" id="picrep" hidden role="dialog" aria-modal="true"></div>
 <div class="lb" id="lb" hidden role="dialog" aria-modal="true">
   <figure><img id="lbImg" alt=""></figure>
   <div class="cap" id="lbCap"></div>

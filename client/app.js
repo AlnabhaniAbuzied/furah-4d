@@ -74,7 +74,9 @@ const T = {
   finalToday: ['Today', 'اليوم'], finalDone: ['Finished', 'بعد الاكتمال'],
   navToday: ['Today', 'اليوم'], navSite: ['Site', 'الموقع'], navVilla: ['Your villa', 'فيلتك'], navReports: ['Reports', 'التقارير'],
   phHead: ['Site photos', 'صور الموقع'], repLede: ['Every update stays here as a report, to open again or to print.', 'يبقى كل تحديث هنا تقريرًا يمكن فتحه من جديد أو طباعته.'],
-  printThis: ['Print this update', 'طباعة هذا التحديث'], display: ['Display', 'المظهر'], vl3dHead: ['From today to finished', 'من اليوم إلى الاكتمال'],
+  printThis: ['Print this update', 'طباعة هذا التحديث'], picRep: ['Picture report', 'التقرير المصوّر'],
+  repNote: ['The picture report tells this update in pictures, on wide pages to read here or to save as a PDF. "Print this update" gives the figures on A4.', 'يعرض التقرير المصوّر هذا التحديث بالصور، في صفحات عريضة تُقرأ هنا أو تُحفظ بصيغة PDF. أما «طباعة هذا التحديث» فتعطي الأرقام على ورق A4.'],
+  display: ['Display', 'المظهر'], vl3dHead: ['From today to finished', 'من اليوم إلى الاكتمال'],
   vl3dSub: ["Move the slider to watch the villa grow from today's structure. Choose a floor to look inside.", 'حرّك الشريط لمشاهدة الفيلا تكتمل انطلاقًا من هيكل اليوم. اختر دورًا لرؤيته من الداخل.'],
   vlWait: ['Loading the 3D…', 'جارٍ تحميل النموذج…'],
 };
@@ -376,12 +378,11 @@ function elemStates(w, valueOf) {
     return cur ? { s: 'prog', stage: cur.a.stage } : { s: 'none' };
   });
 }
-function statesAt(t) { // per element: built, prog (under way), next (starts within the look-ahead), later; null when not shown
+function statesBy(now, soon) { // per element: built, prog (under way), next (starts within the look-ahead), later; null when not shown. now: an activity's % done; soon: its % one look-ahead on (left out: nothing is "next")
   const out = new Array(M.els.length).fill(null);
-  const now = a => valueAt(a, t), soon = a => valueAt(a, t + NEXT_WEEKS * 7 * DAY);
   for (const w of Object.values(WORK)) {
     if (!w.els.length) continue;
-    const st = elemStates(w, now), nx = elemStates(w, soon);
+    const st = elemStates(w, now), nx = soon ? elemStates(w, soon) : null;
     w.els.forEach((n, j) => {
       const s = st ? st[j].s : 'none';
       out[n] = s === 'built' ? 'built' : s === 'prog' ? 'prog' : nx && nx[j].s !== 'none' ? 'next' : 'later';
@@ -389,6 +390,7 @@ function statesAt(t) { // per element: built, prog (under way), next (starts wit
   }
   return out;
 }
+function statesAt(t) { return statesBy(a => valueAt(a, t), a => valueAt(a, t + NEXT_WEEKS * 7 * DAY)); } // on day t, from the programme
 function freshAt(t) { // per element, 1 while it was not yet built one update earlier: what the model shows as new. At the progress date that is the last update's own progress; on any other day, the plan one look-ahead before it
   const at = t === D.dd && D.prev && D.prev.dd != null && D.prev.dd < D.dd ? a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd) : a => valueAt(a, t - NEXT_WEEKS * 7 * DAY);
   const out = new Uint8Array(M.els.length);
@@ -407,7 +409,7 @@ function elemWhen(n) { // the day an element starts and the day it is built, fro
 }
 
 /* ---------- state ---------- */
-const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0, final: false, reveal: 1, floor: null, hoverRoom: null };
+const S = { t: null, focus: null, open: null, col: 'progress', hl: null, hlLabel: '', hlKey: null, sel: -1, live: true, playing: false, playTo: null, states: null, present: -1, propsOn: 0, final: false, reveal: 1, floor: null, hoverRoom: null, shot: null }; // shot: while a still is drawn off the page, its own states ({ states, plain })
 let three = null, site = null, PHOTOS = [], FIN = null, CTX = null, RENDERS = [], RINTRO = []; // FIN: the Final look (final.js), once data/arc.json is there; CTX: the surroundings; RENDERS: the design's pictures
 const VIEWS = ['today', 'site', 'villa', 'reports'], PHONE = matchMedia('(max-width:900px)'); // PHONE: the one-column layout (a phone, a tablet held upright)
 let VIEW = (() => { const h = hashArgs(), v = h.get('v'); return VIEWS.includes(v) ? v : h.get('m') || h.get('t') ? 'site' : 'today'; })(); // the place shown; a link to a milestone or a date opens Site
@@ -541,15 +543,19 @@ async function buildEdges() {
   three.scene.add(edges);
   Object.assign(three, { edges, eGeo, eIdx, edgeRange });
   paint();
-  three.ready = true; takeShots();
+  three.ready = true; ready3d(true); takeShots();
+}
+const SKIES = {};
+function sceneTheme(dark) { // the sky, the haze and the light of the scene, by day or by night
+  three.dark = dark;
+  three.scene.background = SKIES[dark] || (SKIES[dark] = skyTexture(dark));
+  three.scene.fog = new THREE.Fog(dark ? 0x2C2A29 : 0xEEEDDC, 110, 330);
+  three.hemi.intensity = dark ? 1.65 : 2.0; three.sun.intensity = dark ? 1.35 : 1.65;
 }
 function applyTheme3D() {
   if (!three) return;
   const dark = THEME === 'dark';
-  three.dark = dark;
-  three.scene.background = skyTexture(dark);
-  three.scene.fog = new THREE.Fog(dark ? 0x2C2A29 : 0xEEEDDC, 110, 330);
-  three.hemi.intensity = dark ? 1.65 : 2.0; three.sun.intensity = dark ? 1.35 : 1.65;
+  sceneTheme(dark);
   three.selMesh.material.color.set(dark ? 0xffffff : 0x111316);
   colorCache.clear();
   if (S.final) finalLights(true);
@@ -611,10 +617,11 @@ function paint() {
   if (S.final && FIN) { paintFinal(); return; }
   if (three.edges) three.edges.visible = true;
   three.finalN = -1;
-  const st = S.states = statesAt(S.t);
+  const shot = S.shot, plain = !!shot?.plain; // a still with states of its own; plain: what is built and what is not, nothing marked as new
+  const st = S.states = shot?.states || statesAt(S.t);
   const fm = S.focus && MSK[S.focus].model ? MSK[S.focus] : null;
   const hue = S.col === 'milestone';
-  const fresh = S.fresh = !S.hl && !hue ? freshAt(S.t) : null;
+  const fresh = S.fresh = !S.hl && !hue && !plain ? freshAt(S.t) : null;
   const cols = three.colors, layers = [three.solid, three.next, three.ctx, three.ghost];
   for (const l of layers) l.n = 0;
   const shown = new Int8Array(M.els.length).fill(-1);
@@ -633,8 +640,8 @@ function paint() {
     } else if (hue) {
       c = msCol(m.n); li = s === 'built' || s === 'prog' ? 0 : 3;
     } else { // three states: built, new (built since the last update, or under way), still to come
-      if (s === 'built') { c = fresh[e.n] ? KEY.prog() : KEY.built(); li = 0; }
-      else if (s === 'prog') { c = KEY.prog(); li = 0; }
+      if (s === 'built') { c = fresh?.[e.n] ? KEY.prog() : KEY.built(); li = 0; }
+      else if (s === 'prog' && !plain) { c = KEY.prog(); li = 0; }
       else { c = KEY.ghost(); li = 3; }
     }
     for (let v = e.vo; v < e.vo + e.vn; v++) { cols[3 * v] = c.r; cols[3 * v + 1] = c.g; cols[3 * v + 2] = c.b; }
@@ -928,7 +935,7 @@ function finalView(aspect = three.camera.aspect, dist = $('#stage').clientWidth 
   return { pos: target.clone().add(dir.multiplyScalar(dist * narrow)), target };
 }
 function finalLights(on) { // a lower sun from the front left models the facade, as on the renders
-  const { sun, hemi } = three, dark = THEME === 'dark';
+  const { sun, hemi } = three, dark = three.dark;
   if (on) { sun.position.set(-34, 46, 44); sun.intensity = dark ? 1.35 : 1.55; hemi.intensity = dark ? 1.15 : 1.25; }
   else { sun.position.set(36, 64, 30); sun.intensity = dark ? 1.35 : 1.65; hemi.intensity = dark ? 1.65 : 2.0; }
 }
@@ -1354,21 +1361,21 @@ function highlight(g) {
 function clearHighlight() { S.hl = null; S.hlKey = null; S.hlLabel = ''; paint(); renderStamp(); renderNextPressed(); }
 const renderNextPressed = () => $$('#next [data-nx]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.nx === S.hlKey)));
 function renderFoot() {
-  const url = location.origin + location.pathname;
+  const url = liveLink();
   $('#foot').textContent = $('#rpFoot').textContent = L(
     `Figures from the project plan${REL ? `, update ${REL.no}` : ''}, progress at ${fmtD(D.dd, true)}. Each percentage counts every piece of work by its share of the whole plan. The 3D shows the same progress; the site set-up, machines and people on it are for illustration.`,
     `الأرقام من الخطة الزمنية للمشروع${REL ? `، التحديث ${REL.no}` : ''}، الإنجاز حتى ${fmtD(D.dd, true)}. تُحتسب كل نسبة بوزن كل عمل حسب حصته من الخطة كاملة. النموذج ثلاثي الأبعاد يعرض الإنجاز نفسه، وتجهيزات الموقع والمعدات والعمال عليه للتوضيح فقط.`);
   $('#foot').insertAdjacentHTML('beforeend', `<span class="purl">${esc(L('Live page', 'الصفحة المباشرة'))}: <span dir="ltr">${esc(url)}</span></span>`);
 }
 function preparePrint() { // the printed page gets a still of the model (a WebGL canvas does not print) and the key under it
-  if (!three || !M) return;
+  if (!three || !M || PICREP) return; // the picture report brings its own pictures
   if (S.final) exitFinal(false); // the report shows the progress
   const { renderer, camera, scene } = three, pc = $('#pc'), src = renderer.domElement;
   renderer.setSize(1500, 640, false); camera.clearViewOffset(); camera.aspect = 1500 / 640; camera.updateProjectionMatrix();
   let cam = camera;
   if (VIEW !== 'site') { // printed from another place: the reader has set no view of their own, so the structure is shown near
     cam = new THREE.PerspectiveCamera(36, 1500 / 640, 0.3, 900);
-    const target = new THREE.Vector3(-1.5, 4.2, 0); cam.position.copy(target.clone().add(viewDir().multiplyScalar(66))); cam.lookAt(target);
+    const target = new THREE.Vector3(...REP_VIEW.target); cam.position.copy(target.clone().add(new THREE.Vector3(...REP_VIEW.dir).normalize().multiplyScalar(REP_VIEW.dist))); cam.lookAt(target); // the picture report's view: from over the street, no neighbour in front
   }
   renderer.render(scene, cam);
   pc.width = src.width; pc.height = src.height; pc.getContext('2d').drawImage(src, 0, 0);
@@ -1462,16 +1469,17 @@ function placeStage() { // the 3D's place: Your villa while it is open (the Fina
   if (VIEW === 'site' && three.refit && $('#stage').clientWidth) { three.refit = false; if (!S.focus && !S.hl) fitView(false); }
 }
 // The Back button. Away from Today, Back returns to Today before it leaves the page; with a picture open large, Back
-// closes the picture. Two history entries of the page's own serve that, told apart by their state: one while another
-// place than Today is open ('view'), one while a picture is open ('pic').
+// closes the picture, and the picture report the same way. Two history entries of the page's own serve that, told
+// apart by their state: one while another place than Today is open ('view'), one while a picture or the picture
+// report is open ('pic').
 let backView = history.state?.fur === 'view', backPic = false;
 if (history.state?.fur === 'pic') history.back(); // reloaded with a picture open: step off the picture's entry
 function onPop(e) {
   const rel = RELS.find(x => x.no === +hashArgs().get('r')) || RELS[RELS.length - 1];
   if (REL && rel && rel.no !== REL.no) { location.reload(); return; } // the link now names another update: each update is a page of its own
   const st = e.state && e.state.fur;
-  if (st === 'pic' && !LB) { history.back(); return; } // forward onto a picture that is no longer open
-  backPic = false; if (LB) closePhotos();
+  if (st === 'pic' && !LB && !PICREP) { history.back(); return; } // forward onto a picture (or the picture report) that is no longer open
+  backPic = false; if (LB) closePhotos(); if (PICREP) closePicReport();
   backView = st === 'view';
   const h = hashArgs(), v = h.get('v'), to = VIEWS.includes(v) ? v : h.get('m') || h.get('t') ? 'site' : 'today';
   if (to !== VIEW) setView(to, { pop: true }); else if (D) saveHash();
@@ -1540,16 +1548,20 @@ const photosNow = () => PHOTOS.filter(p => p.t != null && p.t <= relCut());
 const picHtml = (p, attr, cls = '') => `<button type="button" class="pic${cls}" ${attr} style="background-image:url('${esc(p.thumb || p.file)}')" aria-label="${esc(`${photoCap(p) || L('Site photo', 'صورة من الموقع')}, ${fmtD(p.t, true)}`)}"><span class="cap">${cls ? '' : `<span>${esc(photoCap(p))}</span>`}<small>${esc(fmtD(p.t))}</small></span></button>`;
 const STRIP = { S: ['Start', 'البدء'], 1: ['Basement', 'القبو'], 2: ['Ground', 'الأرضي'], 3: ['First', 'الأول'], 4: ['Second', 'الثاني'], 5: ['Roof', 'السطح'], H: ['Handover', 'التسليم'] };
 const fmtDM = t => (AR() ? `${new Date(t).getUTCDate()}/${new Date(t).getUTCMonth() + 1}` : fmtD(t));
+// the two facts under the sentence (also on the picture report's cover), each as [name, figure, note]
+function factHandover() {
+  return [L('Handover', 'التسليم'), fmtD(D.finish, true), D.bl == null ? '' : D.bl === D.finish ? L('As first planned', 'كما خُطط من البداية') : L(`First planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`)];
+}
+function factDone() {
+  const pct = 100 * D.del / D.total, was = hasPrev() ? 100 * sum(D.acts, a => a.cost * prevPct(a) / 100) / D.total : null;
+  return [L('Structural works done', 'المنجز من الأعمال الإنشائية'), pc(pct), was == null ? '' : pc(was) === pc(pct) ? L(`as on ${fmtD(D.prev.dd)}`, `كما في ${fmtD(D.prev.dd)}`) : L(`up from ${pc(was)} on ${fmtD(D.prev.dd)}`, `ارتفاعًا من ${pc(was)} في ${fmtD(D.prev.dd)}`)];
+}
 function renderToday() {
   if (!D || !$('#tdHead')) return;
-  const pct = 100 * D.del / D.total, prev = hasPrev();
   $('#tdEy').innerHTML = eyebrowHtml();
   $('#tdHead').textContent = headline();
-  const was = prev ? 100 * sum(D.acts, a => a.cost * prevPct(a) / 100) / D.total : null;
-  const finSub = D.bl == null ? '' : D.bl === D.finish ? L('As first planned', 'كما خُطط من البداية') : L(`First planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`);
   const fact = (k, v, sub) => `<div class="fact"><span>${esc(k)}</span><b>${esc(v)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
-  $('#tdFacts').innerHTML = fact(L('Handover', 'التسليم'), fmtD(D.finish, true), finSub)
-    + fact(L('Structural works done', 'المنجز من الأعمال الإنشائية'), pc(pct), prev ? (pc(was) === pc(pct) ? L(`as on ${fmtD(D.prev.dd)}`, `كما في ${fmtD(D.prev.dd)}`) : L(`up from ${pc(was)} on ${fmtD(D.prev.dd)}`, `ارتفاعًا من ${pc(was)} في ${fmtD(D.prev.dd)}`)) : '');
+  $('#tdFacts').innerHTML = fact(...factHandover()) + fact(...factDone());
   // the stages in one line: done, under way with its figure, and the day each of the others starts
   $('#tdStrip').innerHTML = MS.map(m => {
     const v = m.st === 'done' ? ICON.check : m.st === 'prog' ? esc(pc(m.pct)) : esc(fmtDM(m.k === 'H' ? m.f : m.s));
@@ -1682,30 +1694,177 @@ function villaReveal() { // the first time the villa's 3D is in view, it grows f
 // The structure at the progress date with the new work in yellow (Today: "See it in 3D"), and the finished villa (the
 // card to Your villa, while the design has no pictures).
 const SHOTS = { today: null, final: null, fresh: false }; // fresh: the picture of today has new work on it
-function takeShots() {
-  if (!three || !three.ready || !D || !M || S.present >= 0) return;
-  const { renderer, scene } = three, src = renderer.domElement, W = 880, H = 550;
-  const keep = { t: S.t, focus: S.focus, hl: S.hl, sel: S.sel, bare: S.bare, col: S.col, final: S.final, reveal: S.reveal, floor: S.floor };
+// A still is drawn with the page's own renderer, at another size and from a camera of its own; the page's view is then
+// put back as it was. draw(grab, mode): mode(final) shows the progress or the finished villa, grab(pos, target) takes
+// the picture. opt.ratio: device pixels to a picture pixel; opt.day: by day also on a dark page (a picture for paper).
+function offscreen(W, H, draw, opt = {}) {
+  const { renderer, scene } = three, src = renderer.domElement, ratio = renderer.getPixelRatio(), dark = three.dark;
+  const keep = { t: S.t, focus: S.focus, hl: S.hl, sel: S.sel, bare: S.bare, col: S.col, final: S.final, reveal: S.reveal, floor: S.floor, shot: S.shot };
   const cam = new THREE.PerspectiveCamera(36, W / H, 0.3, 900);
-  const grab = (pos, target) => {
+  const grab = (pos, target, q = 0.86) => {
     cam.position.copy(pos); cam.lookAt(target); renderer.render(scene, cam);
     const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
-    return c.toDataURL('image/jpeg', 0.86);
+    return c.toDataURL('image/jpeg', q);
   };
   const mode = fin => { S.final = fin; if (FIN) FIN.setShown(fin); site.setFinal(fin, fin && S.reveal > 0.75 && !S.floor); finalLights(fin); three.finalN = -1; paint(); };
+  if (opt.day && dark) sceneTheme(false);
+  if (opt.ratio) renderer.setPixelRatio(opt.ratio);
   renderer.setSize(W, H, false);
   if (three.roomsG) three.roomsG.visible = false;
-  Object.assign(S, { t: D.dd, focus: null, hl: null, sel: -1, bare: false, col: 'progress', floor: null, reveal: 1 });
-  mode(false);
-  const target = new THREE.Vector3(-1.5, 2.4, 1); // near: what is built and what is new fill the picture
-  SHOTS.today = grab(target.clone().add(viewDir().multiplyScalar(46)), target);
-  SHOTS.fresh = M.els.some(e => !e.hide && e.ms && (S.states[e.n] === 'prog' || (S.states[e.n] === 'built' && !!S.fresh?.[e.n])));
-  if (FIN) { mode(true); const v = finalView(W / H, 44); SHOTS.final = grab(v.pos, v.target); }
-  Object.assign(S, keep);
-  if (three.roomsG) three.roomsG.visible = !!S.floor;
-  mode(keep.final);
-  resize(); renderer.render(scene, three.camera); // back to the page's own size at once: no empty frame
+  Object.assign(S, { t: D.dd, focus: null, hl: null, sel: -1, bare: false, col: 'progress', floor: null, reveal: 1, shot: null });
+  try { draw(grab, mode); } finally {
+    Object.assign(S, keep);
+    if (opt.day && dark) sceneTheme(true);
+    if (opt.ratio) renderer.setPixelRatio(ratio);
+    if (three.roomsG) three.roomsG.visible = !!S.floor;
+    mode(keep.final);
+    resize(); renderer.render(scene, three.camera); // back to the page's own size at once: no empty frame
+  }
+}
+function takeShots() {
+  if (!three || !three.ready || !D || !M || S.present >= 0) return;
+  const W = 880, H = 550;
+  offscreen(W, H, (grab, mode) => {
+    mode(false);
+    const target = new THREE.Vector3(-1.5, 2.4, 1); // near: what is built and what is new fill the picture
+    SHOTS.today = grab(target.clone().add(viewDir().multiplyScalar(46)), target);
+    SHOTS.fresh = M.els.some(e => !e.hide && e.ms && (S.states[e.n] === 'prog' || (S.states[e.n] === 'built' && !!S.fresh?.[e.n])));
+    if (FIN) { mode(true); const v = finalView(W / H, 44); SHOTS.final = grab(v.pos, v.target); }
+  });
   renderTodayPics();
+}
+// The picture report's views of the structure, all from one place so that they can be compared: as it stood at the
+// last update (what was built, nothing marked), at the progress date with the new work in yellow, and as planned for
+// the end of the look-ahead with that period's work in yellow.
+const REP_VIEW = { w: 716, h: 424, target: [0.6, 4, 4.6], dir: [0.15, 0.85, 1], dist: 48 }; // from over the street, facing the plot: no neighbour stands in front of the structure
+function reportShots() {
+  if (!three || !three.ready || !D || !M) return null;
+  const out = { before: null, now: null, next: null };
+  offscreen(REP_VIEW.w, REP_VIEW.h, (grab, mode) => {
+    const target = new THREE.Vector3(...REP_VIEW.target), pos = target.clone().add(new THREE.Vector3(...REP_VIEW.dir).normalize().multiplyScalar(REP_VIEW.dist));
+    const at = (t, shot) => { S.t = t; S.shot = shot; mode(false); return grab(pos, target, 0.9); };
+    if (hasPrev()) out.before = at(D.prev.dd, { states: statesBy(prevPct), plain: true });
+    out.now = at(D.dd, null);
+    out.next = at(D.next.to, null);
+  }, { ratio: 2, day: true });
+  return out;
+}
+
+/* ---------- the picture report ---------- */
+// The update told in pictures, on wide pages (1280 x 720 px) that read on a screen and print one to a sheet: the cover
+// with the newest site photo, what was built (the 3D at the last update beside the 3D now), a photo to a page, what
+// comes next (the 3D as planned) and the finished villa with a code that opens the live page. It opens over the page;
+// while it is open, printing (or saving as a PDF) gives the report. The A4 report of figures stays "Print this update".
+let PICREP = false, picRun = 0, REL_LINK = null; // REL_LINK: the page's public address, when releases.json gives one (link)
+let pageTitle = null; // the page's own title, kept while the report is open under its own
+const reportName = () => REL ? L(`Progress report ${REL.no}`, `تقرير الإنجاز ${REL.no}`) : L('Progress report', 'تقرير الإنجاز');
+const liveLink = () => REL_LINK || location.origin + location.pathname.replace(/index\.html$/, '');
+let ready3d = null; const READY3D = new Promise(r => { ready3d = r; }); // true once the 3D can draw stills, false when it could not start
+// a browser that can print on a sheet of the report's own size (@page size); without it the report is read on screen
+const canSizePaper = (() => { try { const s = new CSSStyleSheet(); s.replaceSync('@page{size:10in 5in}'); const d = s.cssRules[0]?.style; return !!(d && (d.size || d.getPropertyValue('size'))); } catch (e) { return false; } })();
+function reportPhotos() { // the newest photo goes on the cover; then a page each for those taken since the last update (three at least where there are, six at most), the oldest first
+  const all = photosNow(); if (!all.length) return { cover: null, pages: [] };
+  const cover = all[all.length - 1], rest = all.slice(0, -1), from = hasPrev() ? D.prev.dd : D.dd - 21 * DAY;
+  let pages = rest.filter(p => p.t > from);
+  if (pages.length < 3) pages = rest.slice(-3);
+  return { cover, pages: pages.slice(-6) };
+}
+function reportBuilt() { // the period in three lines at most: what was finished, stage by stage, then the stages under way
+  const sep = L(', ', '، '), fin = finishedSince();
+  const lines = fin.map(f => [capFirst(theMs(MSK[f.ms])), L('Finished: ', 'اكتمل: ') + f.parts.join(sep)]);
+  for (const m of MS) if (m.st === 'prog' && !fin.some(f => f.ms === m.k)) lines.push([capFirst(theMs(m)), `${L(`${pc(m.pct)} done`, `المنجز ${pc(m.pct)}`)}${L(', ', '، ')}${msWhen(m).replace(/^./, c => c.toLowerCase())}`]);
+  return lines.slice(0, 3);
+}
+function picReportHtml(shots, qr) {
+  const title = reportName(), villa = L(...T.app);
+  const { cover, pages: photos } = reportPhotos(), hero = villaHero(), prev = hasPrev() && !!shots?.before;
+  const edited = p => (p.edited ? L('Edited for presentation', 'مُعدّلة للعرض') : '');
+  const key = mid => `<div class="pr-key"><span><i class="b"></i>${esc(L('Built', 'تم التنفيذ'))}</span><span><i class="n"></i>${esc(mid)}</span><span><i class="g"></i>${esc(L('Still to come', 'لم يُنفذ بعد'))}</span></div>`;
+  const shot = (src, day, word, cls = '') => (src ? `<figure class="pr-shot${cls}"><img src="${src}" alt=""><figcaption><b>${esc(fmtD(day, true))}</b>${esc(word)}</figcaption></figure>` : '');
+  const tie = s => String(s).replace(/(?<!\d)(\d{1,2}) (\p{L}+)(?: (\d{4}))?/gu, (m, d, w, y) => `${d}\u00A0${w}${y ? `\u00A0${y}` : ''}`); // a date keeps to one line
+  const fact = ([k, v, sub]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd>${sub ? `<small>${esc(tie(sub))}</small>` : ''}</div>`;
+  const items = (rows, cls = '') => (rows.length ? `<div class="pr-items${cls}">${rows.map(([k, v]) => `<div><b>${esc(k)}</b><p>${esc(tie(v))}</p></div>`).join('')}</div>` : '');
+  const head = (ey, h) => `<header class="pr-hd"><span class="pr-ey">${esc(ey)}</span><h2>${esc(h)}</h2></header>`;
+  const foot = no => `<footer class="pr-ft"><img src="ahb-logo.png" alt="ahb"><span>${esc(villa)} · ${esc(title)} · ${esc(L(`progress at ${fmtD(D.dd, true)}`, `الإنجاز حتى ${fmtD(D.dd, true)}`))}</span><b dir="ltr">${no}</b></footer>`;
+  const link = liveLink(), code = qr ? qr.qrSvg(link) : null;
+  const qrCard = `<div class="pr-qr">${code || ''}<div><b>${esc(L('Follow the work as it goes', 'تابع الأعمال أولًا بأول'))}</b><span>${esc(code ? L('Scan the code to open the live page', 'امسح الرمز لفتح الصفحة المباشرة') : L('The live page', 'الصفحة المباشرة'))}</span><small dir="ltr">${esc(link.replace(/^https?:\/\//, ''))}</small></div></div>`;
+  const pages = [];
+  // the cover
+  pages.push(() => `<section class="pr-page pr-cover">
+    <div class="pr-side"><img class="pr-logo" src="ahb-logo.png" alt="ahb"><div><span class="pr-ey">${esc(title)}</span><h1>${esc(villa)}</h1><p>${esc(tie(headline()))}</p></div></div>
+    <div class="pr-main"><figure class="pr-ph">${cover ? `<img src="${esc(cover.file)}" alt="">` : shots?.now ? `<img src="${shots.now}" alt="">` : ''}</figure>
+      <div class="pr-under"><p class="pr-capt">${cover ? `<b>${esc(L('Site photo', 'صورة من الموقع'))} · ${esc(fmtD(cover.t, true))}</b><span>${esc(photoCap(cover))}</span>${edited(cover) ? `<i>${esc(edited(cover))}</i>` : ''}` : shots?.now ? `<b>${esc(L('The structure in 3D', 'الهيكل ثلاثي الأبعاد'))} · ${esc(fmtD(D.dd, true))}</b>` : ''}</p>
+        <dl class="pr-facts">${fact([L('Progress at', 'الإنجاز حتى'), fmtD(D.dd, true), ''])}${fact(factDone())}${fact(factHandover())}</dl></div></div></section>`);
+  // this period: the structure at the last update and now, and what the period brought
+  const done = factDone(), built = [...reportBuilt().slice(0, prev ? 2 : 3), [done[0], done[2] ? `${done[1]}${L(', ', '، ')}${done[2]}` : done[1]]]; // the lines end on the figure for the whole structure
+  if (prev) pages.push(no => `<section class="pr-page pr-in">${head(L(`This period · ${fmtRange(D.prev.dd, D.dd)}`, `هذه الفترة · ${fmtRange(D.prev.dd, D.dd)}`), L('What was built', 'ما تم تنفيذه'))}
+    <div class="pr-two">${shot(shots.before, D.prev.dd, L('Last update', 'التحديث السابق'))}${shot(shots.now, D.dd, L('This update', 'هذا التحديث'), ' now')}</div>
+    ${key(freshWord(D.dd))}${items(built, ' row')}${foot(no)}</section>`);
+  else pages.push(no => `<section class="pr-page pr-in"><div class="pr-split"><div class="pr-txt">${head(L(`Progress at ${fmtD(D.dd, true)}`, `الإنجاز حتى ${fmtD(D.dd, true)}`), L('Where the work stands', 'أين وصلت الأعمال'))}${items(built)}</div>
+    <div class="pr-pic">${shot(shots?.now, D.dd, L('Progress date', 'تاريخ الإنجاز'), ' now')}${shots?.now ? key(freshWord(D.dd)) : ''}</div></div>${foot(no)}</section>`);
+  // a photo to a page
+  for (const p of photos) pages.push(no => `<section class="pr-page pr-photo"><img src="${esc(p.file)}" alt="">
+    <div class="pr-tag"><b>${esc(fmtD(p.t, true))}</b><span>${esc(photoCap(p))}</span></div>
+    <div class="pr-tag2">${edited(p) ? `<span>${esc(edited(p))}</span>` : ''}<b dir="ltr">${no}</b></div></section>`);
+  // the next period: what is planned, and the structure as it should stand at its end
+  const nx = nextPlain().slice(0, hero ? 4 : 3).map(g => [capFirst(theMs(MSK[g.ms])), g.Text]);
+  const upd = REL && isLatest() ? parseIso(REL.next) : null;
+  pages.push(no => `<section class="pr-page pr-in"><div class="pr-split"><div class="pr-txt">${head(`${nextHead()} · ${fmtRange(D.next.from, D.next.to, false)}`, L('What comes next', 'ما القادم'))}
+    ${items(nx) || `<p class="pr-note">${esc(L('Nothing planned in this period.', 'لا أعمال مخططة في هذه الفترة.'))}</p>`}
+    ${upd != null ? `<p class="pr-note">${esc(tie(L(`The next update comes on ${fmtD(upd, true)}.`, `التحديث القادم في ${fmtD(upd, true)}.`)))}</p>` : ''}${hero ? '' : qrCard}</div>
+    <div class="pr-pic">${shot(shots?.next, D.next.to, L('As planned', 'حسب الخطة'), ' now')}${shots?.next ? key(L('Planned in this period', 'المخطط في هذه الفترة')) : ''}</div></div>${foot(no)}</section>`);
+  // the finished villa, from the design
+  if (hero) pages.push(() => `<section class="pr-page pr-villa"><img src="${esc(hero.file)}" alt="">
+    <div class="pr-panel"><span class="pr-ey">${esc(L('From the design', 'من التصميم'))}</span><h2>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</h2><p>${esc(L('A picture from the architectural design, not a photo. Materials and colours may still change.', 'صورة من التصميم المعماري، وليست صورة من الموقع. قد تتغير المواد والألوان.'))}</p></div>
+    ${qrCard}</section>`);
+  return { n: pages.length, html: pages.map((f, i) => f(`${i + 1} / ${pages.length}`)).join('') };
+}
+function fitPicReport() { // the pages take the window's width (a little more than their own size at most)
+  const el = $('#picrep'); if (!PICREP) return;
+  el.style.setProperty('--prz', clamp((el.clientWidth - (el.clientWidth < 700 ? 16 : 48)) / 1280, 0.2, 1.25).toFixed(4));
+}
+function reportPaper(on) { // while the picture report is open, printing means the report: sheets of its own size, no margin, no A4 letterhead
+  const lh = $('#lhCss'); if (lh) lh.media = on ? 'not all' : 'print';
+  let st = $('#prPaper');
+  if (on && !st) { st = document.createElement('style'); st.id = 'prPaper'; st.textContent = '@page{size:1280px 720px;margin:0}'; document.head.appendChild(st); }
+  else if (!on && st) st.remove();
+  document.documentElement.classList.toggle('picrep-on', on);
+  if (on && pageTitle == null) { pageTitle = document.title; document.title = `${L(...T.app)} · ${reportName()}`; } // a saved PDF takes the page's title as its file name
+  else if (!on && pageTitle != null) { document.title = pageTitle; pageTitle = null; }
+}
+async function openPicReport() {
+  if (PICREP || !D) return;
+  stopPresentIfAny(); stopPlay();
+  PICREP = true; const run = ++picRun, el = $('#picrep');
+  el.setAttribute('aria-label', L('Picture report', 'التقرير المصوّر'));
+  const wide = s => `<span class="pr-wide">${esc(s)}</span>`; // words a narrow phone leaves out, so the bar keeps its buttons whole
+  el.innerHTML = `<div class="pr-bar"><b>${esc(L('Picture report', 'التقرير المصوّر'))}${REL ? wide(L(` · update ${REL.no}`, ` · التحديث ${REL.no}`)) : ''}</b><span id="prCount"></span>${canSizePaper ? `<button type="button" class="pri" id="prPrint" disabled>${esc(L('Save', 'حفظ'))}${wide(L(' as PDF', ' PDF'))}${esc(L(' or print', ' أو طباعة'))}</button>` : ''}<button type="button" id="prClose">${esc(L('Close', 'إغلاق'))}</button></div>
+    <p class="pr-turn">${esc(L('Turn the phone sideways for larger pages.', 'أدر الهاتف أفقيًا لعرض الصفحات بحجم أكبر.'))}</p>
+    <div class="pr-pages" id="prPages"><p class="pr-wait">${esc(L('Preparing the report…', 'جارٍ إعداد التقرير…'))}</p></div>`;
+  el.hidden = false; el.scrollTop = 0; reportPaper(true); fitPicReport();
+  $('#prClose').onclick = closePicReport; if ($('#prPrint')) $('#prPrint').onclick = printPicReport;
+  $('#prClose').focus();
+  if (!backPic) { try { history.pushState({ fur: 'pic' }, ''); backPic = true; } catch (e) { /* a frame that keeps no history */ } }
+  const [ok, qr] = await Promise.all([Promise.race([READY3D, new Promise(r => setTimeout(() => r(false), 20000))]), import('./qr.js').catch(() => null)]);
+  await new Promise(r => setTimeout(r, 40)); // the line above is on screen before the 3D pictures are drawn
+  if (!PICREP || run !== picRun) return; // closed meanwhile
+  const rep = picReportHtml(ok ? reportShots() : null, qr);
+  $('#prPages').innerHTML = rep.html;
+  $('#prCount').textContent = L(`${rep.n} pages`, `${rep.n} صفحات`);
+  await Promise.all($$('#prPages img').map(i => i.decode().catch(() => { /* a picture that did not load leaves its place empty */ })));
+  if (PICREP && run === picRun && $('#prPrint')) $('#prPrint').disabled = false; // every picture is there: ready for paper
+}
+function closePicReport() {
+  if (!PICREP) return;
+  PICREP = false; const el = $('#picrep'); el.hidden = true; el.innerHTML = ''; reportPaper(false);
+  $('#bPicRep')?.focus();
+  if (backPic) { backPic = false; history.back(); }
+}
+function printPicReport() {
+  let seen = false; const on = () => { seen = true; };
+  addEventListener('beforeprint', on, { once: true });
+  window.print();
+  setTimeout(() => { removeEventListener('beforeprint', on); if (!seen) toast(L('This window cannot print. Open the page in a browser to save the report.', 'لا يمكن الطباعة من هذه النافذة. افتح الصفحة في المتصفح لحفظ التقرير.')); }, 1500);
 }
 
 
@@ -2042,6 +2201,8 @@ function bind() {
     try { await navigator.clipboard.writeText(location.href); toast(L('Link copied', 'تم نسخ الرابط')); } catch (e) { toast(location.href); }
   };
   $('#bPrint').onclick = () => window.print();
+  $('#bPicRep').onclick = openPicReport;
+  addEventListener('resize', fitPicReport);
   addEventListener('beforeprint', preparePrint);
   addEventListener('afterprint', () => placeStage()); // the report shows the progress: back to the villa's own 3D after it
   addEventListener('popstate', onPop);
@@ -2070,6 +2231,7 @@ function bind() {
   new IntersectionObserver(() => villaReveal(), { threshold: [0.5] }).observe($('#villaStage'));
   document.addEventListener('keydown', e => {
     if (INTRO) { if (e.key === 'Escape') INTRO.end(); return; }
+    if (PICREP) { if (e.key === 'Escape') closePicReport(); return; }
     if (LB) { if (e.key === 'Escape') closePhotos(); else if (e.key === 'ArrowLeft') $(AR() ? '#lbNext' : '#lbPrev').click(); else if (e.key === 'ArrowRight') $(AR() ? '#lbPrev' : '#lbNext').click(); return; }
     if (S.present >= 0) {
       if (e.key === 'Escape') exitPresent();
@@ -2094,6 +2256,7 @@ async function loadRelease() { // the client update to show: the latest, or the 
   if (typeof j.siteContext === 'string' && /^[\w.-]+$/.test(j.siteContext)) FILES.context = `data/${j.siteContext}`; // the surroundings (private, the same way)
   if (typeof j.renders === 'string' && /^[\w.-]+$/.test(j.renders)) FILES.renders = `data/${j.renders}`; // the design's pictures (private, the same way)
   if (typeof j.rooms === 'string' && /^[\w.-]+$/.test(j.rooms)) FILES.rooms = `data/${j.rooms}`; // the villa's rooms, floor by floor (private, the same way)
+  if (typeof j.link === 'string' && /^https:\/\/[^\s"'<>]{4,200}$/.test(j.link)) REL_LINK = j.link; // the address the client was given: printed on the reports, and behind the picture report's code
   const want = +hashArgs().get('r'), rel = RELS.find(x => x.no === want) || RELS[RELS.length - 1];
   const f = await fetch(`data/${rel.file}`, { cache: 'no-store' });
   if (!f.ok) throw new Error(`${rel.file} (${f.status})`);
@@ -2101,10 +2264,19 @@ async function loadRelease() { // the client update to show: the latest, or the 
 }
 // The printed report goes on the ahb A4 letterhead, which needs @page margin boxes: Chromium browsers from version 131.
 // Others (Safari, Firefox) keep the logo in the report's header row.
+const LH_PICS = []; // the letterhead's two logos, held loaded: a print does not wait for a picture it first meets in the page margins, and would leave it out
 (() => {
   const v = /Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent);
   if (!v || +v[1] < 131) return;
-  const l = document.createElement('link'); l.rel = 'stylesheet'; l.media = 'print'; l.href = 'print-letterhead.css';
+  const l = document.createElement('link'); l.id = 'lhCss'; l.rel = 'stylesheet'; l.media = 'print'; l.href = 'print-letterhead.css';
+  l.onload = () => {
+    try {
+      for (const r of l.sheet.cssRules) for (const m of r.cssRules || []) {
+        const u = /url\(["']?(data:image\/[^"')]+)["']?\)/.exec(m.style?.content || '');
+        if (u) { const i = new Image(); i.src = u[1]; LH_PICS.push(i); }
+      }
+    } catch (e) { /* the letterhead still prints; its logos may miss the first print */ }
+  };
   document.head.appendChild(l); document.documentElement.classList.add('pagebox');
 })();
 async function main() {
@@ -2148,7 +2320,8 @@ async function main() {
   } catch (e) {
     $('#msg').innerHTML = `<p><b>${esc(L('The 3D model could not be shown', 'تعذّر عرض النموذج ثلاثي الأبعاد'))}</b>${esc(String(e.message || e))}</p>`;
     console.error(e);
+    ready3d(false);
   }
-  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, rooms: () => ROOMS, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal, setFloor, openRoom, setView, view: () => VIEW, takeShots, shots: () => SHOTS };
+  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, rooms: () => ROOMS, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal, setFloor, openRoom, setView, view: () => VIEW, takeShots, shots: () => SHOTS, openPicReport, closePicReport, reportShots, REP_VIEW, picrep: () => PICREP };
 }
 main();

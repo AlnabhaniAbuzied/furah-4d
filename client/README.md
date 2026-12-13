@@ -8,7 +8,8 @@ line, the newest site photo), Site (the 3D model on its building site with a sli
 with its % done, dates and photos, and the next 2 weeks in plain words), Your villa (the design's pictures and the
 finished villa in 3D) and Reports (past updates, to open or print). Percentages only: no money (values, costs or BOQ
 lines), no Gantt chart and none of the team's internal checks. English and Arabic, light and dark, desktop, tablet
-and phone, a Present mode, and a two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the model.
+and phone, a Present mode, a two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the model,
+and a picture report: the update on wide pages, to read on screen, send as a PDF or show in a meeting.
 
 ## The four places (v4, 13 Dec 2026)
 A bar moves between them: tabs in the black bar on a wide screen, a bar at the bottom of a phone or a tablet held
@@ -28,8 +29,33 @@ open large it closes the picture, and from an older update (a page of its own, `
 - **Your villa** (only with the private design files, below): the pictures large, in groups (outside, then each floor
   with the rooms its pictures show, from `rooms.json`), in rows of one height; after the first group the Final look
   with its slider and its floors. The one 3D window moves here while this place is open, and back to Site after.
-- **Reports**: every update, to open or print, and the link to share.
-The printed report is as before (its first page keeps the figures that Today replaced on screen).
+- **Reports**: the picture report (below), every update to open or print, and the link to share.
+The printed A4 report is as before (its first page keeps the figures that Today replaced on screen). Printed from a
+place other than Site, its still of the model is taken from over the street, the picture report's view.
+
+## The picture report (13 Dec 2026)
+"Picture report" in Reports opens the update shown as wide pages (1280 x 720 px, 16:9), one under the other on screen
+and one to a sheet in "Save as PDF or print". It is made in the page from what the page already has; nothing is stored.
+- **Cover**: the black panel with the logo, "Progress report N", the villa's name and Today's sentence; the newest
+  site photo; the progress date, the % done with the last update's figure, the handover date.
+- **This period**: two pictures of the 3D from one fixed view over the street (`REP_VIEW` in `app.js`): the last
+  update, and this update with the new work in yellow; then what was finished, stage by stage, and the overall figure.
+  A first report, with no update before it, shows one picture and "Where the work stands".
+- **A photo to a page**: the photos taken since the last update, the oldest first (three at least where there are,
+  six at most), each with its date, its caption and "Edited for presentation" where the photo list says `edited`.
+- **Next weeks**: what is planned, in the page's own words, with the 3D as it should stand at the end of the period,
+  and the date of the next update.
+- **Your villa when it is finished** (only with the design's pictures): the first outside picture, marked as a picture
+  from the design, and a QR code to the live page. Without the pictures the QR code sits on the page before.
+Without photos the cover shows the 3D. The 3D pictures are drawn by day also on a dark page; paper is always white.
+The QR code and the printed link take the page's address: `"link": "https://..."` at the top of `data/releases.json`
+when it is given (https only, kept by `release.py`), else the address the page is open at. Set `link` wherever the
+page is shown inside another one (a preview frame), or when the client's address differs from the one it is built at.
+The pages are scaled to the window (`--prz`); a phone held upright gets a hint to turn it. Saving as PDF needs a
+browser that takes the sheet size from the page (`@page { size }`), which the page tests (`canSizePaper`): the
+button is left out where it does not, and a window that cannot print says so. While the report is open, printing means
+the report: the A4 letterhead is switched off and the page's title names the report, which a saved PDF takes as its
+file name. Esc, Close or the Back button closes it.
 
 ## Client updates (releases)
 The client sees a new update only when one is released, every 2 or 4 weeks, while the team 5D updates
@@ -37,6 +63,7 @@ The client sees a new update only when one is released, every 2 or 4 weeks, whil
 - `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`). The page shows the latest;
   `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
   An entry may also carry `headline` and `headlineAr`: Today's sentence for that update, in place of the page's own.
+  At the top of the file, an optional `link` gives the page's public address for the picture report's QR code.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
   weight `w` (its share of the plan in points out of 100; no money in the client's files), plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
 - `data/model.json`: the releases' copy of `../model.json`, cut down to what the page reads (no project number, file names, family names or BOQ codes).
@@ -170,10 +197,12 @@ public server without a web licence from Dinamo, so Inter and IBM Plex Sans Arab
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
 - `site.js`: the building site and its animation, on the real plot.
 - `final.js`: the Final look (the architectural model in its finishes). `tools/arc_build.py`: makes its model file.
+- `qr.js`: draws the picture report's QR code (byte mode, level M, up to 106 characters of address), no library.
 - `photos.json`: the photo list. `ahb-logo.png`: the official ahb logomark (white) from the brand guidelines; print turns it black.
   The client always sees ahb.
 - `print-letterhead.css`: the printed report on the ahb A4 letterhead (logomark top left, company wordmark top right,
   address, UNN and www.ahb.sa at the foot, page numbers). It needs @page margin boxes, so the page loads it only in
-  Chromium browsers from version 131 (Chrome, Edge); others print the logo in the header row instead.
+  Chromium browsers from version 131 (Chrome, Edge); others print the logo in the header row instead. The page loads
+  the two logos ahead (`LH_PICS`): a print does not wait for a picture it first meets in the page margins.
 - `og.jpg`: the link preview picture. `icon-32.png`, `icon-192.png`, `icon-512.png`, `apple-touch-icon.png`: page and
   home-screen icons (the logo on black). `manifest.webmanifest`: the home-screen app settings.
