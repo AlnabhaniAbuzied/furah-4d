@@ -1,21 +1,26 @@
-// Al-Furaih Villa structural 5D viewer, v12 (8 Dec 2026): runs on the floor-order programme (programme.json, made from
-// the P6 file FUR.BL.261126.D-FLOOR), no longer on the plan programme, and links each activity's cost to the model (5D).
-// Earlier: v7.1 (v7 plus reading the programme's P6-style actual dates). English or Arabic (right to left), dark or light, in the floor-order programme style.
-// v7 adds the progress summary with an S-curve, what changed this week, a 3-week look-ahead coloured by week, and
-// sleeve tracking (sleeves.json from the STR model, sleeves.csv for what the site has fixed).
+// Al-Furaih Villa structural 5D viewer, v16 (14 Dec 2026): reads the plan dashboard again (furah.html, the planner's
+// weekly update) for progress, dates and cost, and links each activity's cost to the model (5D). Nabhani, 14 Dec 2026:
+// "we have to stick to this plan". The planner names a floor's columns by the slab they carry: the ground floor columns
+// run from the raft (B00) up to the ground floor slab (L00), and so on up; the basement columns are the ramp columns.
+// v12 to v15 (8 to 9 Dec 2026) ran on our own floor-order programme (programme.json); that file stays beside the page
+// for the client page, which still reads it.
+// English or Arabic (right to left), dark or light. v7 added the progress summary with an S-curve, what changed this
+// week, a 3-week look-ahead coloured by week, and sleeve tracking (sleeves.json from the STR model, sleeves.csv for what
+// the site has fixed).
 // Model: exported from the Revit structural model (model.json). More layers (MEP) can be added later, see LAYERS.
-// Programme: programme.json beside the page (the floor-order programme). The page reads it when it opens. If it cannot,
-// or the programme's data cannot be read, it shows the last good copy (kept on this device) or the snapshot saved
-// beside it (snapshot.json), and says so.
+// Programme: the plan dashboard, read live when the page opens and every 15 minutes. If it cannot be read, the page
+// shows the last good copy (kept on this device) or the copy saved beside it (dashboard.json), and says so.
 // Site updates: site-updates.csv (or the older site-updates.json), progress seen on site after the
 // programme's data date. One line per activity: date, activity, percent, by, note.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
-// v12 (8 Dec 2026, Nabhani): the programme is our own floor-order programme, built into programme.json beside the page
-// (programme format: meta, weeks, scurve, activities). The page no longer reads the plan programme.
-const PROGRAMME_FILE = './programme.json';
-const PREV_FILE = './programme-prev.json'; // the programme one update earlier, for "Last week"
+// v16 (14 Dec 2026, Nabhani): the programme is the plan dashboard again. Its data sits in furah.html between the
+// /*__DATA_START__*/ and /*__DATA_END__*/ markers (meta, weeks, scurve, packages, activities).
+const DASHBOARD_PAGE = 'https://engahmedkhodier-hash.github.io/ahb-dashboard/furah.html';
+const DASH_REPO = 'engahmedkhodier-hash/ahb-dashboard'; // where the dashboard's weekly history lives
+const SNAPSHOT_FILE = './dashboard.json';  // the dashboard as last saved with the 5D, used when it cannot be read
+const PREV_FILE = './dashboard-prev.json'; // the dashboard one weekly update before that, for "Last week"
 const LIVE_HOME = 'https://alnabhaniabuzied.github.io/furah-4d/';
 const SITE_FILES = ['./site-updates.csv', './site-updates.json'];
 // Model layers. Only the structure exists today. An MEP layer (drainage, HVAC, water supply, electrical) can be added
@@ -25,11 +30,12 @@ const LAYERS = [
   { k: 'STR', name: 'Structure', ar: 'الهيكل الإنشائي', file: './model.json', bytes: 1065108, on: true }, // bytes: for the loading bar
   // { k: 'MEP', name: 'MEP services', file: './model-mep.json', bytes: 0, on: false },
 ];
-const LAST_GOOD_KEY = 'fur4d.lastGood'; // the last programme data read successfully on this device
-const PREV_KEY = 'fur4d.prev';          // the programme of the week before, for "Last week"
+// v16: new keys, so a copy of our own programme kept by v12 to v15 is never mixed with the dashboard
+const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read successfully on this device
+const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v15';
+const VERSION = 'v16';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -60,7 +66,7 @@ const L = (en, ar) => LANG === 'ar' && ar != null ? ar : en;
 function inEn(f) { const k = LANG; LANG = 'en'; try { return f(); } finally { LANG = k; } } // the A4 sheet stays in English
 const LOC = () => AR() ? 'ar-SA-u-ca-gregory-nu-latn' : 'en-GB';
 
-/* ---------- Dark or light, as on the floor-order programme: dark unless this device chose light ---------- */
+/* ---------- Dark or light, as on the plan dashboard: dark unless this device chose light ---------- */
 const THEME_KEY = 'fur4d.theme';
 let THEME = (() => { try { const v = localStorage.getItem(THEME_KEY); if (v === 'light' || v === 'dark') return v; } catch (e) { /* storage blocked */ } return 'dark'; })();
 document.documentElement.setAttribute('data-theme', THEME);
@@ -108,38 +114,45 @@ const range = (p, a, b) => Array.from({ length: b - a + 1 }, (_, i) => SP(p, a +
 const PKGS = [
   { k: 'SB', name: 'Foundations', long: 'Foundations', note: 'Blinding, raft, grade beams, basement retaining walls, slab on grade, water tank, manhole',
     ar: 'الأساسات', longAr: 'الأساسات', noteAr: 'خرسانة النظافة، اللبشة، الميدات، الجدران الاستنادية للقبو، البلاطة الأرضية، خزان المياه، غرفة التفتيش' },
-  { k: 'B1', name: 'Basement', long: 'Basement', note: 'Basement columns and walls from B00 up to L00, ramp, basement stair',
-    ar: 'القبو', longAr: 'القبو', noteAr: 'أعمدة وجدران القبو من B00 حتى L00، المنحدر، درج القبو' },
-  { k: 'GF', name: 'Ground', long: 'Ground floor', note: 'The L00 slab and beams, plus the columns and walls standing on it up to L01',
-    ar: 'الأرضي', longAr: 'الدور الأرضي', noteAr: 'بلاطة وكمرات منسوب L00، والأعمدة والجدران القائمة عليها حتى L01' },
-  { k: '1ST', name: 'First', long: 'First floor', note: 'The L01 slab and beams, plus the columns and walls up to L02',
-    ar: 'الأول', longAr: 'الدور الأول', noteAr: 'بلاطة وكمرات منسوب L01، والأعمدة والجدران حتى L02' },
-  { k: '2ND', name: 'Second', long: 'Second floor', note: 'The L02 slab and beams, plus the columns up to the roof (TRL)',
-    ar: 'الثاني', longAr: 'الدور الثاني', noteAr: 'بلاطة وكمرات منسوب L02، والأعمدة حتى السطح (TRL)' },
-  { k: 'RF', name: 'Roof', long: 'Roof', note: 'The roof slab at TRL, the parapet and the lift walls above the roof',
-    ar: 'السطح', longAr: 'السطح', noteAr: 'بلاطة السطح عند TRL، والدروة، وجدران المصعد فوق السطح' },
+  { k: 'B1', name: 'Basement', long: 'Basement', note: 'The ramp (its columns, beams and slab), the basement walls and lift core from B00 up to L00, and the basement stair',
+    ar: 'القبو', longAr: 'القبو', noteAr: 'المنحدر (أعمدته وكمراته وبلاطته)، وجدران القبو وبئر المصعد من B00 حتى L00، ودرج القبو' },
+  { k: 'GF', name: 'Ground', long: 'Ground floor', note: 'The columns from the raft (B00) up to L00, the main stair up to L00, and the L00 slab and beams',
+    ar: 'الأرضي', longAr: 'الدور الأرضي', noteAr: 'الأعمدة من اللبشة (B00) حتى L00، والدرج الرئيسي حتى L00، وبلاطة وكمرات منسوب L00' },
+  { k: '1ST', name: 'First', long: 'First floor', note: 'The columns and walls from L00 up to L01, the beams and slab between them, and the L01 slab and beams',
+    ar: 'الأول', longAr: 'الدور الأول', noteAr: 'الأعمدة والجدران من L00 حتى L01، والكمرات والبلاطة بينهما، وبلاطة وكمرات منسوب L01' },
+  { k: '2ND', name: 'Second', long: 'Second floor', note: 'The columns and walls from L01 up to L02, and the L02 slab and beams',
+    ar: 'الثاني', longAr: 'الدور الثاني', noteAr: 'الأعمدة والجدران من L01 حتى L02، وبلاطة وكمرات منسوب L02' },
+  { k: 'RF', name: 'Roof', long: 'Roof', note: 'The columns from L02 up to the roof (TRL), the roof slab, the parapet and the lift walls above the roof',
+    ar: 'السطح', longAr: 'السطح', noteAr: 'الأعمدة من L02 حتى السطح (TRL)، وبلاطة السطح، والدروة، وجدران المصعد فوق السطح' },
 ];
 const pName = p => L(p.name, p.ar), pLong = p => L(p.long, p.longAr), pNote = p => L(p.note, p.noteAr);
 const PKG = Object.fromEntries(PKGS.map((p, i) => [p.k, { ...p, i }]));
-const FLOORLV = { GF: ['L00', 'L01'], '1ST': ['L01', 'L02'], '2ND': ['L02', 'roof'] };
+// v16 (14 Dec 2026): the planner's floors. A floor is its slab and beams plus the columns and walls under it:
+// [the level its columns stand on, the level of its slab].
+const FLOORLV = { GF: ['B00', 'L00'], '1ST': ['L00', 'L01'], '2ND': ['L01', 'L02'], RF: ['L02', 'TRL'] };
 const LEVEL_NAMES = { B00: 'Basement', L00: 'Ground', L01: 'First', L02: 'Second', TRL: 'Roof' };
 const LEVEL_AR = { B00: 'القبو', L00: 'الأرضي', L01: 'الأول', L02: 'الثاني', TRL: 'السطح' };
 const levelName = c => L(LEVEL_NAMES[c], LEVEL_AR[c]);
 const levelTag = l => `${levelName(l.name) ? levelName(l.name) + ' ' : ''}${l.name}  ${l.elev >= 0 ? '+' : '−'}${Math.abs(l.elev).toFixed(2)}`;
 
 function floorItems(p) {
-  const [a, b] = FLOORLV[p]; const bAr = b === 'roof' ? 'السطح' : b;
-  return {
-    [`${p}/COL`]: { name: `Columns and walls ${a} to ${b}`, ar: `الأعمدة والجدران من ${a} إلى ${bAr}`, acts: range(p, 1, 4) },
-    [`${p}/BEAM`]: { name: `Beams at ${a}`, ar: `كمرات منسوب ${a}`, acts: range(p, 5, 8) },
-    [`${p}/UB`]: p === 'GF' // own activities since 8 Dec 2026 (Nabhani: done after the columns, before the L01 slab and beams)
-      ? { name: `Beams and slab between ${a} and ${b}`, ar: `الكمرات والبلاطة بين ${a} و ${bAr}`, acts: range(p, 19, 22) }
-      : { name: `Beams between ${a} and ${b}`, ar: `كمرات بين ${a} و ${bAr}`, acts: range(p, 1, 4), upper: true },
-    [`${p}/SLAB`]: { name: `Solid slabs at ${a}`, ar: `بلاطات مصمتة منسوب ${a}`, acts: range(p, 9, 12) },
-    [`${p}/HRD`]: { name: `Hordi slab at ${a}`, ar: `بلاطة هوردي منسوب ${a}`, acts: [SP(p, 13), SP(p, 15), SP(p, 16), SP(p, 17)] },
-    [`${p}/BLK`]: { name: `Siporex blocks in the ${a} hordi slab`, ar: `بلوك سيبوركس في بلاطة هوردي ${a}`, acts: [SP(p, 14)] },
-    [`${p}/STR`]: { name: `Stairs ${a} to ${b}`, ar: `الدرج من ${a} إلى ${bAr}`, acts: [SP(p, 18)] },
+  const [a, b] = FLOORLV[p], rf = p === 'RF';
+  const to = rf ? 'the roof' : b, toAr = rf ? 'السطح' : b, at = rf ? 'roof level' : b, atAr = rf ? 'السطح' : b;
+  const out = {
+    [`${p}/COL`]: p === 'GF' ? { name: 'Columns B00 to L00', ar: 'الأعمدة من B00 إلى L00', acts: range(p, 1, 4) }
+      : { name: `Columns and walls ${a} to ${to}`, ar: `الأعمدة والجدران من ${a} إلى ${toAr}`, acts: range(p, 1, 4) },
   };
+  // the beams and slab between L00 and L01 have no activity of their own: they go with the L01 beams
+  if (p === '1ST') out['1ST/UB'] = { name: 'Beams and slab between L00 and L01', ar: 'الكمرات والبلاطة بين L00 و L01', acts: range(p, 5, 8) };
+  Object.assign(out, {
+    [`${p}/BEAM`]: { name: `Beams at ${at}`, ar: `كمرات منسوب ${atAr}`, acts: range(p, 5, 8) },
+    [`${p}/SLAB`]: { name: `Solid slabs at ${at}`, ar: `بلاطات مصمتة منسوب ${atAr}`, acts: range(p, 9, 12) },
+    [`${p}/HRD`]: { name: `Hordi slab at ${at}`, ar: `بلاطة هوردي منسوب ${atAr}`, acts: rf ? range(p, 13, 16) : [SP(p, 13), SP(p, 15), SP(p, 16), SP(p, 17)] },
+    [`${p}/BLK`]: { name: `Siporex blocks in the ${rf ? 'roof' : b} hordi slab`, ar: `بلوك سيبوركس في بلاطة هوردي ${atAr}`, acts: [SP(p, rf ? 13 : 14)] }, // the roof has no blocks activity: they go in with its hordi formwork
+  });
+  if (!rf) out[`${p}/STR`] = p === 'GF' ? { name: 'Main stair B00 to L00', ar: 'الدرج الرئيسي من B00 إلى L00', acts: [SP(p, 18)] }
+    : { name: `Stairs ${a} to ${b}`, ar: `الدرج من ${a} إلى ${b}`, acts: [SP(p, 18)] };
+  return out;
 }
 const WORK = {
   'SB/PCC': { name: 'Blinding (PCC) under the foundations', acts: [SB(1), SB(2), A('SB.THE.01')] },
@@ -150,72 +163,77 @@ const WORK = {
   'SB/BLKW': { name: 'Protection blockwork to basement walls', acts: [SB(17), A('SB.THE.05')] },
   'SB/SOG': { name: 'Slab on grade', acts: [SB(18), SB(19), SB(20), SB(21)] },
   'SB/RAMP': { name: 'Ramp (substructure)', acts: [SB(22), SB(23), SB(24), SB(25)] },
-  'SB/WTF': { name: 'Water tank and pump room raft', acts: [SB(26), SB(27), SB(28), SB(29)] },
+  'SB/WTF': { name: 'Water tank and pump room raft', acts: [SB(26), SB(27), SB(28), SB(29)] }, // with the sump pit, which has no activity in the plan
   'SB/WTW': { name: 'Water tank and pump room walls', acts: [SB(30), SB(31), SB(32), SB(33)] },
   'SB/WTS': { name: 'Water tank and pump room slabs', acts: [SB(34), SB(35), SB(36), SB(37)] },
-  'SB/SPF': { name: 'Sump pit raft', acts: [SB(42), SB(43), SB(44), SB(45)] }, // v15, plan revision 4: the sump pit has its own activities
-  'SB/SPW': { name: 'Sump pit walls', acts: [SB(42), SB(43), SB(44), SB(45)] },
-  'SB/SPS': { name: 'Sump pit cover slab', acts: [SB(46), SB(47), SB(48), SB(49)] },
   'SB/MH': { name: 'Manhole', acts: [SB(38), SB(39), SB(40), SB(41)] },
   'SB/WP': { name: 'Basement waterproofing membrane', acts: [A('SB.THE.02')], wp: true },
   'SB/WPPL': { name: 'Manhole and planter waterproofing', acts: [A('SB.THE.04')], wp: true },
-  'B1/COL': { name: 'Basement columns B00 to L00', acts: range('B1', 1, 4) },
+  'B1/COL': { name: 'Ramp columns B00 to L00', acts: range('B1', 1, 4) }, // the planner's basement columns are the ramp columns
   'B1/RBM': { name: 'Ramp beams', acts: range('B1', 5, 8) },
   'B1/WALL': { name: 'Basement walls and lift core B00 to L00', acts: range('B1', 9, 12) },
   'B1/RSLB': { name: 'Ramp slab', acts: range('B1', 13, 16) },
   'B1/STR': { name: 'Basement stair', acts: [SP('B1', 17)] },
-  ...floorItems('GF'), ...floorItems('1ST'), ...floorItems('2ND'),
-  'RF/COL': { name: 'Lift walls above the roof', acts: range('RF', 1, 4) },
-  'RF/BEAM': { name: 'Beams at roof level', acts: range('RF', 5, 8) },
-  'RF/SLAB': { name: 'Solid slabs at roof level', acts: range('RF', 9, 12) },
-  'RF/HRD': { name: 'Hordi slab at roof level', acts: range('RF', 13, 16) },
-  'RF/BLK': { name: 'Siporex blocks in the roof hordi slab', acts: [SP('RF', 21)] }, // v15, plan revision 4: SP.RF.21, laid the day after the roof hordi formwork starts
+  ...floorItems('GF'), ...floorItems('1ST'), ...floorItems('2ND'), ...floorItems('RF'),
+  'RF/LIFT': { name: 'Lift walls above the roof', acts: range('RF', 17, 20) }, // no activity of their own: built with the parapet
   'RF/PAR': { name: 'Roof parapet', acts: range('RF', 17, 20) },
   '2ND/WPPL': { name: 'Planter waterproofing at L02', acts: [], wp: true, out: true }, // a finish, outside the structural programme
 };
-// Model groups put right on 8 Dec 2026 (v13): the 180 mm slab at +2.45 between L00 and L01 goes with the beams there;
-// the beams under the stair landings go with their stairs; the planter membranes at L02 (floor and walls) are one group.
+/* The model's groups (e.w) are the BOQ sections, where a floor's columns are the ones standing on its slab. groupOf puts
+   each element in the planner's work item. First the fixes of 8 Dec 2026 (v13), still in BOQ terms: the 180 mm slab at
+   +2.45 between L00 and L01 goes with the beams there; the beams under the stair landings go with their stairs; the
+   planter membranes at L02 (floor and walls) are one group. */
 const REGROUP = { 5019836: 'GF/UB', 5148990: 'GF/STR', 5148998: '1ST/STR' };
-// v15, plan revision 4: the sump pit elements (type "... (SUMP PIT)", exported under the water tank groups) follow SB.CW.42-49.
-const SUMP = { 'SB/WTF': 'SB/SPF', 'SB/WTW': 'SB/SPW', 'SB/WTS': 'SB/SPS' };
-const groupOf = e => REGROUP[e.id] || (SUMP[e.w] && /SUMP PIT/i.test(e.t || '') ? SUMP[e.w] : null) || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
+const groupBoq = e => REGROUP[e.id] || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
+// v16: the ramp columns (to confirm with Nabhani): the basement columns along both sides of the ramp
+const RAMP_COLS = new Set([4939126, 4939190, 4939227, 4939249, 4949069, 4971741, 4940060, 4940152, 4940179, 4939401]);
+const MAIN_STAIR_B00 = new Set([5789630, 5789697]); // the main stair from B00 to L00 and its landing support
+const COL_FLOOR = { B00: 'GF', L00: '1ST', L01: '2ND', L02: 'RF' }; // columns and walls belong to the floor whose slab they carry
+const UP_ONE = { 'GF/UB': '1ST/UB', '1ST/UB': '2ND/BEAM', 'GF/STR': '1ST/STR', '1ST/STR': '2ND/STR' }; // a beam between L01 and L02 goes with the L02 beams
+function groupOf(e) {
+  const g = groupBoq(e);
+  if (RAMP_COLS.has(e.id)) return 'B1/COL';
+  if (MAIN_STAIR_B00.has(e.id)) return 'GF/STR';
+  if (g === 'RF/COL') return 'RF/LIFT';
+  if (/\/COL$/.test(g)) { const f = COL_FLOOR[e.b || e.l]; return f ? f + '/COL' : g; }
+  return UP_ONE[g] || g;
+}
 const WORK_AR = {
   'SB/PCC': 'خرسانة النظافة تحت الأساسات', 'SB/FND': 'أساس اللبشة', 'SB/BLKF': 'حماية أطراف اللبشة وطبقة التسوية', 'SB/GB': 'الميدات',
   'SB/SWALL': 'الجدران الاستنادية للقبو', 'SB/BLKW': 'بلوك حماية جدران القبو', 'SB/SOG': 'البلاطة الأرضية', 'SB/RAMP': 'المنحدر',
   'SB/WTF': 'لبشة خزان المياه وغرفة المضخات', 'SB/WTW': 'جدران خزان المياه وغرفة المضخات', 'SB/WTS': 'بلاطات خزان المياه وغرفة المضخات',
-  'SB/SPF': 'لبشة حفرة التجميع (السمب)', 'SB/SPW': 'جدران حفرة التجميع (السمب)', 'SB/SPS': 'بلاطة غطاء حفرة التجميع (السمب)',
   'SB/MH': 'غرفة التفتيش', 'SB/WP': 'غشاء العزل المائي للقبو', 'SB/WPPL': 'عزل غرفة التفتيش وأحواض الزراعة',
-  'B1/COL': 'أعمدة القبو من B00 إلى L00', 'B1/RBM': 'كمرات المنحدر', 'B1/WALL': 'جدران القبو وبئر المصعد من B00 إلى L00', 'B1/RSLB': 'بلاطة المنحدر', 'B1/STR': 'درج القبو',
-  'RF/COL': 'جدران المصعد فوق السطح', 'RF/BEAM': 'كمرات منسوب السطح', 'RF/SLAB': 'بلاطات مصمتة منسوب السطح', 'RF/HRD': 'بلاطة هوردي منسوب السطح',
-  'RF/BLK': 'بلوك سيبوركس في بلاطة هوردي السطح', 'RF/PAR': 'دروة السطح', '2ND/WPPL': 'العزل المائي لحوض الزراعة في L02',
+  'B1/COL': 'أعمدة المنحدر من B00 إلى L00', 'B1/RBM': 'كمرات المنحدر', 'B1/WALL': 'جدران القبو وبئر المصعد من B00 إلى L00', 'B1/RSLB': 'بلاطة المنحدر', 'B1/STR': 'درج القبو',
+  'RF/LIFT': 'جدران المصعد فوق السطح', 'RF/PAR': 'دروة السطح', '2ND/WPPL': 'العزل المائي لحوض الزراعة في L02',
 };
 for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0]; w.els = []; w.m3 = 0; if (WORK_AR[k]) w.ar = WORK_AR[k]; }
 const wName = w => L(w.name, w.ar);
 const wLow = w => AR() ? wName(w) : w.name.replace(/^./, c => c.toLowerCase()); // inside a sentence
 const itemLabel = w => `${pName(PKG[w.pkg])} · ${wName(w)}`;
 
-// "X stands on Y": X can only start once Y is cast. Used for the programme checks.
+// "X stands on Y": X can only start once Y is cast. Used for the programme checks. v16: the planner's floors, so the
+// first floor columns (L00 to L01) stand on the ground floor slab (L00), and so on up.
 const RESTS_ON = [
-  { x: 'GF/COL', y: ['GF/BEAM', 'GF/SLAB', 'GF/HRD'], fl: 'GF', title: 'Ground floor columns are planned before their slab', on: 'the L00 slab and beams they stand on', be: 'are',
-    titleAr: 'أعمدة الدور الأرضي مخططة قبل بلاطتها', onAr: 'بلاطة وكمرات منسوب L00 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L00' },
-  { x: '1ST/COL', y: ['1ST/BEAM', '1ST/SLAB', '1ST/HRD'], fl: '1ST', title: 'First floor columns are planned before their slab', on: 'the L01 slab and beams they stand on', be: 'are',
-    titleAr: 'أعمدة الدور الأول مخططة قبل بلاطتها', onAr: 'بلاطة وكمرات منسوب L01 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L01' },
-  { x: '2ND/COL', y: ['2ND/BEAM', '2ND/SLAB', '2ND/HRD'], fl: '2ND', title: 'Second floor columns are planned before their slab', on: 'the L02 slab and beams they stand on', be: 'are',
-    titleAr: 'أعمدة الدور الثاني مخططة قبل بلاطتها', onAr: 'بلاطة وكمرات منسوب L02 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L02' },
-  { x: 'RF/COL', y: ['RF/BEAM', 'RF/SLAB', 'RF/HRD'], fl: 'RF', title: 'Lift walls above the roof are planned before the roof slab', on: 'the roof slab they stand on', be: 'is',
+  { x: '1ST/COL', y: ['GF/BEAM', 'GF/SLAB', 'GF/HRD'], fl: '1ST', title: 'Columns from L00 to L01 are planned before the L00 slab', on: 'the L00 slab and beams they stand on', be: 'are',
+    titleAr: 'الأعمدة من L00 إلى L01 مخططة قبل بلاطة L00', onAr: 'بلاطة وكمرات منسوب L00 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L00' },
+  { x: '2ND/COL', y: ['1ST/BEAM', '1ST/SLAB', '1ST/HRD'], fl: '2ND', title: 'Columns from L01 to L02 are planned before the L01 slab', on: 'the L01 slab and beams they stand on', be: 'are',
+    titleAr: 'الأعمدة من L01 إلى L02 مخططة قبل بلاطة L01', onAr: 'بلاطة وكمرات منسوب L01 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L01' },
+  { x: 'RF/COL', y: ['2ND/BEAM', '2ND/SLAB', '2ND/HRD'], fl: 'RF', title: 'Columns from L02 to the roof are planned before the L02 slab', on: 'the L02 slab and beams they stand on', be: 'are',
+    titleAr: 'الأعمدة من L02 إلى السطح مخططة قبل بلاطة L02', onAr: 'بلاطة وكمرات منسوب L02 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L02' },
+  { x: 'RF/LIFT', y: ['RF/BEAM', 'RF/SLAB', 'RF/HRD'], fl: 'RF', title: 'Lift walls above the roof are planned before the roof slab', on: 'the roof slab they stand on', be: 'is',
     titleAr: 'جدران المصعد فوق السطح مخططة قبل بلاطة السطح', onAr: 'بلاطة السطح التي تقوم عليها', onShortAr: 'بلاطة السطح' },
   { x: 'RF/PAR', y: ['RF/BEAM', 'RF/SLAB', 'RF/HRD'], fl: 'RF', title: 'The roof parapet is planned before the roof slab', on: 'the roof slab it stands on', be: 'is',
     titleAr: 'دروة السطح مخططة قبل بلاطة السطح', onAr: 'بلاطة السطح التي تقوم عليها', onShortAr: 'بلاطة السطح' },
-  { x: 'GF/BEAM', y: ['B1/COL', 'B1/WALL'], fl: 'GF', title: 'L00 beams are planned before the basement columns', on: 'the basement columns and walls they sit on', be: 'are',
-    titleAr: 'كمرات منسوب L00 مخططة قبل أعمدة القبو', onAr: 'أعمدة وجدران القبو التي ترتكز عليها', onShortAr: 'أعمدة وجدران القبو' },
-  { x: '1ST/BEAM', y: ['GF/COL'], fl: '1ST', title: 'L01 beams are planned before the ground floor columns', on: 'the ground floor columns they sit on', be: 'are',
-    titleAr: 'كمرات منسوب L01 مخططة قبل أعمدة الدور الأرضي', onAr: 'أعمدة الدور الأرضي التي ترتكز عليها', onShortAr: 'أعمدة الدور الأرضي' },
-  { x: 'GF/UB', y: ['GF/COL'], fl: 'GF', title: 'Beams and slab between L00 and L01 are planned before the ground floor columns', on: 'the ground floor columns they sit on', be: 'are',
-    titleAr: 'الكمرات والبلاطة بين L00 و L01 مخططة قبل أعمدة الدور الأرضي', onAr: 'أعمدة الدور الأرضي التي ترتكز عليها', onShortAr: 'أعمدة الدور الأرضي' },
-  { x: '2ND/BEAM', y: ['1ST/COL'], fl: '2ND', title: 'L02 beams are planned before the first floor columns', on: 'the first floor columns they sit on', be: 'are',
-    titleAr: 'كمرات منسوب L02 مخططة قبل أعمدة الدور الأول', onAr: 'أعمدة الدور الأول التي ترتكز عليها', onShortAr: 'أعمدة الدور الأول' },
-  { x: 'RF/BEAM', y: ['2ND/COL'], fl: 'RF', title: 'Roof beams are planned before the second floor columns', on: 'the second floor columns they sit on', be: 'are',
-    titleAr: 'كمرات السطح مخططة قبل أعمدة الدور الثاني', onAr: 'أعمدة الدور الثاني التي ترتكز عليها', onShortAr: 'أعمدة الدور الثاني' },
+  { x: 'GF/BEAM', y: ['GF/COL', 'B1/COL', 'B1/WALL'], fl: 'GF', title: 'L00 beams are planned before the columns under them', on: 'the columns and walls from B00 they sit on', be: 'are',
+    titleAr: 'كمرات منسوب L00 مخططة قبل الأعمدة التي تحتها', onAr: 'الأعمدة والجدران من B00 التي ترتكز عليها', onShortAr: 'الأعمدة والجدران من B00' },
+  { x: '1ST/UB', y: ['1ST/COL'], fl: '1ST', title: 'Beams and slab between L00 and L01 are planned before the columns under them', on: 'the columns from L00 they sit on', be: 'are',
+    titleAr: 'الكمرات والبلاطة بين L00 و L01 مخططة قبل الأعمدة التي تحتها', onAr: 'الأعمدة من L00 التي ترتكز عليها', onShortAr: 'الأعمدة من L00' },
+  { x: '1ST/BEAM', y: ['1ST/COL'], fl: '1ST', title: 'L01 beams are planned before the columns under them', on: 'the columns from L00 they sit on', be: 'are',
+    titleAr: 'كمرات منسوب L01 مخططة قبل الأعمدة التي تحتها', onAr: 'الأعمدة من L00 التي ترتكز عليها', onShortAr: 'الأعمدة من L00' },
+  { x: '2ND/BEAM', y: ['2ND/COL'], fl: '2ND', title: 'L02 beams are planned before the columns under them', on: 'the columns from L01 they sit on', be: 'are',
+    titleAr: 'كمرات منسوب L02 مخططة قبل الأعمدة التي تحتها', onAr: 'الأعمدة من L01 التي ترتكز عليها', onShortAr: 'الأعمدة من L01' },
+  { x: 'RF/BEAM', y: ['RF/COL'], fl: 'RF', title: 'Roof beams are planned before the columns under them', on: 'the columns from L02 they sit on', be: 'are',
+    titleAr: 'كمرات السطح مخططة قبل الأعمدة التي تحتها', onAr: 'الأعمدة من L02 التي ترتكز عليها', onShortAr: 'الأعمدة من L02' },
 ];
 
 /* ---------- Stages ---------- */
@@ -345,13 +363,18 @@ function checkBundle(D) {
   if (found < want.length / 2) return L(`only ${found} of the ${want.length} activities the 5D uses are in it`, `فيها ${found} فقط من ${want.length} نشاطاً يستخدمها النموذج`);
   return null;
 }
-// Reads the programme. Returns { D, source } or { fail: 'unreachable' | 'format', why, source }.
+// Reads the plan dashboard. Returns { D, source } or { fail: 'unreachable' | 'format', why, source }.
 async function loadLive() {
-  let r, D, why;
-  try { r = await fetchWithTimeout(PROGRAMME_FILE + '?t=' + Date.now(), 10000); } catch (e) { return { fail: 'unreachable' }; }
-  if (!r.ok) return { fail: 'unreachable' };
-  const source = new URL(PROGRAMME_FILE, location.href).href;
-  try { D = await r.json(); why = checkBundle(D); } catch (e) { why = L('the file could not be read', 'تعذّرت قراءة الملف'); }
+  let r, text;
+  try { r = await fetchWithTimeout(DASHBOARD_PAGE, 15000, 'no-cache'); if (!r.ok) return { fail: 'unreachable' }; text = await r.text(); } catch (e) { return { fail: 'unreachable' }; }
+  const source = DASHBOARD_PAGE;
+  let D = null, why;
+  try { D = extractBundle(text); why = checkBundle(D); }
+  catch (e) {
+    // a page that is not the dashboard at all (for example a "not found" page) counts as not reached
+    if (!/FUR\.M\.C\.|furaih|__DATA_START__/i.test(text)) return { fail: 'unreachable' };
+    why = /markers/.test(e.message) ? L('the data block is missing from the page', 'كتلة البيانات غير موجودة في الصفحة') : L('the data block could not be read', 'تعذّرت قراءة كتلة البيانات');
+  }
   return why ? { fail: 'format', why, source } : { D, source };
 }
 // The last good copy is kept slim: only what the 5D reads.
@@ -376,8 +399,9 @@ function readLastGood() {
 const bundleDate = D => parseDash((D.meta || {}).dataDate) ?? parseDash((D.weeks || [])[D.dataDateIndex]) ?? 0;
 // Live is expected on the GitHub Pages link (add ?expectLive=1 to test the fallback elsewhere).
 const liveExpected = () => /\.(github\.io|pages\.dev)$/i.test(location.hostname) || new URLSearchParams(location.search).has('expectLive');
-/* Last week: the programme as it was one weekly update earlier, to show what was done since. Taken from this device's
-   own copy, else the programme's history on GitHub (each weekly publish is a commit), else the copy saved with the 5D. */
+/* Last week: the dashboard as it was one weekly update earlier, to show what was done since. Taken from this device's
+   own copy or the copies saved with the 5D when one of them is a week older, else the dashboard's history on GitHub
+   (each weekly publish is a commit), else the newest older copy there is. */
 let PREV = null;
 function prevOf(D, source) {
   const acts = new Map(), fin = new Map();
@@ -392,14 +416,41 @@ function prevOf(D, source) {
   return { dataDate: bundleDate(D), acts, fin, source, actCum: odd ? +ov.act : at(sc.cumAct, di) ?? ov?.act ?? null, planCum: odd ? +ov.plan : at(sc.cumPlan, di) ?? ov?.plan ?? null,
     finish: parseDash(meta.forecastFinish) ?? parseIso(meta.forecastFinishISO) };
 }
+async function prevFromGitHub(cur) {
+  const r = await fetchWithTimeout(`https://api.github.com/repos/${DASH_REPO}/commits?path=furah.html&per_page=30`, 8000, 'default');
+  if (!r.ok) return null;
+  let tries = 0;
+  for (const c of await r.json()) {
+    const m = /data date (\d{1,2}-[A-Za-z]{3}-\d{2,4})/i.exec(c?.commit?.message || '');
+    const md = m ? parseDash(m[1]) : null;
+    if (md != null && md >= cur) continue; // the same week or later
+    if (++tries > 4) break;
+    try {
+      const raw = await fetchWithTimeout(`https://raw.githubusercontent.com/${DASH_REPO}/${c.sha}/furah.html`, 20000, 'default');
+      if (!raw.ok) continue;
+      const D = extractBundle(await raw.text());
+      if (!checkBundle(D) && bundleDate(D) < cur) return { D, source: 'the dashboard history on GitHub' };
+    } catch (e) { /* try an older one */ }
+  }
+  return null;
+}
 async function loadPrev() {
   const cur = DATA.dataDate;
   if (PREV && PREV.forDate === cur) return PREV;
   const keep = (D, source) => (PREV = { ...prevOf(D, source), forDate: cur });
-  let local = null; try { local = JSON.parse(localStorage.getItem(PREV_KEY) || 'null'); } catch (e) { /* storage blocked */ }
-  const okLocal = !!(local && local.D && !checkBundle(local.D) && bundleDate(local.D) < cur);
-  try { const r = await fetch(PREV_FILE, { cache: 'no-store' }); if (r.ok) { const D = await r.json(); if (!checkBundle(D) && bundleDate(D) < cur) return keep(D, 'the previous programme saved with the 5D'); } } catch (e) { /* none */ }
-  if (okLocal) return keep(local.D, local.source || 'kept on this device');
+  const older = []; // every copy at hand that is older than the data shown, newest first
+  try { const j = JSON.parse(localStorage.getItem(PREV_KEY) || 'null'); if (j && j.D) older.push({ D: j.D, source: j.source || 'kept on this device' }); } catch (e) { /* storage blocked */ }
+  const lg = readLastGood(); if (lg) older.push({ D: lg.D, source: 'kept on this device' });
+  for (const f of [SNAPSHOT_FILE, PREV_FILE]) {
+    try { const r = await fetch(f, { cache: 'no-store' }); if (r.ok) older.push({ D: await r.json(), source: 'the copy saved with the 5D' }); } catch (e) { /* none */ }
+  }
+  const ok = older.filter(o => !checkBundle(o.D) && bundleDate(o.D) < cur).sort((a, b) => bundleDate(b.D) - bundleDate(a.D));
+  if (ok.length && cur - bundleDate(ok[0].D) <= 7 * DAY) return keep(ok[0].D, ok[0].source);
+  try {
+    const g = await prevFromGitHub(cur);
+    if (g) { try { localStorage.setItem(PREV_KEY, JSON.stringify({ D: slimBundle(g.D), source: g.source })); } catch (e) { /* storage full */ } return keep(g.D, g.source); }
+  } catch (e) { /* GitHub not reachable from here */ }
+  if (ok.length) return keep(ok[0].D, ok[0].source);
   return (PREV = { none: true, forDate: cur });
 }
 /* Site updates file. CSV first (easy to edit in GitHub or Excel), the older JSON as a fallback. */
@@ -583,7 +634,6 @@ async function loadSleeves() {
   let j = null;
   try { const r = await fetchWithTimeout('./sleeves.json', 15000); if (r.ok) j = await r.json(); } catch (e) { /* no sleeves file */ }
   const list = Array.isArray(j?.sleeves) ? j.sleeves : [];
-  for (const x of list) { const h = (x.hosts || []).find(id => REGROUP[id]); if (h) x.pour = REGROUP[h]; } // the pour of its host, as regrouped
   return { list, info: j ? { source: j.source, exported: j.exported, rect: +j.rectNotIncluded || 0 } : null };
 }
 async function loadSleeveReg() {
@@ -636,15 +686,15 @@ async function loadData() {
   if (live.D) { saveLastGood(live.D, live.source); return prepData(live.D, true, live.source); }
   return fallbackData(live);
 }
-// The programme could not be used: show the newer of the last good copy on this device and the saved snapshot.
+// The dashboard could not be used: show the newer of the last good copy on this device and the copy saved with the 5D.
 async function fallbackData(fail) {
   const lg = readLastGood();
   let snap = null;
-  try { const r = await fetch(PROGRAMME_FILE, { cache: 'no-store' }); if (r.ok) { const D = await r.json(); if (!checkBundle(D)) snap = D; } } catch (e) { /* no snapshot */ }
+  try { const r = await fetch(SNAPSHOT_FILE, { cache: 'no-store' }); if (r.ok) { const D = await r.json(); if (!checkBundle(D)) snap = D; } } catch (e) { /* no snapshot */ }
   let d;
   if (lg && (!snap || bundleDate(lg.D) >= bundleDate(snap))) { d = prepData(lg.D, false, 'lastGood'); d.savedAt = lg.savedAt; d.savedFrom = lg.source; }
   else if (snap) d = prepData(snap, false, 'snapshot');
-  else throw new Error(fail.fail === 'format' ? L(`The programme was reached but its data could not be read (${fail.why}).`, `تم الوصول إلى البرنامج الزمني لكن تعذّرت قراءة بياناتها (${fail.why}).`) : L('No programme data could be loaded.', 'تعذّر تحميل أي بيانات من البرنامج الزمني.'));
+  else throw new Error(fail.fail === 'format' ? L(`The plan dashboard was reached but its data could not be read (${fail.why}).`, `تم الوصول إلى لوحة متابعة الخطة لكن تعذّرت قراءة بياناتها (${fail.why}).`) : L('No plan dashboard data could be loaded.', 'تعذّر تحميل أي بيانات من لوحة متابعة الخطة.'));
   d.fail = liveExpected() || fail.fail === 'format' ? { ...fail, at: Date.now() } : null;
   return d;
 }
@@ -743,8 +793,8 @@ const wholeJob = a => /^reinforced concrete/i.test(a.name);
 const pourDay = a => wholeJob(a) ? a.finish : a.start;
 
 /* ---------- 5D: cost (v12, 8 Dec 2026) ----------
-   The cost of each structural activity is its budgeted cost in the floor-order programme (Nabhani, 8 Dec 2026: the
-   programme cost is enough, no BOQ needed). Cost is linked to groups, the work items (for example ground floor columns),
+   The cost of each structural activity is its budgeted cost in the programme (Nabhani, 8 Dec 2026: the programme cost
+   is enough, no BOQ needed; since v16 the plan dashboard's cost). Cost is linked to groups, the work items (for example ground floor columns),
    and each group's cost is spread over its elements by volume, so a clicked element shows its share.
    Earned = cost x actual % (with site updates). Planned = cost x the % the programme as issued had planned by that day.
    Structural work only: substructure (SB) and superstructure (SP) activities. */
@@ -771,6 +821,26 @@ function targetAt(a, t) { // % the programme as issued had planned by time t
   const s = a.ts, f = a.tf + DAY;
   if (t >= f) return 100; if (t < s) return 0;
   return (t - s) / (f - s) * 100;
+}
+// v16: the plan dashboard gives no issued dates per activity, only its S-curve, which is weighted by cost (checked
+// 14 Dec 2026: at the data date it equals cost x plan % over all the activities). So the planned cost line follows it.
+const issuedDates = () => [...DATA.acts.values()].some(a => a.ts != null && a.tf != null);
+function curveAt(k, t) { // the S-curve's plan or actual % by time t; each weekly point is reached at the end of its day
+  const c = DATA.curve, pts = c.t.map((x, i) => [x, c[k][i]]).filter(([x, v]) => x != null && v != null).map(([x, v]) => [x + DAY, v]);
+  if (!pts.length) return null;
+  if (t <= pts[0][0]) return t < pts[0][0] - 7 * DAY ? 0 : pts[0][1] * Math.max(0, 1 - (pts[0][0] - t) / (7 * DAY));
+  for (let i = 1; i < pts.length; i++) if (t <= pts[i][0]) { const [x0, v0] = pts[i - 1], [x1, v1] = pts[i]; return v0 + (v1 - v0) * (t - x0) / (x1 - x0); }
+  return pts[pts.length - 1][1];
+}
+function plannedCostAt(acts, t) {
+  const v = issuedDates() ? null : curveAt('plan', t);
+  return v == null ? sum(acts, a => a.cost * targetAt(a, t) / 100) : sum(acts, a => a.cost) * v / 100;
+}
+// Earned by time t, to the data date. The dashboard's dates for finished work are its plan dates, so there the earned
+// line follows its actual S-curve (also weighted by cost); with issued dates it comes from the activities' own dates.
+function earnedCostAt(acts, t) {
+  const v = issuedDates() || t > DATA.dataDate + DAY ? null : curveAt('act', t);
+  return v == null ? sum(acts, a => a.cost * Math.min(a.act, valueAt(a, t)) / 100) : sum(acts, a => a.cost) * v / 100;
 }
 const elVol = n => Math.max(1e-6, +M.els[n].v || +M.els[n].m3 || 0);
 function prepCost() {
@@ -821,18 +891,19 @@ function costFig() {
   all.offModel = all.off.budget;
   return all;
 }
-// Cumulative cost week by week: planned (programme as issued), earned to the data date, forecast after it.
+// Cumulative cost week by week: planned (the baseline, or the programme as issued when it gives those dates), earned to
+// the data date, forecast after it.
 function costCurve() {
   const acts = costActs(); if (!acts.length) return [];
   const t0 = Math.min(...acts.map(a => Math.min(a.ts ?? a.start ?? Infinity, a.start ?? Infinity))), t1 = Math.max(...acts.map(a => Math.max(a.tf ?? 0, a.finish ?? 0))) + DAY;
   const out = [];
   for (let t = t0; ; t += 7 * DAY) {
     const tt = Math.min(t, t1);
-    out.push({ t: tt, p: sum(acts, a => a.cost * targetAt(a, tt) / 100), a: tt <= DATA.asOf + DAY ? sum(acts, a => a.cost * Math.min(a.act, valueAt(a, tt)) / 100) : null, f: tt >= DATA.asOf ? sum(acts, a => a.cost * valueAt(a, tt) / 100) : null });
+    out.push({ t: tt, p: plannedCostAt(acts, tt), a: tt <= DATA.asOf + DAY ? earnedCostAt(acts, tt) : null, f: tt >= DATA.asOf ? sum(acts, a => a.cost * valueAt(a, tt) / 100) : null });
     if (tt >= t1) break;
   }
   const at = DATA.asOf + DAY, cur = sum(acts, a => a.cost * a.act / 100);
-  out.push({ t: at, p: sum(acts, a => a.cost * targetAt(a, at) / 100), a: cur, f: cur, now: true });
+  out.push({ t: at, p: plannedCostAt(acts, at), a: cur, f: cur, now: true });
   return out.sort((x, y) => x.t - y.t);
 }
 function costChart() {
@@ -854,7 +925,7 @@ function costChart() {
   const now = pts.find(q => q.now);
   g += `<circle class="dot al" cx="${X(now.t)}" cy="${Y(now.a)}" r="3.5"/><circle class="dot pl" cx="${X(now.t)}" cy="${Y(now.p)}" r="3"/>`;
   const label = L(`Programme cost, SAR. At ${fmtD(DATA.asOf, true)} the plan is ${fmtSAR(now.p, true)} and the earned cost is ${fmtSAR(now.a, true)}.`, `تكلفة البرنامج بالريال. في ${fmtD(DATA.asOf, true)} المخطط ${fmtSAR(now.p, true)} والمكتسب ${fmtSAR(now.a, true)}.`);
-  return `<p class="ckey"><span><i class="pl"></i><span>${L('Planned (programme as issued)', 'المخطط (البرنامج كما صدر)')}</span></span><span><i></i><span>${L('Earned', 'المكتسب')}</span></span><span><i class="fc"></i><span>${L('Forecast', 'المتوقع')}</span></span></p>
+  return `<p class="ckey"><span><i class="pl"></i><span>${issuedDates() ? L('Planned (programme as issued)', 'المخطط (البرنامج كما صدر)') : L('Planned (baseline)', 'المخطط (الخطة الأساسية)')}</span></span><span><i></i><span>${L('Earned', 'المكتسب')}</span></span><span><i class="fc"></i><span>${L('Forecast', 'المتوقع')}</span></span></p>
     <div class="curvefig"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(label)}">${g}</svg></div>`;
 }
 // A work item's colour in the cost view: built, under way, due in the next 3 weeks, or later.
@@ -913,8 +984,8 @@ function costBody() {
     <h3 class="hh">${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')} · ${T_SAR()}</h3>${wk}
     <h3 class="hh">${L('Planned and earned cost', 'التكلفة المخططة والمكتسبة')}</h3>${costChart()}
     <h3 class="hh">${L('Beside the model', 'خارج النموذج')} · ${T_SAR()}</h3>${beside}
-    <p class="hint" style="margin-top:10px">${L(`Budgeted cost of each activity in the floor-order programme, ${esc(DATA.meta.programme || '')}. A work item (for example ground floor columns) carries its activities' cost; an activity shared by several work items is split between them by volume, and each work item's cost is spread over its elements by volume. Earned is cost times actual %. Plan to date is what the programme as issued planned by now.`,
-      `التكلفة المعتمدة لكل نشاط في البرنامج الزمني حسب ترتيب الأدوار. يحمل كل بند (مثل أعمدة الدور الأرضي) تكلفة أنشطته؛ والنشاط المشترك بين عدة بنود يُقسم بينها حسب الحجم، وتُوزع تكلفة كل بند على عناصره حسب الحجم. المكتسب هو التكلفة مضروبة في نسبة الإنجاز الفعلية. والمخطط حتى الآن هو ما خطط له البرنامج كما صدر حتى اليوم.`)}</p>`;
+    <p class="hint" style="margin-top:10px">${L(`Budgeted cost of each activity in the plan dashboard (update of ${esc(fmtD(DATA.dataDate, true))}). A work item (for example ground floor columns) carries its activities' cost; an activity shared by several work items is split between them by volume, and each work item's cost is spread over its elements by volume. Earned is cost times actual %. Plan to date is cost times the plan % at the data date.`,
+      `التكلفة المعتمدة لكل نشاط في لوحة متابعة الخطة (تحديث ${esc(fmtD(DATA.dataDate, true))}). يحمل كل بند (مثل أعمدة الدور الأرضي) تكلفة أنشطته؛ والنشاط المشترك بين عدة بنود يُقسم بينها حسب الحجم، وتُوزع تكلفة كل بند على عناصره حسب الحجم. المكتسب هو التكلفة مضروبة في نسبة الإنجاز الفعلية. والمخطط حتى الآن هو التكلفة مضروبة في نسبة الخطة بتاريخ البيانات.`)}</p>`;
 }
 // The card for a work item tapped in the cost view: its cost, earned and the activities behind it.
 function renderItemCostCard(card, w) {
@@ -1212,20 +1283,13 @@ function computeChecks() {
     if (a.dashAct >= 100 && PF(a) != null && PF(a) > DATA.dataDate) probs.push(L(`it shows complete although its finish date (${fmtD(PF(a))}) is after the data date`, `يظهر مكتملاً رغم أن تاريخ نهايته (${fmtD(PF(a))}) بعد تاريخ البيانات`));
     if (!probs.length) continue;
     const keys = itemsOfAct(a.id).filter(w => w.els.length).map(w => w.key);
-    const what = keys.length ? (AR() ? wName(WORK[keys[0]]) : WORK[keys[0]].name.toLowerCase()) : (AR() ? aName(a) : a.name.toLowerCase());
+    const what = keys.length ? wLow(WORK[keys[0]]) : (AR() ? aName(a) : a.name.toLowerCase()); // wLow keeps level codes such as L00 in capitals
     out.push({ kind: 'data', id: 'data:' + a.id, x: keys, y: [], act: a.id, title: L(`Dates to check: ${a.short}, ${what}`, `تواريخ للمراجعة: ${a.short}، ${what}`),
       text: L(`In the programme ${listJoin(probs)}.`, `في البرنامج الزمني ${listJoin(probs)}.`), legend: [['--form', L('Elements of this activity', 'عناصر هذا النشاط')]] });
   }
   for (const w of Object.values(WORK)) if (w.els.length && !w.acts.length && !w.out)
     out.push({ kind: 'info', id: 'info:' + w.key, x: [w.key], y: [], title: L(`${w.name} has no activity in the programme`, `${wName(w)}: لا يوجد نشاط في البرنامج الزمني`),
       text: L(`${plural(w.els.length, 'element')} in the model, shown as "not in the programme".`, `${cnt(w.els.length, 'element')} في النموذج، تظهر بلون "غير موجود في البرنامج الزمني".`), legend: [['--form', wName(w)]] });
-  for (const w of Object.values(WORK)) if (w.upper && w.els.length) {
-    const bm = WORK[w.pkg + '/BEAM'];
-    out.push({ kind: 'info', id: 'info:' + w.key, x: [w.key], y: [], title: AR() ? `${cnt(w.els.length, 'beam')} بين الأدوار تحمل رمز كمرات ${PKG[w.pkg].longAr}` : `${plural(w.els.length, 'beam')} between floors ${w.els.length === 1 ? 'carries' : 'carry'} the ${PKG[w.pkg].long.toLowerCase()} beam code`,
-      text: AR() ? `تقع بين ${FLOORLV[w.pkg][0]} و ${FLOORLV[w.pkg][1] === 'roof' ? 'السطح' : FLOORLV[w.pkg][1]} فوق ${wName(bm)}، لذا لا يمكن تنفيذها معها. يعرضها النموذج مع أعمدة ${PKG[w.pkg].longAr}. يرجى تأكيد النشاط الذي يغطيها.`
-        : `${w.els.length === 1 ? 'It sits' : 'They sit'} between ${FLOORLV[w.pkg][0]} and ${FLOORLV[w.pkg][1]}, above the ${bm.name.toLowerCase()}, so ${w.els.length === 1 ? 'it' : 'they'} cannot go up with them. The 5D shows ${w.els.length === 1 ? 'it' : 'them'} with the ${PKG[w.pkg].long.toLowerCase()} columns. Confirm which activity covers them.`,
-      legend: [['--form', wName(w)]] });
-  }
   return out;
 }
 
@@ -1602,8 +1666,10 @@ function drawStr(solid, ghost) {
 }
 // Sleeves: one instanced cylinder each, shown only in the sleeve view, coloured by status.
 function placeSleeves() { // Revit (x, y, z) in metres -> the 3D view (x, z, -y), centred like the model
-  const up = new THREE.Vector3(0, 1, 0);
+  const up = new THREE.Vector3(0, 1, 0), byId = new Map(M.els.map(e => [e.id, e]));
   for (const s of SLV.list) {
+    const host = (s.hosts || []).map(id => byId.get(id)).find(e => e && WORK[e.w]);
+    if (host) s.pour = host.w; // the pour of its host, as the planner groups it (v16)
     const [x, y, z] = s.c, a = s.ax || [0, 0, 1];
     s.p3 = new THREE.Vector3(x - M.cx, z, -y - M.cz);
     s.q3 = new THREE.Quaternion().setFromUnitVectors(up, new THREE.Vector3(a[0], a[2], -a[1]).normalize());
@@ -2162,7 +2228,7 @@ function renderKpis() {
       { bad: gap < -0.05 * C.budget, label: parts(L('Cost earned', 'التكلفة المكتسبة'), T_SAR()), tag: behind, value: fmtNum(C.earned),
         sub: `${mono(Math.round(C.earned / C.budget * 100) + '%')} ${L('of', 'من')} ${mono(fmtNum(C.budget))}`, tip: L('Whole programme: budgeted cost of each activity times its actual %, with the site updates.', 'البرنامج كاملاً: التكلفة المعتمدة لكل نشاط مضروبة في نسبة إنجازه الفعلية، مع تحديثات الموقع.'), go: 'cost' },
       { bad: false, label: parts(L('Planned to date', 'المخطط حتى الآن'), T_SAR()), value: fmtNum(C.planned), sub: `${mono((gap >= 0 ? '+' : '−') + fmtNum(Math.abs(gap)))} ${gap >= 0 ? L('ahead of plan', 'متقدم على الخطة') : L('behind plan', 'خلف الخطة')}`,
-        tip: L('What the floor-order programme, as issued, planned to have earned by now.', 'ما خطّط البرنامج الزمني حسب ترتيب الأدوار، كما صدر، لاكتسابه حتى الآن.'), go: 'cost' },
+        tip: L('What the plan had planned to have earned by the data date: cost times the plan %.', 'ما خطّطت الخطة لاكتسابه حتى تاريخ البيانات: التكلفة مضروبة في نسبة الخطة.'), go: 'cost' },
       { bad: false, label: parts(L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), T_SAR()), value: fmtNum(C.next3), sub: C.over > 0 ? `${L('incl.', 'منها')} ${mono(fmtNum(C.over))} ${L('overdue', 'متأخر')}` : L('planned cost', 'تكلفة مخططة'),
         tip: L('Cost planned to be earned in the next 3 weeks on the current dates.', 'التكلفة المخطط اكتسابها في الأسابيع الثلاثة القادمة حسب التواريخ الحالية.'), go: 'cost' });
   }
@@ -2247,13 +2313,13 @@ function renderSource() {
   b.className = 'badge ' + { live: 'live', fallback: 'warn', snapshot: 'snap' }[st];
   const tagTxt = st === 'live' ? L('Live', 'مباشر') : st === 'fallback' ? L('Not live', 'غير مباشر') : L('Saved copy', 'نسخة محفوظة');
   b.innerHTML = `<b class="stag"><i></i>${esc(tagTxt)}</b><span>${L('Data date', 'تاريخ البيانات')} <span class="mono">${esc(dd)}</span>${st === 'live' ? ` · ${L('checked', 'آخر تحقق')} <span class="mono">${esc(fmtTime(DATA.checked))}</span>` : ''}</span>`;
-  // the same three facts in the black bar, as on the floor-order programme
+  // the same three facts in the black bar, as on the plan dashboard
   $('#mDate').textContent = dd;
   const ms = $('#mSrc'); ms.className = { live: 'live', fallback: 'warn', snapshot: '' }[st]; ms.innerHTML = `<i></i>${esc(tagTxt)}`;
   $('#mChk').textContent = DATA.checked ? fmtTime(DATA.checked) : '—';
   ban.className = 'banner' + (st === 'fallback' ? ' bad' : '');
   b.title = st === 'live' ? L(`Read from ${DATA.source}. Checked again every ${REFRESH_MINUTES} minutes while the page is open.`, `مقروءة من ${DATA.source}. يُعاد التحقق كل ${REFRESH_MINUTES} دقيقة ما دامت الصفحة مفتوحة.`)
-    : st === 'fallback' ? L(`The programme could not be read, so this shows ${shownCopy()}.`, `تعذّرت قراءة البرنامج الزمني، لذا تُعرض ${shownCopy()}.`) : L('This copy cannot reach the programme, so it shows the programme data saved with it.', 'هذه النسخة لا تصل إلى البرنامج الزمني، لذا تعرض بياناتها المحفوظة معها.');
+    : st === 'fallback' ? L(`The plan dashboard could not be read, so this shows ${shownCopy()}.`, `تعذّرت قراءة لوحة متابعة الخطة، لذا تُعرض ${shownCopy()}.`) : L('This copy cannot reach the plan dashboard, so it shows the plan dashboard data saved with it.', 'هذه النسخة لا تصل إلى لوحة متابعة الخطة، لذا تعرض بياناتها المحفوظة معها.');
   if (st === 'live') { ban.hidden = true; return; }
   const age = Math.round((localToday() - DATA.dataDate) / DAY);
   const ago = age > 0 ? L(` (${plural(age, 'day')} ago)`, ` (قبل ${cnt(age, 'day', true)})`) : '';
@@ -2261,25 +2327,25 @@ function renderSource() {
   ban.hidden = false;
   if (st === 'fallback') {
     const f = DATA.fail;
-    const why = f.fail === 'format' ? L(`The programme was reached, but its data could not be read: ${f.why}. The 5D may need a small update to follow the new format.`, `تم الوصول إلى البرنامج الزمني لكن تعذّرت قراءة بياناتها: ${f.why}. قد يحتاج النموذج إلى تحديث بسيط ليتوافق مع الصيغة الجديدة.`)
-      : L(`The programme could not be reached at ${fmtTime(f.last || f.at)}.`, `تعذّر الوصول إلى البرنامج الزمني الساعة ${fmtTime(f.last || f.at)}.`);
-    ban.innerHTML = AR() ? `<b>تُعرض بيانات ${esc(dd)}${esc(ago)}</b>${esc(why)} يستخدم هذا العرض ${esc(shownCopy())}${esc(su)}، ويعيد محاولة قراءة البرنامج الزمني كل ${REFRESH_MINUTES} دقيقة. <a href="#" data-retry>حاول الآن</a>`
-      : `<b>Showing data from ${esc(dd)}${esc(ago)}</b>${esc(why)} This view uses ${esc(shownCopy())}${esc(su)}, and tries the programme again every ${REFRESH_MINUTES} minutes. <a href="#" data-retry>Try now</a>`;
+    const why = f.fail === 'format' ? L(`The plan dashboard was reached, but its data could not be read: ${f.why}. The 5D may need a small update to follow the new format.`, `تم الوصول إلى لوحة متابعة الخطة لكن تعذّرت قراءة بياناتها: ${f.why}. قد يحتاج النموذج إلى تحديث بسيط ليتوافق مع الصيغة الجديدة.`)
+      : L(`The plan dashboard could not be reached at ${fmtTime(f.last || f.at)}.`, `تعذّر الوصول إلى لوحة متابعة الخطة الساعة ${fmtTime(f.last || f.at)}.`);
+    ban.innerHTML = AR() ? `<b>تُعرض بيانات ${esc(dd)}${esc(ago)}</b>${esc(why)} يستخدم هذا العرض ${esc(shownCopy())}${esc(su)}، ويعيد محاولة قراءة لوحة متابعة الخطة كل ${REFRESH_MINUTES} دقيقة. <a href="#" data-retry>حاول الآن</a>`
+      : `<b>Showing data from ${esc(dd)}${esc(ago)}</b>${esc(why)} This view uses ${esc(shownCopy())}${esc(su)}, and tries the plan dashboard again every ${REFRESH_MINUTES} minutes. <a href="#" data-retry>Try now</a>`;
     return;
   }
-  ban.innerHTML = AR() ? `<b>هذا الرابط غير مباشر</b>يعرض البرنامج الزمني كما كانت في ${esc(dd)}${esc(ago)}${esc(su)}. لا تصل تغييرات البرنامج الزمني إلى هذا الرابط إلا عند تحديثه. <a href="#healthBox" data-open="healthBox">كيف يصبح مباشراً</a>`
-    : `<b>Not live on this link</b>It shows the programme as of ${esc(dd)}${esc(ago)}${esc(su)}. Programme changes reach this link only when it is updated. <a href="#healthBox" data-open="healthBox">How to make it live</a>`;
+  ban.innerHTML = AR() ? `<b>هذا الرابط غير مباشر</b>يعرض لوحة متابعة الخطة كما كانت في ${esc(dd)}${esc(ago)}${esc(su)}. لا تصل تغييرات لوحة متابعة الخطة إلى هذا الرابط إلا عند تحديثه. <a href="#healthBox" data-open="healthBox">كيف يصبح مباشراً</a>`
+    : `<b>Not live on this link</b>It shows the plan dashboard as of ${esc(dd)}${esc(ago)}${esc(su)}. Dashboard changes reach this link only when it is updated. <a href="#healthBox" data-open="healthBox">How to make it live</a>`;
 }
 // The data checks, fine or not, each { lv: ok, info, warn or bad, title, html: the detail in the list of checks that are
 // fine, text: the detail when it is a problem, keys: the work items to show on the model, go: a section to open }.
 function healthRows() {
   const R = []; const st = srcState(); const sh = id => id.replace('FUR.M.C.', '');
-  if (st === 'live') R.push({ lv: 'ok', title: L('Programme read live', 'البرنامج الزمني مقروءة مباشرة'), html: L(`From ${esc(DATA.source)} at ${esc(fmtTime(DATA.checked))}, and again every ${REFRESH_MINUTES} minutes while the page is open.`, `من ${esc(DATA.source)} الساعة ${esc(fmtTime(DATA.checked))}، ويُعاد كل ${REFRESH_MINUTES} دقيقة ما دامت الصفحة مفتوحة.`) });
-  else if (st === 'fallback') R.push({ lv: 'bad', id: 'pb:src', retry: true, title: DATA.fail.fail === 'format' ? L('The programme data could not be read', 'تعذّرت قراءة بيانات البرنامج الزمني') : L('The programme could not be reached', 'تعذّر الوصول إلى البرنامج الزمني'),
+  if (st === 'live') R.push({ lv: 'ok', title: L('Plan dashboard read live', 'لوحة متابعة الخطة مقروءة مباشرة'), html: L(`From ${esc(DATA.source)} at ${esc(fmtTime(DATA.checked))}, and again every ${REFRESH_MINUTES} minutes while the page is open.`, `من ${esc(DATA.source)} الساعة ${esc(fmtTime(DATA.checked))}، ويُعاد كل ${REFRESH_MINUTES} دقيقة ما دامت الصفحة مفتوحة.`) });
+  else if (st === 'fallback') R.push({ lv: 'bad', id: 'pb:src', retry: true, title: DATA.fail.fail === 'format' ? L('The plan dashboard data could not be read', 'تعذّرت قراءة بيانات لوحة متابعة الخطة') : L('The plan dashboard could not be reached', 'تعذّر الوصول إلى لوحة متابعة الخطة'),
     text: `${DATA.fail.fail === 'format' ? DATA.fail.why.replace(/^./, c => c.toUpperCase()) + '. ' : ''}${L(`Showing ${shownCopy()} instead. The page tries again every ${REFRESH_MINUTES} minutes.`, `تُعرض ${shownCopy()} بدلاً منها. تعيد الصفحة المحاولة كل ${REFRESH_MINUTES} دقيقة.`)}` });
-  else R.push({ lv: 'info', title: L('Saved copy of the programme', 'نسخة محفوظة من البرنامج الزمني'), html: L('This link cannot read the programme, so it shows the copy saved with the 5D. The GitHub link reads it live.', 'هذا الرابط لا يقرأ البرنامج الزمني، لذا يعرض النسخة المحفوظة مع النموذج. رابط GitHub يقرؤها مباشرة.') });
+  else R.push({ lv: 'info', title: L('Saved copy of the plan dashboard', 'نسخة محفوظة من لوحة متابعة الخطة'), html: L('This link cannot read the plan dashboard, so it shows the copy saved with the 5D. The GitHub link reads it live.', 'هذا الرابط لا يقرأ لوحة متابعة الخطة، لذا يعرض النسخة المحفوظة مع النموذج. رابط GitHub يقرؤها مباشرة.') });
   const age = Math.round((localToday() - DATA.dataDate) / DAY);
-  if (age > 13) R.push({ lv: 'warn', id: 'pb:age', title: L(`The programme is ${plural(age, 'day')} old`, `بيانات البرنامج الزمني عمرها ${cnt(age, 'day')}`),
+  if (age > 13) R.push({ lv: 'warn', id: 'pb:age', title: L(`The plan dashboard is ${plural(age, 'day')} old`, `بيانات لوحة متابعة الخطة عمرها ${cnt(age, 'day')}`),
     text: L(`Its data date is ${fmtD(DATA.dataDate, true)}, and it is normally updated every week.`, `تاريخ بياناتها ${fmtD(DATA.dataDate, true)}، وتُحدَّث عادة كل أسبوع.`) });
   else R.push({ lv: 'ok', title: L(`Data date ${fmtD(DATA.dataDate, true)}, ${age <= 0 ? 'today' : plural(age, 'day') + ' ago'}`, `تاريخ البيانات ${fmtD(DATA.dataDate, true)}، ${age <= 0 ? 'اليوم' : 'قبل ' + cnt(age, 'day', true)}`),
     html: L('Within the weekly update cycle.', 'ضمن دورة التحديث الأسبوعية.') });
@@ -2361,7 +2427,7 @@ function chainSteps(ch) {
 /* Slab formwork that stays in after its pour: the programme leaves a week or more between the pour and the removal.
    Listed while it is in place now, or when its pour falls in the next 3 weeks. The slabs of the frame only: beam sides
    and columns come out the next day, and a removal that is simply still open (the ramp) is ordinary work in the lists. */
-const FLOOR_SLABS = ['GF/UB', ...['GF', '1ST', '2ND', 'RF'].flatMap(p => [`${p}/SLAB`, `${p}/HRD`])];
+const FLOOR_SLABS = ['1ST/UB', ...['GF', '1ST', '2ND', 'RF'].flatMap(p => [`${p}/SLAB`, `${p}/HRD`])];
 function formworkStays() {
   const W = windows().three, out = [];
   for (const w of FLOOR_SLABS.map(k => WORK[k])) {
@@ -2374,7 +2440,7 @@ function formworkStays() {
   return out.sort((a, b) => a.out - b.out || PKG[a.w.pkg].i - PKG[b.w.pkg].i);
 }
 // Two floors in slab formwork at once: the next floor's formwork starts before the one below is out, so a second set is needed.
-const slabLv = p => p === 'RF' ? L('roof', 'السطح') : FLOORLV[p][0];
+const slabLv = p => p === 'RF' ? L('roof', 'السطح') : FLOORLV[p][1]; // v16: a floor's slab is the top of its columns
 function formworkSets() {
   const fl = [];
   for (const p of ['GF', '1ST', '2ND', 'RF']) {
@@ -2390,14 +2456,16 @@ function formworkSets() {
 function keyDates() {
   const K = [], prevOn = PREV && !PREV.none && PREV.forDate === DATA.dataDate;
   const actsOf = (keys, stage) => keys.flatMap(k => WORK[k] && WORK[k].els.length ? linked(WORK[k]) : []).filter(a => a.stage === stage && a.start != null);
+  // v16: the plan casts a level's beams, solid slabs and hordi slab on different days, so a pour line names each open
+  // pour day; its date is the last one, and its concrete the items still to cast.
   const add = (name, kind, acts, pick) => {
-    if (!acts.some(a => a.act < 99.5)) return;
-    const a = acts.reduce((m, x) => pick(x) > pick(m) ? x : m);
-    K.push({ name, kind, t: pick(a), a, prev: prevOn ? PREV.fin.get(a.id) ?? null : null, m3: kind === 'pour' ? sum(uniq(acts.filter(x => pick(x) === pick(a)).flatMap(x => itemsOfAct(x.id))), w => w.m3) : 0 });
+    const open = acts.filter(a => a.act < 99.5); if (!open.length) return;
+    const a = open.reduce((m, x) => pick(x) > pick(m) ? x : m);
+    K.push({ name, kind, t: pick(a), a, days: kind === 'pour' ? uniq(open.map(pick)).sort((x, y) => x - y) : [], prev: prevOn ? PREV.fin.get(a.id) ?? null : null,
+      m3: kind === 'pour' ? sum(uniq(open.flatMap(x => itemsOfAct(x.id))).filter(w => w.els.length), w => w.m3) : 0 });
   };
   for (const p of ['GF', '1ST', '2ND', 'RF']) {
-    add(p === 'RF' ? L('Roof slab and beams', 'بلاطة وكمرات السطح') : L(`Slab and beams at ${slabLv(p)}`, `بلاطة وكمرات منسوب ${slabLv(p)}`), 'pour', actsOf([`${p}/BEAM`, `${p}/SLAB`, `${p}/HRD`], 'cast'), pourDay);
-    if (p === 'GF') add(wName(WORK['GF/UB']), 'pour', actsOf(['GF/UB'], 'cast'), pourDay);
+    add(p === 'RF' ? L('Roof slab and beams', 'بلاطة وكمرات السطح') : L(`Slab and beams at ${slabLv(p)}`, `بلاطة وكمرات منسوب ${slabLv(p)}`), 'pour', actsOf([`${p}/UB`, `${p}/BEAM`, `${p}/SLAB`, `${p}/HRD`], 'cast'), pourDay);
   }
   add(L('Last slab formwork out', 'فك آخر شدات البلاطات'), 'strip', actsOf(FLOOR_SLABS, 'strip'), a => a.finish);
   K.sort((a, b) => a.t - b.t);
@@ -2412,7 +2480,7 @@ function renderKeyDates() {
     return d === 0 ? L('as last week', 'كما في الأسبوع الماضي') : L(`last week ${fmtD(o.prev)}, ${plural(Math.abs(d), 'day')} ${d > 0 ? 'later' : 'earlier'}`, `الأسبوع الماضي ${fmtD(o.prev)}، ${d > 0 ? 'تأخر' : 'تقدّم'} ${cnt(Math.abs(d), 'day', true)}`); };
   const row = o => {
     const late = o.kind === 'finish' && bl != null && o.t > bl, d = o.kind === 'finish' && bl != null ? Math.round((o.t - bl) / DAY) : 0;
-    const what = o.kind === 'pour' ? L('Pour', 'صب') + (o.m3 >= 0.5 ? L(`, about ${fmtM3(o.m3)}`, `، حوالي ${fmtM3(o.m3)}`) : '')
+    const what = o.kind === 'pour' ? (o.days.length > 1 ? L(`${plural(o.days.length, 'pour')}: ${listJoin(o.days.map(t => fmtD(t)))}`, `${cnt(o.days.length, 'pour')}: ${listJoin(o.days.map(t => fmtD(t)))}`) : L('Pour', 'صب')) + (o.m3 >= 0.5 ? L(`, about ${fmtM3(o.m3)}`, `، حوالي ${fmtM3(o.m3)}`) : '')
       : o.kind === 'strip' ? (itemsOfAct(o.a.id).filter(w => w.els.length).map(itemLabel)[0] || sLabel('strip'))
       : bl == null ? '' : L(`Contract finish ${fmtD(bl)}${d > 0 ? `, ${plural(d, 'day')} later` : d < 0 ? `, ${plural(-d, 'day')} earlier` : ''}`, `موعد العقد ${fmtD(bl)}${d > 0 ? `، بعده بـ ${cnt(d, 'day', true)}` : d < 0 ? `، قبله بـ ${cnt(-d, 'day', true)}` : ''}`);
     return `<li><button type="button" data-keydate="${o.t}" title="${esc(L(`See the model on ${fmtD(o.t, true)} in the 4D timeline`, `شاهد النموذج في ${fmtD(o.t, true)} على الخط الزمني 4D`))}"><span class="dot" style="background:var(${o.kind === 'pour' ? '--cast' : o.kind === 'strip' ? '--built' : late ? '--late' : '--built'})"></span>
@@ -2564,7 +2632,7 @@ function renderStamp() {
   else if (changeOn()) t = `${head(L('Last week', 'الأسبوع الماضي'), `${L('Done since', 'المنجز منذ')} ${D(PREV.dataDate, true)}`)}<small>${L(`Programme ${esc(fmtD(PREV.dataDate))} to ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, plus site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `البرنامج الزمني من ${esc(fmtD(PREV.dataDate))} إلى ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   else if (delayOn()) t = `${head(L('Plan vs actual', 'المخطط والفعلي'), `${L('Top delays at', 'أكبر التأخيرات في')} ${D(DATA.dataDate, true)}`)}<small>${L('Days late against the plan, from the programme', 'أيام التأخير مقارنة بالخطة، من البرنامج الزمني')}</small>`;
   else if (S.mode === 'cost') { const C = costFig(); t = `${head(L('Cost (5D)', 'التكلفة (5D)'), `${L('Earned', 'المكتسب')} ${esc(fmtSAR(C.earned))} ${L('of', 'من')} ${esc(fmtSAR(C.budget))}`)}<small>${L(`Programme cost at ${esc(fmtD(DATA.asOf))}; plan to date ${esc(fmtSAR(C.planned))}. The model carries the structure, ${esc(fmtSAR(C.model.budget))}: tap a work item or an element for its cost`, `تكلفة البرنامج في ${esc(fmtD(DATA.asOf))}؛ المخطط حتى الآن ${esc(fmtSAR(C.planned))}. يحمل النموذج الهيكل، ${esc(fmtSAR(C.model.budget))}: اضغط على بند أو عنصر لرؤية تكلفته`)}</small>`; }
-  else if (S.mode === 'pva') t = `${head(L('Plan vs actual', 'المخطط والفعلي'), D(DATA.dataDate, true))}<small>${L("Plan % (floor-order programme as issued) against the programme's actual %", 'نسبة الخطة مقابل النسبة الفعلية في البرنامج الزمني')}</small>`;
+  else if (S.mode === 'pva') t = `${head(L('Plan vs actual', 'المخطط والفعلي'), D(DATA.dataDate, true))}<small>${L("The plan's baseline % against the actual % in the plan dashboard", 'نسبة الخطة الأساسية مقابل النسبة الفعلية في لوحة متابعة الخطة')}</small>`;
   else if (weekOn() && S.win === 'three') {
     const W = windows().three;
     t = `${head(esc(W.title), `<span class="mono">${esc(fmtRange(W.from, W.to, true))}</span>`)}<small>${L(`Coloured by the week the concrete is cast, or the week work starts. Programme ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `اللون حسب أسبوع الصب، أو أسبوع بدء العمل. البرنامج الزمني ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
@@ -2613,7 +2681,7 @@ function renderLegend() {
     : sleeveOn() ? L('Sleeves are drawn larger than real size so they can be seen. Numbers mark the pours that still have sleeves to confirm. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. الأرقام تشير إلى الصبات التي ما زالت فيها جلب بانتظار التأكيد. اضغط على جلبة لعرض تفاصيلها.')
     : pinsOn() ? L(`Numbers on the model match the list in the ${tabName} tab. Tap a number to see that work alone.`, `الأرقام على النموذج تطابق القائمة في قسم «${tabName}». اضغط على رقم لعرض ذلك العمل وحده.`) : {
     status: L(`From each activity's % complete in the programme${DATA.siteUsed.length ? ', updated with the site updates' : ''}.`, `من نسبة إنجاز كل نشاط في البرنامج الزمني${DATA.siteUsed.length ? '، مع تحديثات الموقع' : ''}.`) + across,
-    pva: L('Compares the plan % (the floor-order programme as issued) with the programme\'s actual % at its data date. Site updates are not included here.', 'يقارن نسبة الخطة بالنسبة الفعلية في البرنامج الزمني بتاريخ البيانات. لا تُحتسب تحديثات الموقع هنا.'),
+    pva: L('Compares the plan\'s baseline % with the dashboard\'s actual % at its data date. Site updates are not included here.', 'يقارن نسبة الخطة الأساسية بالنسبة الفعلية في لوحة المتابعة بتاريخ البيانات. لا تُحتسب تحديثات الموقع هنا.'),
     time: L(`Drag the date bar or press play. Each activity's progress is spread evenly over its dates.`, `اسحب شريط التاريخ أو اضغط تشغيل. يُوزَّع إنجاز كل نشاط بالتساوي على مدته.`) + across,
   }[S.mode];
   renderStamp();
@@ -2810,7 +2878,7 @@ function renderModeBody() {
         <span class="m">${o.days ? esc(AR() ? daysText(o) : daysText(o).replace(/^./, c => c.toUpperCase())) : L('Behind plan', 'خلف الخطة')}${o.a ? `: ${esc(o.a.short)} ${esc(sLow(o.a.stage))}${L(', forecast to finish ', '، الانتهاء المتوقع ')}${esc(fmtD(PF(o.a)))}` : ''}${o.a && +o.a.float < 0 ? ` · <span title="${L('Negative total float: on the critical path', 'فائض كلي سالب: على المسار الحرج')}">${L('critical, float', 'حرج، الفائض')} ${esc(fmtFloat(o.a.float))}</span>` : ''}
         <span class="pv">${L('Plan', 'المخطط')} ${esc(pct(o.plan))}${L(', done ', '، المنجز ')}${esc(pct(o.act))}</span><span class="bar"><i style="width:${Math.min(100, o.act)}%;background:var(--built)"></i><u style="inset-inline-start:${Math.min(99.5, o.plan)}%"></u></span></span></button></li>`;
     box.innerHTML = `<h2><span>${L('Top delays at', 'أكبر التأخيرات في')} ${esc(fmtD(DATA.dataDate))}</span><small>${DL.length ? L(`${plural(DL.length, 'work item')} behind plan`, `${cnt(DL.length, 'item')} خلف الخطة`) : ''}</small></h2>
-      <p class="sum">${DL.length ? L(`${late ? `${plural(late, 'work item')} late, ` : ''}most days late first. Days late compare each item's forecast finish with its finish in the programme as issued.`, `${late ? `المتأخرة: ${late}. ` : ''}الأكثر تأخيراً أولاً. تقارن أيام التأخير الانتهاء المتوقع لكل بند بانتهائه في البرنامج الزمني كما صدر.`) : L('Everything is on plan.', 'كل شيء حسب الخطة.')}</p>
+      <p class="sum">${DL.length ? L(`${late ? `${plural(late, 'work item')} late, ` : ''}most days late first. Days late compare the dashboard's forecast finish with the baseline.`, `${late ? `المتأخرة: ${late}. ` : ''}الأكثر تأخيراً أولاً. تقارن أيام التأخير الانتهاء المتوقع في لوحة المتابعة بالخطة الأساسية.`) : L('Everything is on plan.', 'كل شيء حسب الخطة.')}</p>
       ${DL.length ? `<div class="acts-row"><button class="btn${S.delayFocus ? ' on' : ''}" type="button" data-delays aria-pressed="${S.delayFocus}">${S.delayFocus ? T_FULL() : L('Show only these in 3D', 'اعرض هذه فقط في النموذج')}</button><button class="btn" type="button" data-copy-delays>${L('Copy list', 'نسخ القائمة')}</button></div>` : ''}
       <ul class="list">${DL.map(row).join('')}</ul>`;
     return;
@@ -2935,21 +3003,23 @@ function renderDrafts() {
 function renderMapping() {
   const rows = PKGS.flatMap(p => Object.values(WORK).filter(w => w.pkg === p.k).map(w => `<tr><td>${esc(pName(p))}</td><td>${esc(wName(w))}</td><td>${w.acts.length ? esc(w.acts.map(x => x.replace('FUR.M.C.', '')).join(', ')) : '—'}</td><td class="r">${w.els.length}</td><td class="r">${w.m3 ? esc(fmtM3(w.m3)) : '—'}</td></tr>`)).join('');
   const layers = LAYERS.filter(l => l.on).map(l => L(l.name, l.ar)).join(L(', ', '، '));
-  $('#mapping').innerHTML = AR() ? `<p>يُصنَّف كل عنصر في Revit ضمن بند حسب رمز البند الفرعي في جدول الكميات (BOQ) والفئة والمنسوب. ويرتبط كل بند بأنشطة البرنامج الزمني أدناه. تتبع الألوان نسبة الإنجاز الفعلية للأنشطة (حالة الموقع)، أو نسبة الخطة (المخطط مقابل الفعلي)، أو التواريخ (الخط الزمني). كميات الخرسانة من النموذج ولا تشمل بلوك السيبوركس وأعمال البلوك والعزل المائي.</p>
+  $('#mapping').innerHTML = AR() ? `<p>يُصنَّف كل عنصر في Revit ضمن بند حسب رمز البند الفرعي في جدول الكميات (BOQ) والفئة والمنسوب. وكما في الخطة، تتبع الأعمدة والجدران الدور الذي تحمل بلاطته (أعمدة الدور الأرضي من B00 حتى L00)، وأعمدة القبو هي أعمدة المنحدر. ويرتبط كل بند بأنشطة البرنامج الزمني أدناه. تتبع الألوان نسبة الإنجاز الفعلية للأنشطة (حالة الموقع)، أو نسبة الخطة (المخطط مقابل الفعلي)، أو التواريخ (الخط الزمني). كميات الخرسانة من النموذج ولا تشمل بلوك السيبوركس وأعمال البلوك والعزل المائي.</p>
     <p>الطبقات: ${esc(layers)}. يمكن لاحقاً إضافة نماذج الأعمال الكهروميكانيكية (الصرف، التكييف، تغذية المياه، الكهرباء) كطبقات إضافية لها روابطها الخاصة بالبرنامج الزمني.</p>
     <table class="map"><thead><tr><th>الدور</th><th>البند</th><th>أنشطة البرنامج الزمني</th><th class="r">العناصر</th><th class="r">الخرسانة</th></tr></thead><tbody>${rows}</tbody></table>`
-    : `<p>Each Revit element goes into a work item by its BOQ subsection code, category and level. Each work item is tied to the programme activities below. Colours follow the activities' actual % (site status), baseline plan % (plan vs actual) or dates (timeline). Concrete volumes come from the model and leave out siporex blocks, blockwork and waterproofing.</p>
+    : `<p>Each Revit element goes into a work item by its BOQ subsection code, category and level. As in the plan, columns and walls go with the floor whose slab they carry (the ground floor columns run from B00 up to L00), and the basement columns are the ramp columns. Each work item is tied to the programme activities below. Colours follow the activities' actual % (site status), baseline plan % (plan vs actual) or dates (timeline). Concrete volumes come from the model and leave out siporex blocks, blockwork and waterproofing.</p>
     <p>Layers: ${esc(layers)}. The MEP models (drainage, HVAC, water supply, electrical) can be added later as extra layers with their own links to the programme.</p>
     <table class="map"><thead><tr><th>Floor</th><th>Work item</th><th>Programme activities</th><th class="r">Elements</th><th class="r">Concrete</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
-function liveHowHtml() { // how this link stays up to date, shown in Details (v12: our own programme file)
-  const m = DATA.meta || {};
-  if (AR()) return `<p>منذ الإصدار v12 (8 ديسمبر 2026) يعمل النموذج على برنامجنا الزمني حسب ترتيب الأدوار (${esc(m.programme || 'FUR.BL.261126.D-FLOOR')}${m.revision ? `، المراجعة ${esc(m.revision)}` : ''})، وليس على لوحة متابعة الخطة. التواريخ والتكاليف في <code>programme.json</code> بجانب هذه الصفحة، تاريخ البيانات ${esc(fmtD(DATA.dataDate, true))}${m.progressFrom ? `، والإنجاز من ${esc(m.progressFrom)}` : ''}. تقرؤه الصفحة في كل مرة تُفتح، ثم كل ${REFRESH_MINUTES} دقيقة.</p>
-       <p>تحديثات الموقع تأتي من <code>site-updates.csv</code> في نفس المجلد. أضف سطراً لكل تقدّم في الموقع بعد تاريخ البيانات (نموذج "إضافة تحديث من الموقع" يكتب السطر لك).</p>
-       <p>عند وصول ملف P6 جديد (XER)، يعيد Claude بناء <code>programme.json</code> منه بنفس منطق ترتيب الأدوار، ويحفظ النسخة السابقة في <code>programme-prev.json</code> لعرض «الأسبوع الماضي».</p>`;
-  return `<p>Since v12 (8 Dec 2026) the 5D runs on our floor-order programme (${esc(m.programme || 'FUR.BL.261126.D-FLOOR')}${m.revision ? `, revision ${esc(m.revision)}` : ''}), not on the plan dashboard. Its dates and costs are in <code>programme.json</code> next to this page, data date ${esc(fmtD(DATA.dataDate, true))}${m.progressFrom ? `, progress from the ${esc(m.progressFrom)}` : ''}. The page reads it every time it opens and again every ${REFRESH_MINUTES} minutes.</p>
-       <p>Site updates come from <code>site-updates.csv</code> in the same folder. Add a line for progress seen on site after the data date (the "Add a site update" form writes the line for you).</p>
-       <p>When a new P6 file (XER) comes, Claude rebuilds <code>programme.json</code> from it with the same floor-order logic and keeps the one before as <code>programme-prev.json</code>, for "Last week".</p>`;
+function liveHowHtml() { // how this link stays up to date, shown in Details (v16: the plan dashboard again)
+  const live = DATA.live && !DATA.fail;
+  if (AR()) return `<p>منذ الإصدار v16 (14 ديسمبر 2026) يقرأ النموذج لوحة متابعة الخطة مباشرة: الإنجاز والتواريخ والتكاليف من تحديث المخطط الأسبوعي. ${live ? `تقرؤها الصفحة في كل مرة تُفتح، ثم كل ${REFRESH_MINUTES} دقيقة، لذا يظهر هنا كل تحديث للوحة المتابعة دون أي خطوة إضافية. آخر قراءة الساعة ${esc(fmtTime(DATA.checked))}.` : `تعرض الآن ${esc(shownCopy())}، بتاريخ بيانات ${esc(fmtD(DATA.dataDate, true))}.`}</p>
+       <p>يسمّي المخطط أعمدة كل دور باسم البلاطة التي تحملها: أعمدة الدور الأرضي من اللبشة (B00) حتى بلاطة الدور الأرضي (L00)، وهكذا صعوداً؛ وأعمدة القبو هي أعمدة المنحدر. يتبع النموذج هذه التسمية.</p>
+       <p>تحديثات الموقع تأتي من <code>site-updates.csv</code> في نفس المجلد. أضف سطراً لكل تقدّم في الموقع بعد تاريخ البيانات (نموذج "إضافة تحديث من الموقع" يكتب السطر لك)؛ ويتوقف احتسابه تلقائياً عندما تلحق به لوحة المتابعة.</p>
+       <p>إذا تعذّرت قراءة لوحة المتابعة (ضعف الشبكة، أو تغيّر صيغتها) تعرض الصفحة آخر نسخة سليمة على هذا الجهاز أو النسخة المحفوظة مع النموذج (<code>dashboard.json</code>)، وتنبّه إلى ذلك، وتعيد المحاولة تلقائياً.</p>`;
+  return `<p>Since v16 (14 Dec 2026) the 5D reads the plan dashboard directly: progress, dates and cost come from the planner's weekly update. ${live ? `The page reads it every time it opens and again every ${REFRESH_MINUTES} minutes, so each dashboard update shows here with no extra step. Last read at ${esc(fmtTime(DATA.checked))}.` : `It now shows ${esc(shownCopy())}, data date ${esc(fmtD(DATA.dataDate, true))}.`}</p>
+       <p>The planner names a floor's columns by the slab they carry: the ground floor columns run from the raft (B00) up to the ground floor slab (L00), and so on up; the basement columns are the ramp columns. The 5D follows that naming.</p>
+       <p>Site updates come from <code>site-updates.csv</code> in the same folder. Add a line for progress seen on site after the data date (the "Add a site update" form writes the line for you); it stops counting by itself once the dashboard catches up.</p>
+       <p>If the dashboard cannot be read (no signal, or its format changes), the page shows the last good copy on this device or the copy saved with the 5D (<code>dashboard.json</code>), says so, and tries again by itself.</p>`;
 }
 function renderModelMeta() {
   const rv = /-([A-Z]{2,4}-\d{2})\.rvt$/i.exec(M.info?.source || '');
@@ -2962,8 +3032,8 @@ function renderFoot() {
   const i = M.info;
   const exp = parseIso(i.exported) != null ? `${fmtD(parseIso(i.exported), true)} ${String(i.exported).slice(11, 16)}` : i.exported;
   const layers = LAYERS.filter(l => l.on).map(l => L(l.name, l.ar)).join(L(', ', '، '));
-  $('#foot').innerHTML = AR() ? `النموذج 5D ${VERSION}. النموذج: <bdi>${esc(i.source)}</bdi>، صُدِّر ${esc(exp)} (${M.els.length} عنصراً إنشائياً؛ الطبقات: ${esc(layers)}). البرنامج الزمني: البرنامج الزمني AHB، ${DATA.live ? 'مقروءة مباشرة' : DATA.source === 'lastGood' ? 'آخر نسخة سليمة على هذا الجهاز' : 'نسخة محفوظة'}، <bdi>${esc(DATA.project)}</bdi>. <a href="#" data-tour>جولة سريعة</a>`
-    : `5D ${VERSION}. Model: ${esc(i.source)}, exported ${esc(exp)} (${M.els.length} structural elements; layers: ${esc(layers)}). Programme: floor-order programme, ${DATA.live ? 'read live' : DATA.source === 'lastGood' ? 'last good copy on this device' : 'saved copy'}, ${esc(DATA.project)}. <a href="#" data-tour>Quick tour</a>`;
+  $('#foot').innerHTML = AR() ? `النموذج 5D ${VERSION}. النموذج: <bdi>${esc(i.source)}</bdi>، صُدِّر ${esc(exp)} (${M.els.length} عنصراً إنشائياً؛ الطبقات: ${esc(layers)}). البرنامج الزمني: لوحة متابعة الخطة، ${DATA.live ? 'مقروءة مباشرة' : DATA.source === 'lastGood' ? 'آخر نسخة سليمة على هذا الجهاز' : 'نسخة محفوظة'}، <bdi>${esc(DATA.project)}</bdi>. <a href="#" data-tour>جولة سريعة</a>`
+    : `5D ${VERSION}. Model: ${esc(i.source)}, exported ${esc(exp)} (${M.els.length} structural elements; layers: ${esc(layers)}). Programme: plan dashboard, ${DATA.live ? 'read live' : DATA.source === 'lastGood' ? 'last good copy on this device' : 'saved copy'}, ${esc(DATA.project)}. <a href="#" data-tour>Quick tour</a>`;
 }
 // The card shows the state the model shows: on the timeline date in the 4D timeline, otherwise at the data date.
 const cardT = () => S.mode === 'time' && S.t != null ? S.t : null;
@@ -3357,7 +3427,7 @@ function drawSheet(lg1, lg2) {
   const who = (() => { try { return localStorage.getItem('fur4d.by') || ''; } catch (e) { return ''; } })();
   const rows = [
     ['Project', 'Al-Furaih Villa (25008)', 'View', viewTitle()],
-    ['Programme', `floor-order programme, data date ${fmtD(DATA.dataDate, true)} (${DATA.live && !DATA.fail ? 'read live' : DATA.source === 'lastGood' ? 'last good copy' : 'saved copy'})`, 'Floors', fl],
+    ['Programme', `plan dashboard, data date ${fmtD(DATA.dataDate, true)} (${DATA.live && !DATA.fail ? 'read live' : DATA.source === 'lastGood' ? 'last good copy' : 'saved copy'})`, 'Floors', fl],
     ['Site updates', DATA.siteUsed.length ? `${plural(DATA.siteUsed.length, 'update')}, latest ${fmtD(DATA.asOf, true)}` : 'None after the data date', 'Model', `${String(M.info.source || '').replace(/\.rvt$/i, '')}${parseIso(M.info.exported) != null ? `, exported ${fmtD(parseIso(M.info.exported), true)}` : ''}`],
     ['Issued', `${fmtD(Date.now(), true)} ${fmtTime(Date.now())}`, 'Prepared by', who],
   ];
@@ -3531,7 +3601,7 @@ function delaysText() {
     out.push('', `رابط النموذج: ${shareUrl()}`);
     return out.join('\n');
   }
-  const out = [`Al-Furaih Villa: top delays at ${fmtD(DATA.dataDate, true)} (programme data date)`, 'Days late compare each item\'s forecast finish with its finish in the programme as issued.', ''];
+  const out = [`Al-Furaih Villa: top delays at ${fmtD(DATA.dataDate, true)} (dashboard data date)`, 'Days late compare the dashboard\'s forecast finish with the baseline.', ''];
   for (const o of DL) out.push(`${o.n}. ${itemLabel(o.w)}: ${daysText(o)}${o.a ? ` (${o.a.short} ${STAGES[o.a.stage].label.toLowerCase()}, forecast to finish ${fmtD(PF(o.a))}${+o.a.float < 0 ? `, float ${fmtFloat(o.a.float)}` : ''})` : ''}; plan ${pct(o.plan)}, done ${pct(o.act)}`);
   if (!DL.length) out.push('Everything is on plan.');
   out.push('', `5D view: ${shareUrl()}`);
@@ -3666,7 +3736,7 @@ function bind() {
     if (t.closest('button[data-svsoon]')) { setSvSoon(!S.svSoon); return; }
     if (t.closest('button[data-copy-sleeves]')) { const ok = await copyText(sleevesText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
     if (t.closest('button[data-copy-delays]')) { const ok = await copyText(delaysText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
-    if (t.closest('[data-retry]')) { e.preventDefault(); toast(L('Trying the programme again…', 'جارٍ إعادة محاولة قراءة البرنامج الزمني…')); refresh(true); return; }
+    if (t.closest('[data-retry]')) { e.preventDefault(); toast(L('Trying the plan dashboard again…', 'جارٍ إعادة محاولة قراءة لوحة متابعة الخطة…')); refresh(true); return; }
     if (t.closest('[data-howto]')) { e.preventDefault(); openHow(); return; }
     if (t.closest('[data-tour]')) { e.preventDefault(); openGuide(0); return; }
     const os = t.closest('[data-open-sec]');
@@ -3906,7 +3976,7 @@ async function refresh(asked = false) {
     S.t = Math.max(DATA.start, Math.min(DATA.end, S.t ?? DATA.asOf));
     renderAll(); renderFoot();
     if ($('#siteAdd').open) fillSiteForm();
-    toast(recovered ? L(`Programme reached again · data date ${fmtD(DATA.dataDate, true)}`, `عادت البرنامج الزمني · تاريخ البيانات ${fmtD(DATA.dataDate, true)}`) : dashChanged ? L(`Programme updated · data date ${fmtD(DATA.dataDate, true)}`, `حُدّثت البرنامج الزمني · تاريخ البيانات ${fmtD(DATA.dataDate, true)}`) : L('Site updates changed', 'تغيّرت تحديثات الموقع'));
+    toast(recovered ? L(`Plan dashboard reached again · data date ${fmtD(DATA.dataDate, true)}`, `عادت لوحة متابعة الخطة · تاريخ البيانات ${fmtD(DATA.dataDate, true)}`) : dashChanged ? L(`Plan dashboard updated · data date ${fmtD(DATA.dataDate, true)}`, `حُدّثت لوحة متابعة الخطة · تاريخ البيانات ${fmtD(DATA.dataDate, true)}`) : L('Site updates changed', 'تغيّرت تحديثات الموقع'));
   } else {
     if (next) DATA.checked = next.checked;
     renderSource(); renderHealth();
