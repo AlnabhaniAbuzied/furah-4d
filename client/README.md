@@ -61,7 +61,7 @@ the page already has and the release's own facts (below); nothing is stored. The
   finish first planned.
 - **Site photos**: first a black page with all of the milestone's photos at a glance (date, caption and the page each is
   on), then a photo to a page (eight at most, spread over its time), each with its date, its caption and "Edited for
-   presentation" where the photo list says `edited`.
+  presentation" where the photo list says `edited`.
 - **What comes next**: the next milestone, its works still to do, the 3D as planned at its finish, and when the next
   report comes (none after the handover).
 - **Your villa when it is finished** (only with the design's pictures): the first outside picture, marked as a picture
