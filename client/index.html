@@ -364,6 +364,53 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
 .lb .x{top:12px;inset-inline-end:12px}
 .lb .pv{top:50%;left:12px;transform:translateY(-50%)}
 .lb .nx2{top:50%;right:12px;transform:translateY(-50%)}
+/* a room in 360° (app.js: openPano): the picture all around, the floor's plan in the corner */
+.pano{position:fixed;inset:0;z-index:39;background:#000;color:#fff;overscroll-behavior:contain}
+.pano[hidden]{display:none}
+.pano canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0}
+.pano canvas:active{cursor:grabbing}
+.pano-hd,.pano-ft{position:absolute;left:0;right:0;display:flex;justify-content:space-between;gap:12px;pointer-events:none}
+.pano-hd > *,.pano-ft > *{pointer-events:auto}
+.pano-hd{top:0;align-items:flex-start;padding:calc(14px + env(safe-area-inset-top)) 14px 44px;background:linear-gradient(rgb(0 0 0 / .55),transparent)}
+.pano-t{padding-top:2px;text-shadow:0 1px 3px rgb(0 0 0 / .6)}
+.pano-t b{display:block;font-size:17px;font-weight:600;line-height:1.3}
+.pano-t small{display:block;color:#d4d4d4;font:500 12px var(--mono);margin-top:2px}
+.pano button{border:1px solid rgb(255 255 255 / .6);background:rgb(0 0 0 / .42);color:#fff;border-radius:2px;min-width:44px;height:44px;padding:0 13px;cursor:pointer;font:600 13px var(--sans);backdrop-filter:blur(6px)}
+.pano button:hover{background:rgb(255 255 255 / .14)}
+.pano button:focus-visible{outline:2px solid #FBED9B;outline-offset:2px}
+.pano button[aria-pressed=true]{background:#FBED9B;color:#000;border-color:#FBED9B}
+.pano button[hidden]{display:none}
+.pano .x,.pano .z{padding:0;font-size:22px;line-height:1;font-weight:400}
+.pano-ft{bottom:0;align-items:flex-end;padding:44px 14px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,rgb(0 0 0 / .5))}
+.pano-bt{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.pano-mapb{flex:none;width:124px;background:rgb(0 0 0 / .45);border:1px solid rgb(255 255 255 / .25);border-radius:3px;backdrop-filter:blur(6px);line-height:0}
+.pano-mapb[hidden]{display:none}
+.pano-mapb svg{width:100%;height:auto}
+.pano-mapb .fl{fill:none;stroke:rgb(255 255 255 / .38);stroke-width:.5}
+.pano-mapb .rm{fill:rgb(251 237 155 / .2);stroke:#FBED9B;stroke-width:.9}
+.pano-mapb .cone{fill:rgb(251 237 155 / .55)}
+.pano-mapb .me{fill:#FBED9B;stroke:#000;stroke-width:.8}
+.pano-mapb .st{font:600 6px var(--sans);fill:rgb(255 255 255 / .75);text-anchor:middle;letter-spacing:.05em}
+.pano-hint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgb(0 0 0 / .62);padding:10px 16px;border-radius:2px;font-weight:600;font-size:14px;white-space:nowrap;pointer-events:none;animation:panoHint 1.4s ease-in-out infinite alternate}
+.pano-hint[hidden],.pano-ld[hidden]{display:none}
+@keyframes panoHint{from{transform:translate(calc(-50% - 12px),-50%)}to{transform:translate(calc(-50% + 12px),-50%)}}
+.pano-ld{position:absolute;left:50%;top:calc(76px + env(safe-area-inset-top));transform:translateX(-50%);background:rgb(0 0 0 / .62);padding:6px 12px;border-radius:2px;font-size:12.5px;font-weight:500;white-space:nowrap;pointer-events:none}
+@media (prefers-reduced-motion:reduce){.pano-hint{animation:none}}
+@media (max-width:600px){.pano-mapb{width:92px}.pano-t b{font-size:15px}.pano-bt{gap:6px}.pano button{padding:0 10px}}
+@media print{.pano{display:none!important}}
+.rlab i .v3{background:#FBED9B;color:#000;padding:0 4px;border-radius:2px;font:700 10px/1.5 var(--mono)}
+.stamp .rnd button.v3{position:relative;width:84px}
+.stamp .rnd button.v3 span{position:absolute;inset-inline-start:3px;bottom:3px;background:#FBED9B;color:#000;font:700 10px/1.3 var(--mono);padding:1px 4px;border-radius:2px}
+.vl-pics figure.vl-360{--ar:2.4;flex:1 1 100%;max-width:none}
+.vl-pics .vl-360 button{position:relative;cursor:pointer} /* after .vl-pics button's all:unset */
+.vl-360 .pan{position:absolute;top:0;bottom:0;left:0;display:flex;width:max-content;animation:pan360 90s linear infinite}
+.vl-360 .pan img{width:auto;height:100%;flex:none;object-fit:fill}
+@keyframes pan360{to{transform:translateX(-50%)}}
+@media (prefers-reduced-motion:reduce){.vl-360 .pan{animation:none}}
+.vl-360 .b3{position:absolute;top:12px;inset-inline-start:12px;background:#FBED9B;color:#000;font:700 13px/1.4 var(--mono);padding:3px 8px;border-radius:2px}
+.vl-360 .go{position:absolute;bottom:12px;inset-inline-end:12px;background:rgb(0 0 0 / .66);color:#fff;font-weight:600;font-size:13.5px;padding:8px 14px;border-radius:2px}
+.vl-360 button:hover .go{background:#000}
+@media (max-width:600px){.vl-pics figure.vl-360{--ar:1.7}}
 /* ---------- v4 (13 Dec 2026): four places. Today (how far, what is new, the date), Site (the 3D and the photos on
    one slider), Your villa (the design's pictures, then the 3D and its floors) and Reports. A bar moves between them:
    tabs in the black bar on a wide screen, a bar at the bottom of a phone. Light first; the yellow marks where the
@@ -1101,6 +1148,13 @@ body.final .stamp .frow{margin-top:2px}
   <button type="button" class="iskip" id="inSkip">Skip</button>
 </div>
 <div class="picrep" id="picrep" hidden role="dialog" aria-modal="true"></div>
+<div class="pano" id="pano" hidden role="dialog" aria-modal="true" aria-labelledby="panoT">
+  <canvas id="panoC"></canvas>
+  <div class="pano-hd"><div class="pano-t"><b id="panoT"></b><small id="panoS"></small></div><button type="button" class="x" id="panoX" aria-label="Close">×</button></div>
+  <div class="pano-hint" id="panoHint" hidden></div>
+  <div class="pano-ld" id="panoLd" role="status" hidden></div>
+  <div class="pano-ft"><div class="pano-mapb" id="panoMapB" hidden><svg id="panoMap" viewBox="0 0 100 110" aria-hidden="true"></svg></div><div class="pano-bt"><button type="button" id="panoPics" hidden></button><button type="button" id="panoGyro" aria-pressed="false" hidden></button><button type="button" class="z" id="panoOut" aria-label="Zoom out">−</button><button type="button" class="z" id="panoIn" aria-label="Zoom in">+</button></div></div>
+</div>
 <div class="lb" id="lb" hidden role="dialog" aria-modal="true">
   <figure><img id="lbImg" alt=""></figure>
   <div class="cap" id="lbCap"></div>

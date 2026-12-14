@@ -512,7 +512,7 @@ function initThree() {
     const dt = Math.min(0.1, (now - last) / 1000); last = now;
     if (S.playing) stepPlay(dt);
     controls.update();
-    const shown = three.onScreen && !document.hidden, moving = S.live && shown && !RM.matches;
+    const shown = three.onScreen && !document.hidden && !PV, moving = S.live && shown && !RM.matches; // PV: a 360° view covers the page
     if (moving && now - three.lastTick >= 33) { site.tick(Math.min(0.1, (now - three.lastTick) / 1000)); three.lastTick = now; three.need = true; }
     if (!moving) three.lastTick = now;
     if (three.need && shown) { three.need = false; renderer.render(scene, camera); placePins(); placeRooms(); updateCompass(); }
@@ -1010,6 +1010,7 @@ async function loadRooms() {
 const levelOf = k => ROOMS?.levels.find(l => l.k === k) || null;
 const sqm = () => L('m²', 'م²');
 const roomName = r => L(r.en, r.ar || r.en);
+const roomHas = r => r.r.length > 0 || roomPanos(r).length > 0; // stills of the room, or a 360° picture
 function roomPics(r) { // the design's pictures of a room; a picture of one of several alike rooms says so
   if (!r) return [];
   return r.r.map(f => RENDERS.find(x => x.f === f)).filter(Boolean).map(p => (r.typical ? { ...p, en: `${p.en} (typical)`, ar: `${p.ar || p.en} (نموذجية)` } : p));
@@ -1018,7 +1019,7 @@ function renderFloors() {
   const box = $('#floors'); if (!box) return;
   box.hidden = !ROOMS || !S.final;
   if (box.hidden) return;
-  const pics = k => ROOMS.rooms.some(r => r.k === k && r.r.length);
+  const pics = k => ROOMS.rooms.some(r => r.k === k && roomHas(r));
   const SHORT = { B01: ['Basement', 'القبو'], L00: ['Ground', 'الأرضي'], L01: ['1st', 'الأول'], L02: ['2nd', 'الثاني'] }; // on a phone
   const rows = [['', L('Whole villa', 'الفيلا كاملة'), L('Villa', 'الفيلا')], ...ROOMS.levels.slice().reverse().map(l => [l.k, L(l.en, l.ar), SHORT[l.k] ? L(...SHORT[l.k]) : L(l.en, l.ar)])];
   box.innerHTML = `<span class="fh">${esc(L('Inside', 'من الداخل'))}</span>` + rows.map(([k, t, sh]) => `<button type="button" data-fl="${k}" aria-pressed="${(S.floor || '') === k}" aria-label="${esc(t)}"><span class="lg">${esc(t)}</span><span class="sh">${esc(sh)}</span>${k && pics(k) ? `<i title="${esc(L('Has pictures', 'فيه صور'))}">${ICON.cam}</i>` : ''}</button>`).join('');
@@ -1073,7 +1074,7 @@ function buildRooms(lv) { // the rooms of the floor shown: a fill each (for poin
     const shp = new THREE.Shape(r.loops[0].map(v2));
     for (const h of r.loops.slice(1)) shp.holes.push(new THREE.Path(h.map(v2)));
     const geo = new THREE.ShapeGeometry(shp); geo.rotateX(-Math.PI / 2); geo.translate(0, r.y + 0.03, 0);
-    const pic = r.r.length > 0;
+    const pic = roomHas(r), v360 = roomPanos(r).length > 0;
     const mat = new THREE.MeshBasicMaterial({ color: pic ? ROOM_PIC : dark ? 0xffffff : 0xfaf8f2, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     const m = new THREE.Mesh(geo, mat); m.renderOrder = 6; m.userData.room = r; r.mesh = m;
     g.add(m);
@@ -1084,18 +1085,18 @@ function buildRooms(lv) { // the rooms of the floor shown: a fill each (for poin
     if (r.kind === 'service' && !pic) continue; // stairs, lift, tanks: named when pointed at
     const b = document.createElement('button');
     b.type = 'button'; b.className = `rlab${pic ? ' pics' : ''}${r.kind === 'outdoor' ? ' out' : ''}`;
-    b.innerHTML = `<b>${esc(roomName(r))}</b>${pic ? `<i>${ICON.cam}${r.r.length > 1 ? `<span>${r.r.length}</span>` : ''}</i>` : `<small>${esc(r.a.toFixed(r.a < 10 ? 1 : 0))} ${esc(sqm())}</small>`}`;
-    b.setAttribute('aria-label', `${roomName(r)}, ${r.a} ${sqm()}${pic ? `, ${L(`${r.r.length} picture${r.r.length > 1 ? 's' : ''}`, `${r.r.length} صورة`)}` : ''}`);
+    b.innerHTML = `<b>${esc(roomName(r))}</b>${pic ? `<i>${v360 ? '<span class="v3">360°</span>' : ''}${r.r.length ? ICON.cam : ''}${r.r.length > 1 ? `<span>${r.r.length}</span>` : ''}</i>` : `<small>${esc(r.a.toFixed(r.a < 10 ? 1 : 0))} ${esc(sqm())}</small>`}`;
+    b.setAttribute('aria-label', `${roomName(r)}, ${r.a} ${sqm()}${v360 ? `, ${L('opens in 360°', 'تُعرض بزاوية 360°')}` : ''}${r.r.length ? `, ${L(`${r.r.length} picture${r.r.length > 1 ? 's' : ''}`, `${r.r.length} صورة`)}` : ''}`);
     b.addEventListener('click', () => openRoom(r));
     b.addEventListener('pointerenter', () => hoverRoom(r)); b.addEventListener('pointerleave', () => hoverRoom(null));
     box.appendChild(b); three.roomLabels.push({ r, b, w: 0, h: 0 });
   }
   // a label for every room it fits: the rooms with pictures first, then the big ones
-  three.roomLabels.sort((a, b) => (b.r.r.length > 0) - (a.r.r.length > 0) || b.r.a - a.r.a);
+  three.roomLabels.sort((a, b) => roomHas(b.r) - roomHas(a.r) || b.r.a - a.r.a);
   three.need = true;
 }
 function paintRoom(r) {
-  const hov = S.hoverRoom === r, pic = r.r.length > 0, out = r.kind === 'outdoor';
+  const hov = S.hoverRoom === r, pic = roomHas(r), out = r.kind === 'outdoor';
   r.mesh.material.opacity = hov ? (pic ? 0.5 : 0.3) : pic ? 0.26 : 0;
   r.line.material.opacity = hov ? 0.95 : pic ? 0.85 : 0;
 }
@@ -1123,8 +1124,9 @@ function roomAt(e) {
 }
 function openRoom(r) {
   if (!r) return;
-  const pics = roomPics(r);
-  if (pics.length) openList(pics, 0);
+  const pics = roomPics(r), pv = roomPanos(r);
+  if (pv.length) openPano(pv[0]);
+  else if (pics.length) openList(pics, 0);
   else toast(`${roomName(r)} · ${r.a.toFixed(1)} ${sqm()} · ${L('No pictures of this room yet', 'لا صور لهذه الغرفة بعد')}`);
 }
 function placeRooms() { // the labels follow the view; one that would cover another is left out (pointing at its room names it)
@@ -1382,13 +1384,14 @@ function renderStamp() {
   if (S.final) {
     const lv = S.floor ? levelOf(S.floor) : null;
     const seen = new Set(), list = lv ? ROOMS.rooms.filter(r => r.k === lv.k).flatMap(r => roomPics(r)).filter(p => !seen.has(p.f) && seen.add(p.f)) : [];
-    const n = list.length, shown = n > 5 ? 4 : n;
-    const strip = n ? `<div class="rnd"><span>${esc(L('Pictures of this floor, from the design', 'صور هذا الدور، من التصميم'))}</span><div>${list.slice(0, shown).map((r, i) => `<button type="button" data-i="${i}" style="background-image:url('${r.thumb}')" aria-label="${esc(renderName(r))}" title="${esc(renderName(r))}"></button>`).join('')}${n > shown ? `<button type="button" class="more" dir="ltr" data-i="${shown}" aria-label="${esc(L(`All ${n} pictures`, `كل الصور (${n})`))}">+${n - shown}</button>` : ''}</div></div>` : '';
-    const head = lv ? [L('Inside', 'من الداخل'), L(lv.en, lv.ar), L('Tap a room with a camera to see its pictures.', 'اضغط على غرفة عليها كاميرا لعرض صورها.')]
+    const pvs = lv ? ROOMS.rooms.filter(r => r.k === lv.k).flatMap(r => roomPanos(r)) : [];
+    const n = list.length, shown = Math.max(0, (n + pvs.length > 5 ? 4 : n + pvs.length) - pvs.length);
+    const strip = n + pvs.length ? `<div class="rnd"><span>${esc(L('Pictures of this floor, from the design', 'صور هذا الدور، من التصميم'))}</span><div>${pvs.map((p, i) => `<button type="button" class="v3" data-pv="${i}" style="background-image:url('${p.thumb}')" aria-label="${esc(`${panoName(p)}, 360°`)}" title="${esc(`${panoName(p)} · 360°`)}"><span>360°</span></button>`).join('')}${list.slice(0, shown).map((r, i) => `<button type="button" data-i="${i}" style="background-image:url('${r.thumb}')" aria-label="${esc(renderName(r))}" title="${esc(renderName(r))}"></button>`).join('')}${n > shown ? `<button type="button" class="more" dir="ltr" data-i="${shown}" aria-label="${esc(L(`All ${n} pictures`, `كل الصور (${n})`))}">+${n - shown}</button>` : ''}</div></div>` : '';
+    const head = lv ? [L('Inside', 'من الداخل'), L(lv.en, lv.ar), pvs.length ? L('Tap a room with a camera to see its pictures. A room marked 360° opens all around you.', 'اضغط على غرفة عليها كاميرا لعرض صورها. والغرفة المعلّمة بـ 360° تُعرض من حولك.') : L('Tap a room with a camera to see its pictures.', 'اضغط على غرفة عليها كاميرا لعرض صورها.')]
       : [L('From the design', 'من التصميم'), L('The finished villa', 'الفيلا بعد الاكتمال'), L('Materials and colours may still change.', 'قد تتغير المواد والألوان.')];
     st.innerHTML = `<span class="ey">${esc(head[0])}</span><b>${esc(head[1])}</b><span class="s2">${esc(head[2])}</span>${lv ? `<div class="frow">${strip}<button class="x" type="button">${esc(L('Whole villa', 'الفيلا كاملة'))}</button></div>` : ''}`;
     const x = st.querySelector('.x'); if (x) x.onclick = () => setFloor(null);
-    st.querySelectorAll('.rnd button').forEach(b => { b.onclick = () => openList(list, +b.dataset.i); });
+    st.querySelectorAll('.rnd button').forEach(b => { b.onclick = () => (b.dataset.pv != null ? openPano(pvs[+b.dataset.pv]) : openList(list, +b.dataset.i)); });
     return;
   }
   const t = S.t ?? D.dd, fm = S.focus ? MSK[S.focus] : null;
@@ -1471,8 +1474,14 @@ function onPop(e) {
   const rel = RELS.find(x => x.no === +hashArgs().get('r')) || RELS[RELS.length - 1];
   if (REL && rel && rel.no !== REL.no) { location.reload(); return; } // the link now names another update: each update is a page of its own
   const st = e.state && e.state.fur;
+  if (st === 'pano') { // back from a picture opened over a 360° view: the view stays; forward onto one that is closed: on
+    backPic = false; if (LB) closePhotos();
+    if (!PV) { history.back(); return; }
+    backPano = true; backView = !!e.state.view; return;
+  }
   if (st === 'pic' && !LB && !PICREP) { history.back(); return; } // forward onto a picture (or the milestone report) that is no longer open
   backPic = false; if (LB) closePhotos(); if (PICREP) closePicReport();
+  if (PV) closePano(true);
   backView = st === 'view';
   const h = hashArgs(), v = h.get('v'), to = VIEWS.includes(v) ? v : h.get('m') || h.get('t') ? 'site' : 'today';
   if (to !== VIEW) setView(to, { pop: true }); else if (D) saveHash();
@@ -1656,9 +1665,10 @@ function villaGroups() {
   const used = new Set(), groups = [], out = RENDERS.filter(r => r.kind === 'out');
   if (out.length) { groups.push({ k: 'out', name: L('Outside', 'من الخارج'), pics: out }); out.forEach(r => used.add(r.f)); }
   for (const lv of ROOMS ? ROOMS.levels.slice().sort((a, b) => (a.z < -1) - (b.z < -1) || a.z - b.z) : []) { // from the ground up, the basement last
-    const rooms = ROOMS.rooms.filter(r => r.k === lv.k && r.r.length), pics = [], names = [];
+    const rooms = ROOMS.rooms.filter(r => r.k === lv.k && roomHas(r)), pics = [], names = [], panos = rooms.flatMap(r => roomPanos(r));
     for (const r of rooms) for (const p of roomPics(r)) if (!used.has(p.f)) { used.add(p.f); pics.push(p); if (!names.includes(roomName(r))) names.push(roomName(r)); }
-    if (pics.length) groups.push({ k: lv.k, floor: lv.k, name: L(lv.en, lv.ar), sub: names.join(L(', ', '، ')), pics });
+    for (const r of rooms) if (roomPanos(r).length && !names.includes(roomName(r))) names.push(roomName(r));
+    if (pics.length || panos.length) groups.push({ k: lv.k, floor: lv.k, name: L(lv.en, lv.ar), sub: names.join(L(', ', '، ')), pics, panos });
   }
   const rest = RENDERS.filter(r => !used.has(r.f));
   if (rest.length) groups.push({ k: 'in', name: groups.length > (out.length ? 1 : 0) ? L('More rooms', 'غرف أخرى') : L('Inside', 'من الداخل'), pics: rest });
@@ -1674,7 +1684,7 @@ function renderVilla() {
   const sec = g => {
     const list = g.pics, shown = g.k === 'out' && hero && list.length > 1 ? list.filter(p => p !== hero) : list; // the opening picture is not repeated under it
     return `<section class="vl-g" id="vlg-${g.k}"><header><h2>${esc(g.name)}</h2>${g.floor && has3d ? `<button type="button" class="btn" data-floor="${g.floor}">${esc(L('See this floor in 3D', 'عرض هذا الدور ثلاثي الأبعاد'))}</button>` : ''}${g.sub ? `<p>${esc(g.sub)}</p>` : ''}</header>
-      <div class="vl-pics${shown.length < 2 ? ' one' : ''}">${shown.map(p => `<figure style="--ar:${((p.w || 16) / (p.h || 9)).toFixed(3)}"><button type="button" data-g="${g.k}" data-i="${list.indexOf(p)}" aria-label="${esc(renderName(p))}"><img loading="lazy" decoding="async" src="${p.thumb}" srcset="${p.thumb} 720w, ${p.file} 2000w" sizes="${sizes}" alt="${esc(renderName(p))}"></button><figcaption>${esc(renderName(p))}</figcaption></figure>`).join('')}</div></section>`;
+      <div class="vl-pics${shown.length + (g.panos || []).length < 2 ? ' one' : ''}">${(g.panos || []).map((p, i) => `<figure class="vl-360"><button type="button" data-pv="${i}" data-pg="${g.k}" aria-label="${esc(L(`${panoName(p)}: look around in 360°`, `${panoName(p)}: انظر حولك بزاوية 360°`))}"><span class="pan" aria-hidden="true"><img src="${p.thumb}" alt=""><img src="${p.thumb}" alt=""></span><span class="b3">360°</span><span class="go">${esc(L('Look around', 'انظر حولك'))}</span></button><figcaption>${esc(`${panoName(p)} · 360°`)}</figcaption></figure>`).join('')}${shown.map(p => `<figure style="--ar:${((p.w || 16) / (p.h || 9)).toFixed(3)}"><button type="button" data-g="${g.k}" data-i="${list.indexOf(p)}" aria-label="${esc(renderName(p))}"><img loading="lazy" decoding="async" src="${p.thumb}" srcset="${p.thumb} 720w, ${p.file} 2000w" sizes="${sizes}" alt="${esc(renderName(p))}"></button><figcaption>${esc(renderName(p))}</figcaption></figure>`).join('')}</div></section>`;
   };
   $('#vlFirst').innerHTML = groups.slice(0, 1).map(sec).join('');
   $('#vlRest').innerHTML = groups.slice(1).map(sec).join('');
@@ -1683,6 +1693,7 @@ function renderVilla() {
   const byK = Object.fromEntries(groups.map(g => [g.k, g]));
   if (hero) top.querySelector('.hit').onclick = () => { const g = groups.find(x => x.pics.includes(hero)); openList(g ? [hero, ...g.pics.filter(p => p !== hero)] : [hero], 0); };
   $$('#vVilla [data-g]').forEach(b => { b.onclick = () => openList(byK[b.dataset.g].pics, +b.dataset.i); });
+  $$('#vVilla [data-pv]').forEach(b => { b.onclick = () => openPano(byK[b.dataset.pg].panos[+b.dataset.pv]); });
   const go = el => el?.scrollIntoView({ block: 'start', behavior: reducedMotion() ? 'auto' : 'smooth' });
   const to3d = () => go(PHONE.matches || $('#vl3d').offsetHeight > $('#views').clientHeight - 50 ? $('#villaStage') : $('#vl3d')); // the whole 3D in view; its heading too where there is room
   $$('#vVilla [data-to]').forEach(b => { b.onclick = () => (b.dataset.to === 'vl3d' ? to3d() : go($(`#${b.dataset.to}`))); });
@@ -2279,6 +2290,227 @@ function showPhoto() {
 }
 function closePhotos() { LB = null; $('#lb').hidden = true; $('#lbImg').removeAttribute('src'); if (backPic) { backPic = false; history.back(); } }
 
+/* ---------- a room all around: the design's 360° pictures ---------- */
+// A room's 360° picture from the design (renders.json: panos; private, the same way as the other pictures): the visitor
+// stands where the render camera stood and looks around by dragging, with the arrow keys, or by moving the phone; two
+// fingers, the wheel or + and − zoom. The floor's plan in the corner shows the spot and the part of the room in view,
+// and the room's still pictures open over it. A pano: { f, room: its number in the rooms file, en, ar, at: [x, y] in
+// the model's metres, yaw: the plan direction of the picture's middle (degrees, anticlockwise from the model's x axis),
+// start: where the view opens (degrees right of the middle) }.
+let PANOS = [], PV = null, PG = null, backPano = false;
+const D2R = Math.PI / 180;
+const panoName = p => L(p.en || '', p.ar || p.en || '');
+const roomOfPano = p => ROOMS?.rooms.find(r => r.no && r.no === p.room) || null;
+const roomPanos = r => (r && r.no ? PANOS.filter(p => p.room === r.no) : []);
+const wrap180 = a => ((a % 360) + 540) % 360 - 180;
+function panoGL() { // one canvas for every 360° view, made the first time one opens
+  if (PG) return PG;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas: $('#panoC'), antialias: false }); } catch (e) { return null; }
+  renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(70, 1, 0.1, 50);
+  const geo = new THREE.SphereGeometry(10, 96, 64); geo.scale(-1, 1, 1); // the picture on the inside of a ball, the camera at its centre
+  const mat = new THREE.MeshBasicMaterial({ color: 0x1a1a1a });
+  scene.add(new THREE.Mesh(geo, mat));
+  const cap = renderer.capabilities;
+  PG = { renderer, scene, camera, mat, tex: new Map(), big: cap.maxTextureSize >= 8192, aniso: Math.min(8, cap.getMaxAnisotropy()) };
+  return PG;
+}
+function panoTex(src) { // a picture as a texture, decoded before it goes to the graphics card
+  if (PG.tex.has(src)) return PG.tex.get(src);
+  const pr = new Promise((ok, no) => {
+    const img = new Image(); img.decoding = 'async';
+    img.onload = () => Promise.resolve(img.decode ? img.decode().catch(() => {}) : 0).then(() => {
+      const t = new THREE.Texture(img);
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = THREE.RepeatWrapping; t.anisotropy = PG.aniso; t.needsUpdate = true; // the two ends meet without a seam
+      ok(t);
+    });
+    img.onerror = () => { PG.tex.delete(src); no(new Error(src)); };
+    img.src = src;
+  });
+  PG.tex.set(src, pr); return pr;
+}
+function panoSrc(p) { // the sharp picture this screen can hold: the largest on a computer, the middle size on a phone
+  const px = Math.max(screen.width || 0, screen.height || 0) * (devicePixelRatio || 1);
+  return PG.big && !PHONE.matches && !matchMedia('(pointer:coarse)').matches && px >= 1200 ? p.file : p.mid;
+}
+function openPano(p) {
+  const g = panoGL(), room = roomOfPano(p), pics = room ? roomPics(room) : [];
+  if (!g) { if (pics.length) openList(pics, 0); else toast(L('This device cannot show the 360° view.', 'لا يدعم هذا الجهاز عرض 360°.')); return; }
+  if (PV) panoStop(); // another room's view: it takes the open one's place, and its Back entry
+  for (const [src, pr] of g.tex) if (![p.thumb, p.mid, p.file].includes(src)) { pr.then(t => t.dispose()).catch(() => {}); g.tex.delete(src); } // one room's pictures kept at a time
+  const el = $('#pano');
+  PV = { p, room, lon: +p.start || 0, lat: 0, zoom: 1, need: true, auto: !reducedMotion(), vx: 0, vy: 0, drag: null, pts: new Map(), pinch: null, gyro: null, map: null, last: 0, sharp: false };
+  el.hidden = false; el.dataset.f = p.f; document.documentElement.classList.add('pano-on');
+  $('#panoT').textContent = `${panoName(p)} · 360°`;
+  $('#panoS').textContent = L('From the design, not a photo', 'من التصميم، وليست صورة من الموقع');
+  const pb = $('#panoPics'); pb.hidden = !pics.length; pb.textContent = L(`Pictures (${pics.length})`, `الصور (${pics.length})`);
+  pb.setAttribute('aria-label', L(`The ${pics.length} pictures of this room`, `صور هذه الغرفة (${pics.length})`));
+  $('#panoMap').innerHTML = panoMap(p, room); $('#panoMapB').hidden = !PV.map;
+  const gy = $('#panoGyro'); gy.hidden = !canGyro(); gy.setAttribute('aria-pressed', 'false'); gy.textContent = L('Move your phone', 'حرّك هاتفك');
+  const hint = $('#panoHint'); hint.textContent = L('Drag to look around', 'اسحب للنظر حولك'); hint.hidden = false;
+  clearTimeout(panoHintT); panoHintT = setTimeout(panoHideHint, 6000);
+  panoMsg(L('Loading the 360° view…', 'جارٍ تحميل عرض 360°…'));
+  g.mat.map = null; g.mat.color.set(0x1a1a1a); g.mat.needsUpdate = true;
+  const show = (t, sharp) => { if (!PV || PV.p !== p || (PV.sharp && !sharp)) return; g.mat.map = t; g.mat.color.set(0xffffff); g.mat.needsUpdate = true; PV.sharp = sharp; PV.need = true; };
+  const big = panoSrc(p);
+  panoTex(p.thumb).then(t => { show(t, false); if (PV && PV.p === p && !PV.sharp) panoMsg(L('Loading the sharp picture…', 'جارٍ تحميل الصورة بدقة أعلى…')); }).catch(() => {});
+  panoTex(big).then(t => { show(t, true); if (PV && PV.p === p) panoMsg(''); })
+    .catch(() => { if (PV && PV.p === p) panoMsg(PV.sharp || g.mat.map ? '' : L('The 360° view could not be loaded.', 'تعذّر تحميل عرض 360°.')); });
+  if (!backPano) { try { history.pushState({ fur: 'pano', view: backView }, ''); backPano = true; } catch (e) { /* a frame that keeps no history */ } }
+  panoSize(); requestAnimationFrame(panoLoop);
+  $('#panoX').focus({ preventScroll: true });
+}
+function panoStop() { // the view's own work ends (its Back entry stays)
+  if (!PV) return;
+  if (PV.gyro) removeEventListener('deviceorientation', PV.gyro.fn);
+  PV = null; clearTimeout(panoHintT);
+}
+function closePano(fromPop) {
+  if (!PV) return;
+  panoStop();
+  const el = $('#pano'); el.hidden = true; delete el.dataset.f; document.documentElement.classList.remove('pano-on');
+  if (PG) { PG.mat.map = null; PG.mat.needsUpdate = true; }
+  if (three) three.need = true;
+  if (backPano && !fromPop) { backPano = false; history.back(); } else if (fromPop) backPano = false;
+}
+let panoHintT = 0;
+function panoHideHint() { const h = $('#panoHint'); if (h) h.hidden = true; }
+function panoMsg(t) { const m = $('#panoLd'); m.textContent = t; m.hidden = !t; }
+function panoSize() {
+  if (!PV || !PG) return;
+  const c = $('#panoC'), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+  PG.renderer.setSize(w, h, false); PG.camera.aspect = w / h; PV.need = true;
+}
+function panoTouch() { if (!PV) return; PV.auto = false; panoHideHint(); }
+function panoTurn(dlon, dlat) {
+  const v = PV;
+  if (v.gyro && v.gyro.q) v.gyro.off -= v.gyro.s * dlon * D2R; // with the phone steering, a drag turns the room under it
+  else { v.lon += dlon; v.lat = clamp(v.lat + dlat, -85, 85); }
+  v.need = true;
+}
+function panoZoom(f) { PV.zoom = clamp(PV.zoom * f, 0.3, 1.2); PV.need = true; }
+function panoAim() {
+  const v = PV, cam = PG.camera;
+  const base = clamp(2 * Math.atan(Math.tan(50 * D2R) / cam.aspect) / D2R, 62, 100); // about 100° across a wide screen; an upright phone sees less across, more up and down
+  cam.fov = clamp(base * v.zoom, 22, 110); cam.updateProjectionMatrix();
+  if (v.gyro && v.gyro.q) { cam.quaternion.copy(v.gyro.q); const d = panoDir(cam.quaternion); v.lon = d.lon; v.lat = d.lat; return; }
+  v.lon = wrap180(v.lon);
+  const a = Math.PI + v.lon * D2R, la = v.lat * D2R; // the picture's middle is seen towards −x; turning right moves along the picture
+  cam.lookAt(Math.cos(la) * Math.cos(a), Math.sin(la), Math.cos(la) * Math.sin(a));
+}
+const panoV = new THREE.Vector3();
+function panoDir(q) { // where a camera turned by q looks, as degrees right of the picture's middle and up
+  panoV.set(0, 0, -1).applyQuaternion(q);
+  return { lon: wrap180(Math.atan2(panoV.z, panoV.x) / D2R - 180), lat: Math.asin(clamp(panoV.y, -1, 1)) / D2R };
+}
+function panoLoop(now) {
+  if (!PV) return;
+  requestAnimationFrame(panoLoop);
+  const v = PV, dt = v.last ? Math.min(0.1, (now - v.last) / 1000) : 0; v.last = now;
+  if (v.auto) { v.lon += 3 * dt; v.need = true; } // a slow turn until the first touch: the picture goes all the way round
+  if (!v.drag && !v.pinch && (Math.abs(v.vx) > 0.5 || Math.abs(v.vy) > 0.5)) { panoTurn(v.vx * dt, v.vy * dt); const k = Math.exp(-5 * dt); v.vx *= k; v.vy *= k; }
+  if (!v.need) return;
+  v.need = false; panoAim(); PG.renderer.render(PG.scene, PG.camera); panoCone();
+}
+function panoMap(p, room) { // the floor's plan, the front (the street) at the bottom as in the 3D; the room, the spot, the view
+  const lv = room ? levelOf(room.k) : null, rooms = lv ? ROOMS.rooms.filter(r => r.k === lv.k) : [];
+  if (!rooms.length || !Array.isArray(p.at)) { PV.map = null; return ''; }
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const r of rooms) for (const lp of r.loops) for (const [x, y] of lp) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const W = 100, pad = 3, s = (W - 2 * pad) / Math.max(x1 - x0, y1 - y0), ox = pad + (W - 2 * pad - (x1 - x0) * s) / 2, oy = pad + (W - 2 * pad - (y1 - y0) * s) / 2;
+  const X = x => ox + (x - x0) * s, Y = y => oy + (y1 - y) * s, f = n => n.toFixed(1);
+  const d = r => r.loops.map(lp => `M${lp.map(([x, y]) => `${f(X(x))} ${f(Y(y))}`).join('L')}Z`).join('');
+  const cx = X(p.at[0]), cy = Y(p.at[1]), bottom = oy + (y1 - y0) * s;
+  PV.map = { cx, cy };
+  return `<path class="fl" d="${rooms.filter(r => r !== room).map(d).join('')}"/><path class="rm" d="${d(room)}"/><path id="panoCone" class="cone" d=""/>`
+    + `<circle class="me" cx="${f(cx)}" cy="${f(cy)}" r="2.4"/><text class="st" x="50" y="${f(Math.min(108, bottom + 7))}">${esc(L('Street', 'الشارع'))}</text>`;
+}
+function panoCone() {
+  const m = PV.map, el = m && $('#panoCone'); if (!el) return;
+  const cam = PG.camera, th = ((+PV.p.yaw || 0) - PV.lon) * D2R, hf = Math.atan(Math.tan(cam.fov * D2R / 2) * cam.aspect); // the plan direction looked at, half the width seen
+  const R = 15, P = a => `${(m.cx + R * Math.cos(a)).toFixed(1)} ${(m.cy - R * Math.sin(a)).toFixed(1)}`;
+  el.setAttribute('d', `M${m.cx.toFixed(1)} ${m.cy.toFixed(1)}L${P(th + hf)}A${R} ${R} 0 0 1 ${P(th - hf)}Z`);
+}
+/* the phone's movement turns the view (as three.js's former DeviceOrientationControls) */
+const GYZ = new THREE.Vector3(0, 0, 1), GYE = new THREE.Euler(), GYQ0 = new THREE.Quaternion(), GYQ1 = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));
+function gyroQ(q, alpha, beta, gamma, orient) {
+  GYE.set(beta, alpha, -gamma, 'YXZ'); q.setFromEuler(GYE); q.multiply(GYQ1); q.multiply(GYQ0.setFromAxisAngle(GYZ, -orient));
+}
+const canGyro = () => typeof DeviceOrientationEvent !== 'undefined' && matchMedia('(pointer:coarse)').matches;
+async function panoGyro(on) {
+  const v = PV; if (!v) return;
+  const btn = $('#panoGyro');
+  if (!on) { if (v.gyro) removeEventListener('deviceorientation', v.gyro.fn); v.gyro = null; btn.setAttribute('aria-pressed', 'false'); v.need = true; return; }
+  try {
+    if (typeof DeviceOrientationEvent.requestPermission === 'function' && (await DeviceOrientationEvent.requestPermission()) !== 'granted') { panoMsgFor(L('Movement was not allowed on this phone.', 'لم يُسمح باستخدام حركة الهاتف.')); return; }
+  } catch (e) { panoMsgFor(L('Movement was not allowed on this phone.', 'لم يُسمح باستخدام حركة الهاتف.')); return; }
+  if (PV !== v) return;
+  const g = { q: null, off: null, s: 1, fn: null };
+  g.fn = e => {
+    if (PV !== v || e.alpha == null) return;
+    const o = (screen.orientation ? screen.orientation.angle : +window.orientation || 0) * D2R, al = e.alpha * D2R, be = e.beta * D2R, ga = e.gamma * D2R;
+    const q = g.q || new THREE.Quaternion();
+    if (g.off == null) { // the view stays where it was: the phone's heading is offset to it
+      gyroQ(q, al, be, ga, o); g.off = (panoDir(q).lon - v.lon) * D2R;
+      gyroQ(q, al + g.off, be, ga, o); if (Math.abs(wrap180(panoDir(q).lon - v.lon)) > 2) { g.s = -1; g.off = -g.off; }
+    }
+    gyroQ(q, al + g.off, be, ga, o); g.q = q; v.need = true;
+  };
+  addEventListener('deviceorientation', g.fn);
+  v.gyro = g; panoTouch(); btn.setAttribute('aria-pressed', 'true');
+  setTimeout(() => { if (PV === v && v.gyro === g && !g.q) { panoGyro(false); panoMsgFor(L('This phone does not report its movement.', 'هذا الهاتف لا يرسل حركته.')); } }, 1500);
+}
+let panoMsgT = 0;
+function panoMsgFor(t) { panoMsg(t); clearTimeout(panoMsgT); panoMsgT = setTimeout(() => panoMsg(''), 3000); }
+function panoKey(e) {
+  const k = e.key;
+  if (k === 'Escape') closePano();
+  else if (k === 'ArrowLeft') panoTurn(-6, 0); else if (k === 'ArrowRight') panoTurn(6, 0);
+  else if (k === 'ArrowUp') panoTurn(0, 6); else if (k === 'ArrowDown') panoTurn(0, -6);
+  else if (k === '+' || k === '=') panoZoom(1 / 1.2); else if (k === '-' || k === '_') panoZoom(1.2);
+  else return;
+  e.preventDefault(); panoTouch();
+}
+function setupPano() {
+  const c = $('#panoC'), dist = () => { const [a, b] = [...PV.pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  c.addEventListener('pointerdown', e => {
+    if (!PV) return;
+    try { c.setPointerCapture(e.pointerId); } catch (err) { /* the pointer has gone */ }
+    PV.pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); panoTouch(); PV.vx = PV.vy = 0;
+    if (PV.pts.size === 1) PV.drag = { x: e.clientX, y: e.clientY, t: performance.now() };
+    else if (PV.pts.size === 2) { PV.pinch = { d: Math.max(10, dist()), z: PV.zoom }; PV.drag = null; }
+  });
+  c.addEventListener('pointermove', e => {
+    if (!PV || !PV.pts.has(e.pointerId)) return;
+    PV.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (PV.pinch && PV.pts.size >= 2) { PV.zoom = clamp(PV.pinch.z * PV.pinch.d / Math.max(10, dist()), 0.3, 1.2); PV.need = true; return; }
+    if (!PV.drag) return;
+    const k = PG.camera.fov / Math.max(1, c.clientHeight), now = performance.now(); // degrees a pixel: the point under the finger stays under it
+    const dlon = -(e.clientX - PV.drag.x) * k, dlat = (e.clientY - PV.drag.y) * k, ms = Math.max(8, now - PV.drag.t);
+    panoTurn(dlon, dlat);
+    PV.vx = 0.6 * PV.vx + 0.4 * dlon / ms * 1000; PV.vy = 0.6 * PV.vy + 0.4 * dlat / ms * 1000;
+    PV.drag = { x: e.clientX, y: e.clientY, t: now };
+  });
+  const up = e => {
+    if (!PV) return;
+    PV.pts.delete(e.pointerId);
+    if (PV.pts.size < 2) PV.pinch = null;
+    if (!PV.pts.size) { if (!PV.drag || performance.now() - PV.drag.t > 90) PV.vx = PV.vy = 0; PV.drag = null; } // a finger that stopped before lifting does not glide
+    else if (PV.pts.size === 1) { const [q] = PV.pts.values(); PV.drag = { x: q.x, y: q.y, t: performance.now() }; PV.vx = PV.vy = 0; }
+  };
+  c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+  c.addEventListener('wheel', e => { if (!PV) return; e.preventDefault(); panoTouch(); panoZoom(Math.exp(clamp(e.deltaY, -120, 120) * 0.0015)); }, { passive: false });
+  c.addEventListener('dblclick', () => { if (PV) { panoTouch(); PV.zoom = PV.zoom > 0.7 ? 0.55 : 1; PV.need = true; } });
+  $('#panoX').onclick = () => closePano();
+  $('#panoIn').onclick = () => { panoTouch(); panoZoom(1 / 1.25); };
+  $('#panoOut').onclick = () => { panoTouch(); panoZoom(1.25); };
+  $('#panoGyro').onclick = () => panoGyro(!(PV && PV.gyro));
+  $('#panoPics').onclick = () => { if (PV && PV.room) openList(roomPics(PV.room), 0); };
+  addEventListener('resize', panoSize);
+  if (window.ResizeObserver) new ResizeObserver(panoSize).observe(c);
+}
+
 /* ---------- the design's pictures: intro on entry, and the Final look's strip ---------- */
 const renderName = r => L(r.en || '', r.ar || r.en || '');
 async function loadRenders() {
@@ -2288,10 +2520,13 @@ async function loadRenders() {
     const j = await r.json(), ok = f => typeof f === 'string' && /^[\w-]+$/.test(f);
     const all = (j.renders || []).filter(x => x && ok(x.f)).map(x => ({ f: x.f, kind: x.kind === 'out' ? 'out' : 'in', en: x.en, ar: x.ar, w: +x.w || 16, h: +x.h || 9, render: true, file: `data/renders/${x.f}.jpg`, thumb: `data/renders/${x.f}-s.jpg` }));
     RENDERS = [...all.filter(x => x.kind === 'in'), ...all.filter(x => x.kind === 'out')]; // rooms first: the outside is in the 3D
+    const num = v => typeof v === 'number' && isFinite(v), at = v => Array.isArray(v) && v.length === 2 && v.every(num);
+    PANOS = (Array.isArray(j.panos) ? j.panos : []).filter(x => x && ok(x.f) && typeof x.room === 'string' && at(x.at)) // a room's 360° picture: <f>-s (small, shown first), <f>-m (a phone's), <f> (a computer's)
+      .map(x => ({ f: x.f, room: x.room, en: x.en, ar: x.ar, at: x.at, yaw: num(x.yaw) ? x.yaw : 0, start: num(x.start) ? x.start : 0, thumb: `data/renders/${x.f}-s.jpg`, mid: `data/renders/${x.f}${+x.w > 4096 ? '-m' : ''}.jpg`, file: `data/renders/${x.f}.jpg` }));
     const by = new Map(all.map(x => [x.f, x]));
     RINTRO = (Array.isArray(j.intro) ? j.intro.map(f => by.get(f)).filter(Boolean) : []);
     if (RINTRO.length < 2) { const o = all.filter(x => x.kind === 'out'); RINTRO = [o[0], ...all.filter(x => x.kind === 'in').slice(0, 4), o[1]].filter(Boolean); }
-  } catch (e) { RENDERS = []; RINTRO = []; }
+  } catch (e) { RENDERS = []; RINTRO = []; PANOS = []; }
 }
 let INTRO = null; // the intro while it plays: { end() }
 function playIntro() { // the first visit after each update (or #intro=1): the villa, a few rooms, the progress; about 8 s, Skip ends it
@@ -2373,7 +2608,7 @@ function applyLang() {
   $('#bLang').textContent = AR() ? 'English' : 'العربية'; $('#bLang').lang = AR() ? 'en' : 'ar';
   renderPresentBtn();
   $('#c').setAttribute('aria-label', L('3D model of the building and its site', 'نموذج ثلاثي الأبعاد للمبنى وموقعه'));
-  for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#tlR', 'Date', 'التاريخ'], ['#fR', 'From today to finished', 'من اليوم إلى الاكتمال']]) $(id).setAttribute('aria-label', L(en, ar));
+  for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#panoX', 'Close the 360° view', 'إغلاق عرض 360°'], ['#panoIn', 'Zoom in', 'تكبير'], ['#panoOut', 'Zoom out', 'تصغير'], ['#tlR', 'Date', 'التاريخ'], ['#fR', 'From today to finished', 'من اليوم إلى الاكتمال']]) $(id).setAttribute('aria-label', L(en, ar));
   if (FIN) renderFinalPlay();
   $('#bTheme').textContent = THEME === 'dark' ? L('Light', 'فاتح') : L('Dark', 'داكن');
   $('#bTheme2').textContent = THEME === 'dark' ? L('Switch to light', 'التحويل إلى الفاتح') : L('Switch to dark', 'التحويل إلى الداكن');
@@ -2439,6 +2674,7 @@ function bind() {
   $('#pExit').onclick = exitPresent;
   $('#fR').addEventListener('input', e => { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); setReveal(+e.target.value / 1000); });
   $('#fPlay').onclick = () => { if (revealAnim) { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); return; } animateReveal(S.reveal >= 0.999 ? 0 : S.reveal, 1, 4200 * (1 - (S.reveal >= 0.999 ? 0 : S.reveal))); };
+  setupPano();
   $('#lbX').onclick = closePhotos; $('#lb').addEventListener('click', e => { if (e.target.id === 'lb' || e.target.tagName === 'FIGURE') closePhotos(); });
   $('#lbPrev').onclick = () => { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; showPhoto(); };
   $('#lbNext').onclick = () => { LB.i = (LB.i + 1) % LB.list.length; showPhoto(); };
@@ -2456,6 +2692,7 @@ function bind() {
     if (INTRO) { if (e.key === 'Escape') INTRO.end(); return; }
     if (PICREP) { if (e.key === 'Escape') closePicReport(); return; }
     if (LB) { if (e.key === 'Escape') closePhotos(); else if (e.key === 'ArrowLeft') $(AR() ? '#lbNext' : '#lbPrev').click(); else if (e.key === 'ArrowRight') $(AR() ? '#lbPrev' : '#lbNext').click(); return; }
+    if (PV) { panoKey(e); return; }
     if (S.present >= 0) {
       if (e.key === 'Escape') exitPresent();
       else if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); AR() && e.key === 'ArrowRight' ? showStep(S.present - 1) : $('#pNext').click(); }

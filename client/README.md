@@ -208,6 +208,21 @@ its plain name in English and Arabic, kind, area, floor height, outline and labe
 pictures of it by their `renders.json` names), named by `data/releases.json` as `"rooms": "<file>"`; private like
 the design. Its builder is kept with the project files (it reads the rooms exported read only from the ARC link).
 
+## A room in 360°
+A room the client has approved can have a 360° picture rendered from the design (a spherical camera at eye height,
+2:1). It opens full screen: drag (or the arrow keys) to look around, two fingers, the wheel or + and − to zoom, and on
+a phone "Move your phone" turns the view with it (iPhone asks once). It turns slowly until the first touch (not with
+reduced motion). The floor's plan in the corner shows the spot and the part of the room in view, the street at the
+bottom as in the 3D; "Pictures (n)" opens the room's stills over it; × , Esc or Back closes it. The room's label on
+its floor is marked 360° and opens it, the floor's strip starts with it, and Your villa shows it first in its floor's
+group, slowly panning. The pictures are listed in `renders.json` as `"panos": [{ "f": "living-360", "room": "0.08",
+"en": "Living room", "ar": "غرفة المعيشة", "at": [x, y], "yaw": 90, "start": 0, "w": 8192, "h": 4096 }]`: `room` is
+the room's number in `rooms.json`, `at` the camera's spot in model metres, `yaw` the plan direction of the picture's
+middle (degrees anticlockwise from the model's x axis), `start` where the view opens (degrees right of the middle).
+The files: `data/renders/<f>-s.jpg` (2048 px wide, shown first and on the card), `<f>-m.jpg` (4096, phones) and
+`<f>.jpg` (8192, computers; with `w` up to 4096 there is only this one). Private like the other pictures. The visit
+record notes a 360° view opened (`#pano` carries `data-f` while it is open).
+
 ## Site photos
 Put the pictures in `photos/` and list them in `photos.json`:
 
