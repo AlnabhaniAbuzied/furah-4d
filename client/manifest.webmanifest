@@ -1,7 +1,7 @@
 {
   "name": "Al-Furaih Villa · Progress",
   "short_name": "Al-Furaih",
-  "description": "Where the work stands: each milestone with its value and dates, what is delivered and what comes next, on the 3D model.",
+  "description": "Where the work stands: each milestone with its progress and dates, what is done and what comes next, on the 3D model.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
