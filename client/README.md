@@ -9,7 +9,7 @@ with its % done, dates and photos, and the next 2 weeks in plain words), Your vi
 finished villa in 3D) and Reports (past updates, to open or print). Percentages only: no money (values, costs or BOQ
 lines), no Gantt chart and none of the team's internal checks. English and Arabic, light and dark, desktop, tablet
 and phone, a Present mode, a two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the model,
-and a picture report: the update on wide pages, to read on screen, send as a PDF or show in a meeting.
+and a milestone report: each finished milestone on wide pages, to read on screen, send as a PDF or show in a meeting.
 
 ## The four places (v4, 13 Dec 2026)
 A bar moves between them: tabs in the black bar on a wide screen, a bar at the bottom of a phone or a tablet held
@@ -29,41 +29,70 @@ open large it closes the picture, and from an older update (a page of its own, `
 - **Your villa** (only with the private design files, below): the pictures large, in groups (outside, then each floor
   with the rooms its pictures show, from `rooms.json`), in rows of one height; after the first group the Final look
   with its slider and its floors. The one 3D window moves here while this place is open, and back to Site after.
-- **Reports**: the picture report (below), every update to open or print, and the link to share.
+- **Reports**: the milestone report (below), every update to open or print, and the link to share.
 The printed A4 report is as before (its first page keeps the figures that Today replaced on screen). Printed from a
-place other than Site, its still of the model is taken from over the street, the picture report's view.
+place other than Site, its still of the model is taken from over the street (`REP_VIEW` in `app.js`).
 
-## The picture report (13 Dec 2026)
-"Picture report" in Reports opens the update shown as wide pages (1280 x 720 px, 16:9), one under the other on screen
-and one to a sheet in "Save as PDF or print". It is made in the page from what the page already has; nothing is stored.
-- **Cover**: the black panel with the logo, "Progress report N", the villa's name and Today's sentence; the newest
-  site photo; the progress date, the % done with the last update's figure, the handover date.
-- **This period**: two pictures of the 3D from one fixed view over the street (`REP_VIEW` in `app.js`): the last
-  update, and this update with the new work in yellow; then what was finished, stage by stage, and the overall figure.
-  A first report, with no update before it, shows one picture and "Where the work stands".
-- **A photo to a page**: the photos taken since the last update, the oldest first (three at least where there are,
-  six at most), each with its date, its caption and "Edited for presentation" where the photo list says `edited`.
-- **Next weeks**: what is planned, in the page's own words, with the 3D as it should stand at the end of the period,
-  and the date of the next update.
+## The milestone report (14 Dec 2026)
+One report each time a milestone of the work is finished, not each week (Nabhani, 14 Dec 2026), in the house style
+of the company's own reports: the title and a grey line under it top left, the logo top right, a small footer with
+the page number, tables with a warm grey head. "Milestone report" in Reports opens it as wide pages (1280 x 720 px,
+16:9), one under the other on screen and one to a sheet in "Save as PDF or print". It is made in the page from what
+the page already has and the release's own facts (below); nothing is stored. The milestone it tells is the release's
+`milestone`, else the one finished since the last update, else the one under way that is furthest on.
+- **Cover**: a site photo of the milestone (the release's `cover`, else its newest; without photos the 3D of the
+  villa), the report number, the villa, the milestone and where it stands, the % done, the handover, the progress date.
+- **Summary**: the project and its parties (the owner and the project manager only from the private `project` file,
+  below), the key dates (start, finish as first planned, handover as now expected, progress date, days passed) and
+  the contents.
+- **The milestone**: what it holds, its dates (start, last concrete pour, finish), what is still to do, its % done,
+  the parts finished and the concrete pours; the 3D of the milestone alone, the milestones before it grey.
+- **How it was built**: the 3D at four moments (a quarter, a half, three quarters of its work, and its end or the
+  progress date), the new work of each in yellow, with the parts finished in between. Left out for the site set-up and
+  the handover, which have no model.
+- **Works in this milestone**: a row per part with its works (formwork, steel fixing, concrete...), its finish date
+  and its status, 14 rows to a page.
+- **Overall progress**: the whole structure: the figure (the planner's `progress` when the release gives it, beside
+  the planned figure and how far ahead or behind; else the page's own), the time passed, the seven milestones, what
+  was finished since the last update, and the team's `remarks`.
+- **Progress over time**: the curve as built up to the progress date, then as planned up to handover, with the
+  milestones on it. **Milestones programme**: the seven milestones as bars over the months, the progress date and the
+  finish first planned.
+- **Site photos**: the milestone's photos, a photo to a page (eight at most, spread over its time), each with its date,
+  its caption and "Edited for presentation" where the photo list says `edited`.
+- **What comes next**: the next milestone, its works still to do, the 3D as planned at its finish, and when the next
+  report comes (none after the handover).
 - **Your villa when it is finished** (only with the design's pictures): the first outside picture, marked as a picture
-  from the design, and a QR code to the live page. Without the pictures the QR code sits on the page before.
-Without photos the cover shows the 3D. The 3D pictures are drawn by day also on a dark page; paper is always white.
+  from the design, and a QR code to the live page. **Thank you**: the company's address (and the QR code when there
+  are no design pictures).
+The 3D pictures are drawn by day also on a dark page; paper is always white.
+
+The release's own facts for its report (`release.py` options, in its entry in `data/releases.json`): `milestone`
+(`--milestone S`, `1` to `5` or `H`), `progress` (`--actual`, `--planned`: the planner's overall figures in %),
+`remarks` and `remarksAr` (`--remark`, `--remark-ar`: up to five sentences, written for the client) and `cover`
+(`--cover`: a photo's file name). At the top of `data/releases.json`, `"project": "<file>"` names a private file with
+the parties (`{ "owner": "", "ownerAr": "", "pm": "", "pmAr": "" }`; `designer` and `contractor` default to ahb): it
+holds names, so it stays out of this repository (`client/.gitignore`) and is published only behind the client code.
+
 The QR code and the printed link take the page's address: `"link": "https://..."` at the top of `data/releases.json`
 when it is given (https only, kept by `release.py`), else the address the page is open at. Set `link` wherever the
 page is shown inside another one (a preview frame), or when the client's address differs from the one it is built at.
 The pages are scaled to the window (`--prz`); a phone held upright gets a hint to turn it. Saving as PDF needs a
 browser that takes the sheet size from the page (`@page { size }`), which the page tests (`canSizePaper`): the
 button is left out where it does not, and a window that cannot print says so. While the report is open, printing means
-the report: the A4 letterhead is switched off and the page's title names the report, which a saved PDF takes as its
-file name. Esc, Close or the Back button closes it.
+the report: the A4 letterhead is switched off and the page's title names the report ("Al-Furaih Villa · Milestone
+report 01"), which a saved PDF takes as its file name. Esc, Close or the Back button closes it.
 
 ## Client updates (releases)
-The client sees a new update only when one is released, every 2 or 4 weeks, while the team 5D updates
+The client sees a new update only when one is released, after Nabhani's OK: one each time a milestone of the work
+is finished, with its milestone report (14 Dec 2026; before that every 2 or 4 weeks), while the team 5D updates
 `programme.json` every week. A release is a snapshot in `data/`:
 - `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`). The page shows the latest;
   `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
   An entry may also carry `headline` and `headlineAr`: Today's sentence for that update, in place of the page's own.
-  At the top of the file, an optional `link` gives the page's public address for the picture report's QR code.
+  An entry may carry its milestone report's own facts: `milestone`, `progress`, `remarks`, `remarksAr`, `cover` (above).
+  At the top of the file, an optional `link` gives the page's public address for the milestone report's QR code, and
+  `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
   weight `w` (its share of the plan in points out of 100; no money in the client's files), plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
 - `data/model.json`: the releases' copy of `../model.json`, cut down to what the page reads (no project number, file names, family names or BOQ codes).
@@ -197,7 +226,7 @@ public server without a web licence from Dinamo, so Inter and IBM Plex Sans Arab
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
 - `site.js`: the building site and its animation, on the real plot.
 - `final.js`: the Final look (the architectural model in its finishes). `tools/arc_build.py`: makes its model file.
-- `qr.js`: draws the picture report's QR code (byte mode, level M, up to 106 characters of address), no library.
+- `qr.js`: draws the milestone report's QR code (byte mode, level M, up to 106 characters of address), no library.
 - `photos.json`: the photo list. `ahb-logo.png`: the official ahb logomark (white) from the brand guidelines; print turns it black.
   The client always sees ahb.
 - `print-letterhead.css`: the printed report on the ahb A4 letterhead (logomark top left, company wordmark top right,

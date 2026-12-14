@@ -93,8 +93,11 @@ export function createSite(opt) {
   }
   const siteGround = (() => {
     const s = new THREE.Shape(); s.moveTo(F.minX, -F.maxZ); s.lineTo(F.maxX, -F.maxZ); s.lineTo(F.maxX, -F.minZ); s.lineTo(F.minX, -F.minZ); s.closePath();
+    // the pit's opening, kept just inside the plot's outline: on the real plot the basement reaches 0.12 m past the back
+    // boundary, and a hole that crosses its outline breaks the triangulation (a wedge of ground was drawn over the pit)
+    const e = 0.05, x0 = Math.max(PIT.minX - topOff, F.minX + e), x1 = Math.min(PIT.maxX + topOff, F.maxX - e), z0 = Math.max(PIT.minZ - topOff, F.minZ + e), z1 = Math.min(PIT.maxZ + topOff, F.maxZ - e);
     const h = new THREE.Path();
-    h.moveTo(PIT.minX - topOff, -(PIT.maxZ + topOff)); h.lineTo(PIT.maxX + topOff, -(PIT.maxZ + topOff)); h.lineTo(PIT.maxX + topOff, -(PIT.minZ - topOff)); h.lineTo(PIT.minX - topOff, -(PIT.minZ - topOff)); h.closePath();
+    h.moveTo(x0, -z1); h.lineTo(x1, -z1); h.lineTo(x1, -z0); h.lineTo(x0, -z0); h.closePath();
     s.holes.push(h);
     const gg = new THREE.ShapeGeometry(s); gg.rotateX(-Math.PI / 2);
     const m = shadow(new THREE.Mesh(gg, mat(C.site)), false, true); m.position.y = g0; terrain.add(m); return m;

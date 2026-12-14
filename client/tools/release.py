@@ -3,13 +3,16 @@
 
 The client page shows the latest release in client/data/, so the team 5D can update
 programme.json every week while the client sees a new update only when one is
-released (every 2 or 4 weeks, after Nabhani's OK). Each release keeps the progress
-of the release before it, for "Finished since" and "Since the last update", and
-every release stays on the page as a report the client can open and print.
+released, after Nabhani's OK: one when a milestone of the work is finished, with its
+milestone report (14 Dec 2026; before that every 2 or 4 weeks). Each release keeps the
+progress of the release before it, for "Finished since" and "Since the last update",
+and every release stays on the page as a report the client can open and print.
 
 Run from the repo root:
   python3 -I client/tools/release.py --weeks 2
   python3 -I client/tools/release.py --weeks 2 --replace     # redo the latest release (before it is published)
+  python3 -I client/tools/release.py --weeks 3 --milestone 1 --actual 80.0 --planned 82.5 \\
+      --remark "One sentence for the client." --remark-ar "جملة واحدة للعميل."   # the milestone report's own facts
 
 Only what the client page needs goes in: the data date, the original finish date,
 and per activity its id, name, dates, % done and weight. No money: the weight `w` is
@@ -69,9 +72,28 @@ def main():
     ap.add_argument('--replace', action='store_true', help='rewrite the latest release instead of adding one')
     ap.add_argument('--headline', help="Today's sentence for this update, in place of the one the page writes from the plan")
     ap.add_argument('--headline-ar', help='the same sentence in Arabic (needs --headline)')
+    # the milestone report (14 Dec 2026): what the release's report tells, beside what the page works out itself
+    ap.add_argument('--milestone', choices=['S', '1', '2', '3', '4', '5', 'H'],
+                    help='the milestone the report tells (default: the one finished since the last update, else the one under way)')
+    ap.add_argument('--actual', type=float, help="the planner's overall progress in %% (weekly report), shown in place of the page's own figure")
+    ap.add_argument('--planned', type=float, help="the planner's planned progress in %% at the same date (needs --actual)")
+    ap.add_argument('--remark', action='append', default=[], help='a remark of the team for the report, one sentence (up to 5, repeat the option)')
+    ap.add_argument('--remark-ar', action='append', default=[], help='the same remarks in Arabic, in the same order')
+    ap.add_argument('--cover', help="the site photo for the report's cover, by its file name in photos.json (default: the milestone's newest)")
     a = ap.parse_args()
     if a.headline_ar and not a.headline:
         sys.exit('--headline-ar needs --headline: the English sentence is the one the page falls back to.')
+    if a.planned is not None and a.actual is None:
+        sys.exit('--planned needs --actual: the report compares the two.')
+    for v in (a.actual, a.planned):
+        if v is not None and not 0 <= v <= 100:
+            sys.exit('--actual and --planned are percentages, 0 to 100.')
+    a.remark = [x.strip() for x in a.remark if x.strip()]
+    a.remark_ar = [x.strip() for x in a.remark_ar if x.strip()]
+    if len(a.remark) > 5:
+        sys.exit('The report shows 5 remarks at most.')
+    if a.remark_ar and len(a.remark_ar) != len(a.remark):
+        sys.exit('--remark-ar needs one Arabic remark for each --remark, in the same order.')
 
     with open(a.programme, encoding='utf-8') as f:
         P = json.load(f)
@@ -117,6 +139,16 @@ def main():
         rel['headline'] = a.headline.strip()
         if a.headline_ar and a.headline_ar.strip():
             rel['headlineAr'] = a.headline_ar.strip()
+    if a.milestone:
+        rel['milestone'] = a.milestone
+    if a.actual is not None:
+        rel['progress'] = {'actual': round(a.actual, 1), **({'planned': round(a.planned, 1)} if a.planned is not None else {})}
+    if a.remark:
+        rel['remarks'] = a.remark
+        if a.remark_ar:
+            rel['remarksAr'] = a.remark_ar
+    if a.cover and a.cover.strip():
+        rel['cover'] = a.cover.strip()
     doc = {'release': rel, 'meta': meta, 'activities': acts, 'prev': prev}
     with open(os.path.join(a.out, rel['file']), 'w', encoding='utf-8') as f:
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
