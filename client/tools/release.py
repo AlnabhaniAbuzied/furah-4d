@@ -11,8 +11,12 @@ and every release stays on the page as a report the client can open and print.
 Run from the repo root:
   python3 -I client/tools/release.py --weeks 2
   python3 -I client/tools/release.py --weeks 2 --replace     # redo the latest release (before it is published)
-  python3 -I client/tools/release.py --weeks 3 --milestone 1 --actual 80.0 --planned 82.5 \\
+  python3 -I client/tools/release.py --weeks 3 --milestone 1 --weekly WR07.json \\
       --remark "One sentence for the client." --remark-ar "جملة واحدة للعميل."   # the milestone report's own facts
+
+The overall figure the client sees is the planner's (Nabhani, 14 Dec 2026): --weekly takes it from the weekly
+progress report's data file of the same date (or give it with --actual and --planned). Earlier weekly reports
+given with --weekly fill the report's progress curve.
 
 Only what the client page needs goes in: the data date, the original finish date,
 and per activity its id, name, dates, % done and weight. No money: the weight `w` is
@@ -59,6 +63,30 @@ def client_model(path):
     return json.dumps(slim, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
+def read_weekly(path):
+    """The figures of a weekly progress report's data file: its date (the period's last day), actual and planned %, report number."""
+    with open(path, encoding='utf-8') as f:
+        W = json.load(f)
+    if not isinstance(W, dict) or W.get('format') != 'ahb-weekly-report-1':
+        sys.exit(f'{path}: not a weekly report data file (format ahb-weekly-report-1).')
+    det = W.get('details') or {}
+    try:
+        day = dt.date.fromisoformat(str(det.get('period_to')))
+        act = float(det['actual_percent'])
+        pln = None if det.get('planned_percent') in (None, '') else float(det['planned_percent'])
+    except (KeyError, TypeError, ValueError):
+        sys.exit(f'{path}: needs details.period_to (YYYY-MM-DD) and details.actual_percent.')
+    if not all(0 <= v <= 100 for v in (act, pln) if v is not None):
+        sys.exit(f'{path}: a percentage outside 0 to 100.')
+    q = {'date': day.isoformat(), 'actual': round(act, 1)}
+    if pln is not None:
+        q['planned'] = round(pln, 1)
+    no = str(det.get('report_no') or '').strip()
+    if re.fullmatch(r'[\w.-]{1,12}', no):
+        q['report'] = no
+    return q
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--weeks', type=int, choices=[1, 2, 3, 4], required=True,
@@ -75,6 +103,9 @@ def main():
     # the milestone report (14 Dec 2026): what the release's report tells, beside what the page works out itself
     ap.add_argument('--milestone', choices=['S', '1', '2', '3', '4', '5', 'H'],
                     help='the milestone the report tells (default: the one finished since the last update, else the one under way)')
+    ap.add_argument('--weekly', action='append', default=[], metavar='FILE',
+                    help="a weekly progress report's data file (format ahb-weekly-report-1): the one dated on the progress date gives "
+                         "this release's figure; every one given goes in the report's curve (repeat the option for earlier reports)")
     ap.add_argument('--actual', type=float, help="the planner's overall progress in %% (weekly report), shown in place of the page's own figure")
     ap.add_argument('--planned', type=float, help="the planner's planned progress in %% at the same date (needs --actual)")
     ap.add_argument('--remark', action='append', default=[], help='a remark of the team for the report, one sentence (up to 5, repeat the option)')
@@ -98,6 +129,7 @@ def main():
     with open(a.programme, encoding='utf-8') as f:
         P = json.load(f)
     dd = data_date(P['meta'])
+    weekly = [read_weekly(f) for f in a.weekly]
     today = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date()
     date = dt.date.fromisoformat(a.date) if a.date else today
 
@@ -111,6 +143,18 @@ def main():
     if a.replace and rels:
         rels = rels[:-1]
     last = rels[-1] if rels else None
+    hist = {q['date']: q for q in idx.get('planner', []) if isinstance(q, dict) and q.get('date')}  # the planner's figures by date
+    for q in weekly:
+        hist[q['date']] = q
+    report = None
+    if a.actual is None and weekly:
+        same = [q for q in weekly if q['date'] == dd.isoformat()]
+        if not same:
+            sys.exit(f"No weekly report given is dated {dd.isoformat()}, the progress date ({', '.join(sorted(q['date'] for q in weekly))}). "
+                     'Make the release from the programme of a weekly report\'s date, or give the figures with --actual and --planned.')
+        a.actual, a.planned, report = same[0]['actual'], same[0].get('planned'), same[0].get('report')
+    if a.actual is None and any('progress' in r for r in rels):
+        sys.exit("The earlier releases show the planner's figure: give this one's with --weekly (or --actual and --planned).")
     if last and dt.date.fromisoformat(last['dataDate']) >= dd:
         sys.exit(f"Release {last['no']} already has the progress of {last['dataDate']}: nothing new to release (use --replace to redo it).")
 
@@ -142,7 +186,11 @@ def main():
     if a.milestone:
         rel['milestone'] = a.milestone
     if a.actual is not None:
-        rel['progress'] = {'actual': round(a.actual, 1), **({'planned': round(a.planned, 1)} if a.planned is not None else {})}
+        rel['progress'] = {'actual': round(a.actual, 1), **({'planned': round(a.planned, 1)} if a.planned is not None else {}),
+                           'date': dd.isoformat(), **({'report': report} if report else {})}
+        hist[dd.isoformat()] = {k: v for k, v in rel['progress'].items()}
+    if hist:
+        idx['planner'] = sorted(hist.values(), key=lambda q: q['date'])
     if a.remark:
         rel['remarks'] = a.remark
         if a.remark_ar:

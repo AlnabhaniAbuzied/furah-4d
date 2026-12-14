@@ -56,7 +56,8 @@ the page already has and the release's own facts (below); nothing is stored. The
   the planned figure and how far ahead or behind; else the page's own), the time passed, the seven milestones, what
   was finished since the last update, and the team's `remarks`.
 - **Progress over time**: the curve as built up to the progress date, then as planned up to handover, with the
-  milestones on it. **Milestones programme**: the seven milestones as bars over the months, the progress date and the
+  milestones on it. With the planner's figure: the progress reports' figures (actual, and planned where given) up to the
+  progress date, dotted before the first report, then the plan's own course from that figure to the finish. **Milestones programme**: the seven milestones as bars over the months, the progress date and the
   finish first planned.
 - **Site photos**: the milestone's photos, a photo to a page (eight at most, spread over its time), each with its date,
   its caption and "Edited for presentation" where the photo list says `edited`.
@@ -68,7 +69,8 @@ the page already has and the release's own facts (below); nothing is stored. The
 The 3D pictures are drawn by day also on a dark page; paper is always white.
 
 The release's own facts for its report (`release.py` options, in its entry in `data/releases.json`): `milestone`
-(`--milestone S`, `1` to `5` or `H`), `progress` (`--actual`, `--planned`: the planner's overall figures in %),
+(`--milestone S`, `1` to `5` or `H`), `progress` (the planner's overall figures in %: `--weekly <file>`, the weekly
+progress report's data file of the same date, format `ahb-weekly-report-1`, or `--actual` and `--planned`),
 `remarks` and `remarksAr` (`--remark`, `--remark-ar`: up to five sentences, written for the client) and `cover`
 (`--cover`: a photo's file name). At the top of `data/releases.json`, `"project": "<file>"` names a private file with
 the parties (`{ "owner": "", "ownerAr": "", "pm": "", "pmAr": "" }`; `designer` and `contractor` default to ahb): it
@@ -82,6 +84,15 @@ browser that takes the sheet size from the page (`@page { size }`), which the pa
 button is left out where it does not, and a window that cannot print says so. While the report is open, printing means
 the report: the A4 letterhead is switched off and the page's title names the report ("Al-Furaih Villa · Milestone
 report 01"), which a saved PDF takes as its file name. Esc, Close or the Back button closes it.
+
+## The overall figure (14 Dec 2026)
+The client sees the planner's figure, the one in the weekly progress reports (Nabhani, 14 Dec 2026). When a release has
+`progress`, the header, Today, Site, Present, the intro, the A4 print and the milestone report all show it, with one
+decimal as the weekly reports do, and "since the last update" compares it with the release before (left out when that
+one had none). The slider shows a figure at the progress date only. The milestones keep their own share done. Every
+`--weekly` file also goes in `"planner"` at the top of `data/releases.json` (date, actual, planned, report number), the
+points of the report's curve; give the earlier weekly reports once to fill it. A release made after one with the
+planner's figure must have it too (`release.py` stops otherwise). Without it (update 1) the page counts its own figure.
 
 ## Client updates (releases)
 The client sees a new update only when one is released, after Nabhani's OK: one each time a milestone of the work
