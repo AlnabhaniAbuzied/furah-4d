@@ -904,9 +904,17 @@ body.final .stamp .frow{margin-top:2px}
 .pr-tl .cf{position:absolute;top:0;bottom:-1px;width:0;border-left:1px dotted #4B4B4C}
 .pr-tl .dia{position:absolute;top:24px;width:10px;height:10px;margin-left:-5px;background:#212121;transform:rotate(45deg)}
 .pr-pg .pr-ckey{margin-top:14px}
-/* the photos: the black divider, then a photo to a page, whole */
+/* the photos: the black divider with all of them at a glance, then a photo to a page, whole */
 .pr-div{background:#000;color:#fff;padding:34px 56px 0;display:flex;flex-direction:column}
-.pr-div .pr-hd{flex:1}
+.pr-phs{flex:1;display:grid;grid-template-columns:repeat(var(--c,4),var(--w,280px));justify-content:center;align-content:center;gap:26px 16px;margin:14px 0 6px}
+.pr-phs img{width:100%;aspect-ratio:16/9;object-fit:cover;background:#1A1A1A}
+.pr-phs div{display:flex;align-items:baseline;gap:10px;margin-top:10px}
+.pr-phs b{font:600 12.5px/1.3 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:#FBED9B}
+.pr-phs i{margin-inline-start:auto;font:500 11.5px/1.3 var(--mono);font-style:normal;color:#95969A;white-space:nowrap}
+.pr-phs span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin-top:3px;font-size:14px;line-height:1.38;color:#E3E4E6}
+:root[lang=ar] .pr-phs b{letter-spacing:0;font:600 14px/1.3 var(--sans)}
+:root[lang=ar] .pr-phs i{font:500 12.5px/1.3 var(--sans)}
+:root[lang=ar] .pr-phs span{line-height:1.5}
 .pr-div .pr-hd h2{font-size:34px;text-transform:uppercase;letter-spacing:.01em}
 .pr-div .pr-hd p{color:#C9CACD}
 .pr-div .pr-ft{color:#95969A}

@@ -2009,7 +2009,11 @@ function picReportHtml(shots, qr, R) { // R: the milestone told, the next one, t
 
   // the milestone's site photos, a photo to a page
   if (photos.length) {
-    add(no => `<section class="pr-page pr-div"><header class="pr-hd"><div><h2>${esc(L('Site photos', 'صور الموقع'))}</h2><p>${esc(msName(m))} · ${esc(tie(fmtRange(photos[0].t, photos[photos.length - 1].t)))}</p></div>${logo}</header>${foot(no)}</section>`, L('Site photos', 'صور الموقع'));
+    // the divider shows all of them at a glance, oldest first, each with the page it is on
+    const n = photos.length, cols = n <= 2 ? 2 : n === 3 ? 3 : n === 4 ? 4 : n <= 6 ? 3 : 4;
+    const cw = n <= 2 ? 576 : n === 3 ? 378 : n === 4 ? 280 : n <= 6 ? 340 : 280;
+    add(no => `<section class="pr-page pr-div"><header class="pr-hd"><div><h2>${esc(L('Site photos', 'صور الموقع'))}</h2><p>${esc(msName(m))} · ${esc(tie(fmtRange(photos[0].t, photos[n - 1].t)))}</p></div>${logo}</header>
+      <ol class="pr-phs" style="--c:${cols};--w:${cw}px">${photos.map((p, i) => `<li><img src="${esc(p.thumb || p.file)}" alt=""><div><b>${esc(tie(fmtD(p.t, true)))}</b><i>${esc(L(`Page ${+no + 1 + i}`, `صفحة ${+no + 1 + i}`))}</i></div><span>${esc(photoCap(p))}</span></li>`).join('')}</ol>${foot(no)}</section>`, L('Site photos', 'صور الموقع'));
     for (const p of photos) add(no => `<section class="pr-page pr-photo"><img src="${esc(p.file)}" alt="">${ltag}
       <div class="pr-tag"><b>${esc(msShort(m))} · ${esc(fmtD(p.t, true))}</b><span>${esc(photoCap(p))}</span></div>
       <div class="pr-tag2">${edited(p) ? `<span>${esc(edited(p))}</span>` : ''}<b>${no}</b></div></section>`);
