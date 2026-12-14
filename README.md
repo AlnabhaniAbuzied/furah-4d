@@ -1,8 +1,19 @@
 # Al-Furaih Villa 5D
 
-A 5D view of the villa's structure that opens in any browser, on a computer or a phone, with nothing to install. Each element of the Revit structural model is coloured from our floor-order programme (`programme.json`): what is built, what is in progress, what is planned for the coming weeks, and what it costs.
+A 5D view of the villa's structure that opens in any browser, on a computer or a phone, with nothing to install. Each element of the Revit structural model is coloured from the plan dashboard (the planner's weekly update, read live): what is built, what is in progress, what is planned for the coming weeks, and what it costs.
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
+
+## v16, 14 Dec 2026: back on the plan dashboard
+
+- **The 5D reads the plan dashboard again** for progress, dates and cost (Nabhani, 14 Dec 2026: "we have to stick to this plan"): https://engahmedkhodier-hash.github.io/ahb-dashboard/furah.html, every time the page opens and every 15 minutes, as v11 did. On 14 Dec that is the update of 10 Dec 2026: 178 activities, SAR 1,974,341, 76.97% done against 77.46% planned, forecast finish 17 Feb 2027 (on the contract date).
+- **The planner's column naming.** In the plan a floor's columns are the columns under its slab: the ground floor columns run from the raft (B00) up to the ground floor slab (L00), the first floor columns from L00 to L01, the second floor columns from L01 to L02 and the roof columns from L02 to the roof. The basement columns (SP.B1.01 to 04) are the ramp columns. The model's groups follow the BOQ (a floor's columns stand on its slab), so the page regroups the elements by the level they stand on; `model.json` itself is unchanged.
+- **Where the rest goes.** The main stair from B00 to L00 goes with SP.GF.18 and each stair above with the floor it reaches (L00 to L01 with SP.1ST.18, L01 to L02 with SP.2ND.18); the side stair stays with SP.B1.17. The beams and slab between L00 and L01 have no activity of their own: they go with the L01 beams (SP.1ST.05 to 08). The lift walls above the roof go with the parapet (SP.RF.17 to 20). The sump pit goes back with the water tank (SB.CW.26 to 37) and the roof Siporex blocks with the roof hordi formwork (SP.RF.13), as there are no activities for them in the plan. The basement walls and lift core from B00 to L00 stay with SP.B1.09 to 12.
+- **The ramp columns** are the 10 basement columns along both sides of the ramp until Nabhani confirms them (a numbered plan was sent to him on 14 Dec).
+- **Cost** is each activity's cost in the dashboard, spread over the elements of its work items by volume. The planned cost line follows the dashboard's S-curve, and the earned line its actual S-curve, which are both weighted by cost; the dashboard has no issued dates per activity.
+- **Key dates** name every pour still to come on a level (the plan casts the beams, the solid slabs and the hordi slab of a level on different days).
+- **If the dashboard cannot be read**, the page shows the last good copy on that device or `dashboard.json`, the dashboard of 10 Dec saved with the 5D, and says so. **Last week** compares with the dashboard of the week before: this device's copy, `dashboard.json` or `dashboard-prev.json` (3 Dec) when one of them is a week older, else the dashboard's history on GitHub.
+- `programme.json` and `programme-prev.json` (our floor-order programme, v12 to v15) stay here unchanged: the client page reads them. v15 is kept at https://alnabhaniabuzied.github.io/furah-4d/v15/.
 
 ## v15, 9 Dec 2026: revision 4 of the plan
 
@@ -51,9 +62,9 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 - Earned = cost x actual %. Planned = cost x the % the programme as issued had planned by that day. Structure only: substructure (SB) and superstructure (SP) activities. SAR 178,221 sits in activities with no element in the model (excavation, waterproofing and similar): it counts in the totals, not on the model.
 - To update: when the planner sends a new XER, Claude runs `build_programme.py` (in the project's `4d-viewer/build/programme/` folder) with our floor-order links and puts the new `programme.json` here, moving the old one to `programme-prev.json`.
 
-**Earlier versions** are kept as they were, in case they are needed again: v13.2 (8 Dec 2026, on the plan before revision 2, forecast finish 14 Feb 2027) at https://alnabhaniabuzied.github.io/furah-4d/v13/, v12 (8 Dec 2026, the first 5D, before the site progress of 8 Dec and the new cost view) at https://alnabhaniabuzied.github.io/furah-4d/v12/, v11 (3 Dec 2026, the last version that read the plan dashboard) at https://alnabhaniabuzied.github.io/furah-4d/v11/, v10.1 (2 Dec 2026, before the simpler first screen, the Problems box and the end of the site order) at https://alnabhaniabuzied.github.io/furah-4d/v10/, v9 (2 Dec 2026, before the three-colour site status key and the floor views in Coordination) at https://alnabhaniabuzied.github.io/furah-4d/v9/, and v8 (29 Nov 2026, before the Coordination tab) at https://alnabhaniabuzied.github.io/furah-4d/v8/.
+**Earlier versions** are kept as they were, in case they are needed again: v15 (9 Dec 2026, the last version on our floor-order programme, revision 4, forecast finish 23 Feb 2027) at https://alnabhaniabuzied.github.io/furah-4d/v15/, v13.2 (8 Dec 2026, on the plan before revision 2, forecast finish 14 Feb 2027) at https://alnabhaniabuzied.github.io/furah-4d/v13/, v12 (8 Dec 2026, the first 5D, before the site progress of 8 Dec and the new cost view) at https://alnabhaniabuzied.github.io/furah-4d/v12/, v11 (3 Dec 2026, the last version that read the plan dashboard) at https://alnabhaniabuzied.github.io/furah-4d/v11/, v10.1 (2 Dec 2026, before the simpler first screen, the Problems box and the end of the site order) at https://alnabhaniabuzied.github.io/furah-4d/v10/, v9 (2 Dec 2026, before the three-colour site status key and the floor views in Coordination) at https://alnabhaniabuzied.github.io/furah-4d/v9/, and v8 (29 Nov 2026, before the Coordination tab) at https://alnabhaniabuzied.github.io/furah-4d/v8/.
 
-The notes below were written for v11, when the page read the plan dashboard. Where they say "dashboard", read "programme.json".
+The notes below were written for v11, when the page also read the plan dashboard, so they hold again since v16 (where they say 4D, read 5D).
 
 It is written for three kinds of reader:
 
@@ -104,7 +115,7 @@ The same steps are in the 4D itself: press **How to update** in the **Details** 
 
 ## The programme's dates
 
-The 4D follows the dashboard's dates as they are, so it always matches the dashboard. Until 3 Dec 2026 it could move each floor's columns after the slab they stand on (the "site order", from the P6 links); that was taken out so there is one plan. Where the programme has a floor's columns before their slab, it is listed under **Problems**, **For the planner**, with ways to fix it in P6.
+The 5D follows the dashboard's dates as they are, so it always matches the dashboard. Since v16 it also follows the planner's naming, where a floor's columns are the ones under its slab (see v16 above), so each floor's columns come before the slab they carry and after the slab they stand on. Where the programme has columns before the slab they stand on, or beams before the columns under them, it is listed under **Problems**, **For the planner**, with ways to fix it in P6.
 
 ## How the colours fill in
 
@@ -212,11 +223,13 @@ The MEP comes from the Revit models through `mep.json`, made by a script run in 
 | `index.html`, `app.js` | The page |
 | `logos.js` | The AHB logos for exported sheets |
 | `model.json` | The 3D structure, exported from Revit |
-| `snapshot.json` | A saved copy of the dashboard data (data date 19 Nov 2026), used only when the dashboard cannot be reached |
-| `snapshot-prev.json` | The dashboard data of the week before (12 Nov 2026), used for **Last week** only when the dashboard's GitHub history cannot be read |
+| `dashboard.json` | A saved copy of the dashboard data (data date 10 Dec 2026, only what the 5D reads), used when the dashboard cannot be reached, and for **Last week** once the dashboard moves on |
+| `dashboard-prev.json` | The dashboard data of the week before (3 Dec 2026), for **Last week** |
+| `programme.json`, `programme-prev.json` | Our floor-order programme (v12 to v15), kept for the client page (`client/`), which reads them |
 | `site-updates.csv` | Site progress seen after the dashboard's data date |
 | `documents.csv` | Links to WIR, MIR, photos and documents, shown on the element cards |
 | `sleeves.json` | The round MEP sleeves read from the structural model: tag, size, pour and position |
 | `sleeves.csv` | The site register of sleeves provided, pending or not needed |
 | `mep.json` | The MEP models for the Coordination tab: centre lines, sizes and systems of pipes, fittings and fixtures, read from Revit |
 | `v8/`, `v9/`, `v10/` | Copies of versions 8 (29 Nov 2026), 9 and 10.1 (2 Dec 2026), kept as they were |
+| `v11/`, `v12/`, `v13/`, `v15/` | Copies of versions 11 (3 Dec 2026), 12, 13.2 (8 Dec 2026) and 15 (9 Dec 2026), each with its own data, kept as they were |

@@ -731,7 +731,7 @@ pre.csv{text-align:left}
     <div class="ptab" id="pp-prog" role="tabpanel" aria-labelledby="pt-prog" hidden>
       <section class="sec" id="curveSec" hidden aria-label="Progress curve" data-ar-aria-label="منحنى الإنجاز">
         <h2><span data-ar="منحنى الإنجاز">Progress curve</span><small data-ar="المشروع كاملاً، حسب التكلفة">whole project, cost weighted</small></h2>
-        <p class="ckey"><span><i class="pl"></i><span data-ar="المخطط (البرنامج كما صدر)">Plan (programme as issued)</span></span><span><i></i><span data-ar="الفعلي">Actual</span></span></p>
+        <p class="ckey"><span><i class="pl"></i><span data-ar="المخطط (الخطة الأساسية)">Plan (baseline)</span></span><span><i></i><span data-ar="الفعلي">Actual</span></span></p>
         <div class="curvefig" id="curve"></div>
         <details class="more"><summary data-ar="الأرقام الأسبوعية">Weekly figures</summary><div id="curveTable"></div></details>
       </section>
@@ -835,8 +835,8 @@ pre.csv{text-align:left}
     <p class="hint" style="margin:0">New to the 5D? <a href="#" data-tour>Take the quick tour</a>.</p>
     <h3>Every week, about 10 minutes</h3>
     <ol>
-      <li><b>New programme update:</b> the 5D runs on our floor-order programme, not on the plan dashboard. When the planner sends a new P6 file (XER), upload it to this project and ask Claude to update the 5D: dates, % and costs come from it, with our floor order. Then check that the data date at the top is the new one.</li>
-      <li><b>Add site notes</b> for work seen on site after the data date. In <i>Details</i>, under <i>Site updates</i>, press <i>Add a site update</i>, fill it in and press <i>Show it in the 5D</i>, then <i>Copy lines</i>. On GitHub, open <code>furah-4d/site-updates.csv</code>, press the pencil, paste at the end and press <i>Commit changes</i>. Site lines count from their date onwards; the next programme update takes them in.</li>
+      <li><b>New plan update:</b> the 5D reads the plan dashboard by itself, every time it opens and every 15 minutes, for progress, dates and cost. When the planner publishes the weekly update, it shows here with no step from you. Check that the data date at the top is the new one.</li>
+      <li><b>Add site notes</b> for work seen on site after the data date. In <i>Details</i>, under <i>Site updates</i>, press <i>Add a site update</i>, fill it in and press <i>Show it in the 5D</i>, then <i>Copy lines</i>. On GitHub, open <code>furah-4d/site-updates.csv</code>, press the pencil, paste at the end and press <i>Commit changes</i>. Site lines count from their date onwards; the next dashboard update takes them in.</li>
       <li><b>Link inspections and photos</b> (optional). Add a line to <code>furah-4d/documents.csv</code> for each WIR, MIR or photo folder: date, activity, type, ref, status (A, B, C or D), link, note. They show on the element card under <i>Inspections, photos and documents</i>.</li>
       <li><b>Look at Problems</b> in the <i>Summary</i>. Red needs action now and amber needs a check; <i>Show</i> puts each one on the model. If it says linked activities are not in the programme, activity IDs have changed: send the list to whoever looks after the 5D.</li>
       <li><b>Mark MEP sleeves</b> once they are fixed, before each pour. Add a line to <code>furah-4d/sleeves.csv</code>: date, sleeve, status (provided, pending or not needed), by, note. The sleeve can be one tag (GF-07), a whole pour (GF/BEAM) or a floor (GF). Tap a sleeve in the <i>MEP sleeves</i> view (under <i>More views</i>) to copy its line.</li>
@@ -846,7 +846,7 @@ pre.csv{text-align:left}
     <p>The 5D model is a copy exported from the structural Revit model, so it does not follow the Revit file by itself. When a new structural revision is issued, upload the .rvt to this project and ask Claude to refresh the 5D model. Only <code>model.json</code> changes; upload it to the <code>furah-4d</code> folder on GitHub the same way. Elements are tied to activities by their BOQ code, so keep the BOQ parameter filled in.</p>
     <h3>If something looks wrong</h3>
     <ul>
-      <li><b>A "Showing data from …" banner</b> means the programme file could not be read just now. The 5D shows the last good copy and tries again every 15 minutes.</li>
+      <li><b>A "Showing data from …" banner</b> means the plan dashboard could not be read just now. The 5D shows the last good copy and tries again every 15 minutes.</li>
       <li><b>A site line is ignored:</b> the Site updates box names the line and the reason, such as an unknown activity or a date after today.</li>
     </ul>
     <div class="acts-row"><button type="button" class="btn" data-print-how>Print this card</button><button type="button" class="btn" data-close-dlg>Close</button></div>
@@ -856,8 +856,8 @@ pre.csv{text-align:left}
     <p class="hint" style="margin:0">جديد على النموذج؟ <a href="#" data-tour>خذ الجولة السريعة</a>.</p>
     <h3>كل أسبوع، حوالي 10 دقائق</h3>
     <ol>
-      <li><b>تحديث البرنامج الزمني:</b> يعمل النموذج 5D على برنامجنا الزمني حسب ترتيب الأدوار، وليس على لوحة متابعة الخطة. عند وصول ملف P6 جديد (XER) من المخطط، ارفعه إلى هذا المشروع واطلب من Claude تحديث النموذج: التواريخ والنسب والتكاليف تأتي منه بترتيب الأدوار. ثم تأكد أن تاريخ البيانات في الأعلى هو الجديد.</li>
-      <li><b>أضف ملاحظات الموقع</b> للأعمال المنفّذة بعد تاريخ البيانات. في «التفاصيل» ضمن «تحديثات الموقع» اضغط «إضافة تحديث من الموقع»، واملأ الحقول واضغط «اعرضه في النموذج»، ثم «نسخ الأسطر». على GitHub افتح <code>furah-4d/site-updates.csv</code> واضغط القلم والصق في النهاية ثم <i>Commit changes</i>. تُحتسب أسطر الموقع من تاريخها، ويأخذها تحديث البرنامج التالي.</li>
+      <li><b>تحديث الخطة:</b> يقرأ النموذج 5D لوحة متابعة الخطة بنفسه، في كل مرة يُفتح وكل 15 دقيقة، للإنجاز والتواريخ والتكاليف. عندما ينشر المخطط التحديث الأسبوعي يظهر هنا دون أي خطوة منك. تأكد أن تاريخ البيانات في الأعلى هو الجديد.</li>
+      <li><b>أضف ملاحظات الموقع</b> للأعمال المنفّذة بعد تاريخ البيانات. في «التفاصيل» ضمن «تحديثات الموقع» اضغط «إضافة تحديث من الموقع»، واملأ الحقول واضغط «اعرضه في النموذج»، ثم «نسخ الأسطر». على GitHub افتح <code>furah-4d/site-updates.csv</code> واضغط القلم والصق في النهاية ثم <i>Commit changes</i>. تُحتسب أسطر الموقع من تاريخها، ويأخذها تحديث لوحة المتابعة التالي.</li>
       <li><b>اربط طلبات الفحص والصور</b> (اختياري). أضف سطراً في <code>furah-4d/documents.csv</code> لكل طلب WIR أو MIR أو مجلد صور: التاريخ، النشاط، النوع، الرقم، الحالة (A أو B أو C أو D)، الرابط، ملاحظة. تظهر في بطاقة العنصر تحت «طلبات الفحص والصور والمستندات».</li>
       <li><b>راجع «المشكلات»</b> في «الملخص». الأحمر يتطلب إجراءً الآن والأصفر يحتاج تحققاً، وزر «اعرض» يُظهر كل واحدة على النموذج. إذا ذكرت أنشطة مرتبطة غير موجودة في البرنامج الزمني فقد تغيّرت رموز الأنشطة: أرسل القائمة إلى المسؤول عن النموذج.</li>
       <li><b>سجّل جلب الأعمال الكهروميكانيكية</b> بعد تركيبها وقبل كل صبة. أضف سطراً في <code>furah-4d/sleeves.csv</code>: التاريخ، الجلبة، الحالة (provided أو pending أو not needed)، الاسم، ملاحظة. يمكن أن تكون الجلبة رمزاً واحداً (GF-07) أو صبة كاملة (GF/BEAM) أو دوراً (GF). اضغط على جلبة في عرض «جلب MEP» (ضمن «عروض أخرى») لنسخ سطرها.</li>
@@ -867,7 +867,7 @@ pre.csv{text-align:left}
     <p>النموذج 5D نسخة مُصدَّرة من نموذج Revit الإنشائي، لذا لا يتبع ملف Revit تلقائياً. عند صدور مراجعة إنشائية جديدة، ارفع ملف <bdi dir="ltr">.rvt</bdi> إلى هذا المشروع واطلب من Claude تحديث النموذج. يتغيّر <code>model.json</code> فقط؛ ارفعه إلى مجلد <code>furah-4d</code> على GitHub بالطريقة نفسها. ترتبط العناصر بالأنشطة عبر رمز BOQ، لذا أبقِ حقل BOQ مملوءاً.</p>
     <h3>إذا بدا شيء غير صحيح</h3>
     <ul>
-      <li><b>شريط «تُعرض بيانات …»</b> يعني أن قراءة البرنامج الزمني تعذّرت الآن. يعرض النموذج آخر نسخة سليمة ويعيد المحاولة كل 15 دقيقة.</li>
+      <li><b>شريط «تُعرض بيانات …»</b> يعني أن قراءة لوحة متابعة الخطة تعذّرت الآن. يعرض النموذج آخر نسخة سليمة ويعيد المحاولة كل 15 دقيقة.</li>
       <li><b>سطر موقع لم يُحتسب:</b> يذكر مربع «تحديثات الموقع» السطر والسبب، مثل نشاط غير معروف أو تاريخ بعد اليوم.</li>
     </ul>
     <div class="acts-row"><button type="button" class="btn" data-print-how>طباعة هذه البطاقة</button><button type="button" class="btn" data-close-dlg>إغلاق</button></div>
