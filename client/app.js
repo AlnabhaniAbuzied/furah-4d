@@ -101,6 +101,7 @@ function days(n) { n = Math.abs(Math.round(n)); if (!AR()) return `${n} day${n =
 
 /* ---------- the seven parts of the plan ---------- */
 let NEXT_WEEKS = 2; // the look-ahead the client reads, the same as the time between client updates (set by the release)
+let NAMING = 'boq'; // how the model's columns are grouped: by the BOQ sections, or the planner's way (release meta.naming 'planner', from 15 Dec 2026)
 let REL = null, RELS = [], PLANHIST = []; // the client update shown, and all of them (client/data/releases.json); the planner's figures by date (its "planner")
 const MS = [
   { k: 'S', name: 'Site set-up, design and procurement', ar: 'تجهيز الموقع والتصاميم والمشتريات', short: 'Start-up', shortAr: 'البدء',
@@ -108,15 +109,21 @@ const MS = [
     noteAr: 'التجهيز ومكاتب الموقع والسياج، والمخططات التنفيذية لكل الأدوار، وطلب المواد.' },
   { k: '1', n: 1, name: 'Basement, foundations and walls', ar: 'القبو والأساسات والجدران', short: 'Basement', shortAr: 'القبو', pkgs: ['SB', 'B1'], lv: -2.3,
     note: 'Excavation, raft foundation, grade beams, basement walls with their waterproofing, slab on grade, water tank, ramp and stair.',
-    noteAr: 'الحفر، واللبشة، والميدات، وجدران القبو مع العزل المائي، والبلاطة الأرضية، وخزان المياه، والمنحدر والدرج.' },
+    noteAr: 'الحفر، واللبشة، والميدات، وجدران القبو مع العزل المائي، والبلاطة الأرضية، وخزان المياه، والمنحدر والدرج.',
+    notePl: 'Excavation, raft foundation, grade beams, basement walls with their waterproofing, slab on grade, water tank, the ramp with its columns, and the basement stair.',
+    notePlAr: 'الحفر، واللبشة، والميدات، وجدران القبو مع العزل المائي، والبلاطة الأرضية، وخزان المياه، والمنحدر وأعمدته، ودرج القبو.' },
   { k: '2', n: 2, name: 'Ground floor frame', ar: 'هيكل الدور الأرضي', short: 'Ground floor', shortAr: 'الدور الأرضي', pkgs: ['GF'], lv: 1.9,
-    note: 'The ground floor slab and beams, and the columns and walls up to the first floor.', noteAr: 'بلاطة وكمرات الدور الأرضي، والأعمدة والجدران حتى الدور الأول.' },
+    note: 'The ground floor slab and beams, and the columns and walls up to the first floor.', noteAr: 'بلاطة وكمرات الدور الأرضي، والأعمدة والجدران حتى الدور الأول.',
+    notePl: 'The columns from the basement up to the ground floor, the main stair, and the ground floor slab and beams.', notePlAr: 'الأعمدة من القبو حتى الدور الأرضي، والدرج الرئيسي، وبلاطة وكمرات الدور الأرضي.' },
   { k: '3', n: 3, name: 'First floor frame', ar: 'هيكل الدور الأول', short: 'First floor', shortAr: 'الدور الأول', pkgs: ['1ST'], lv: 5.8,
-    note: 'The first floor slab and beams, and the columns and walls up to the second floor.', noteAr: 'بلاطة وكمرات الدور الأول، والأعمدة والجدران حتى الدور الثاني.' },
+    note: 'The first floor slab and beams, and the columns and walls up to the second floor.', noteAr: 'بلاطة وكمرات الدور الأول، والأعمدة والجدران حتى الدور الثاني.',
+    notePl: 'The columns and walls from the ground floor up to the first floor, and the first floor slab and beams.', notePlAr: 'الأعمدة والجدران من الدور الأرضي حتى الدور الأول، وبلاطة وكمرات الدور الأول.' },
   { k: '4', n: 4, name: 'Second floor frame', ar: 'هيكل الدور الثاني', short: 'Second floor', shortAr: 'الدور الثاني', pkgs: ['2ND'], lv: 9.6,
-    note: 'The second floor slab and beams, and the columns up to the roof.', noteAr: 'بلاطة وكمرات الدور الثاني، والأعمدة حتى السطح.' },
+    note: 'The second floor slab and beams, and the columns up to the roof.', noteAr: 'بلاطة وكمرات الدور الثاني، والأعمدة حتى السطح.',
+    notePl: 'The columns and walls from the first floor up to the second floor, and the second floor slab and beams.', notePlAr: 'الأعمدة والجدران من الدور الأول حتى الدور الثاني، وبلاطة وكمرات الدور الثاني.' },
   { k: '5', n: 5, name: 'Roof and parapet', ar: 'السطح والدروة', short: 'Roof', shortAr: 'السطح', pkgs: ['RF'], lv: 12.3,
-    note: 'The roof slab, the parapet and the lift walls above the roof.', noteAr: 'بلاطة السطح، والدروة، وجدران المصعد فوق السطح.' },
+    note: 'The roof slab, the parapet and the lift walls above the roof.', noteAr: 'بلاطة السطح، والدروة، وجدران المصعد فوق السطح.',
+    notePl: 'The columns and walls from the second floor up to the roof, the roof slab, the parapet and the lift walls above the roof.', notePlAr: 'الأعمدة والجدران من الدور الثاني حتى السطح، وبلاطة السطح، والدروة، وجدران المصعد فوق السطح.' },
   { k: 'H', name: 'Handover', ar: 'التسليم', short: 'Handover', shortAr: 'التسليم',
     note: 'As-built drawings, test records, snagging, final clean, demobilisation and taking over.',
     noteAr: 'المخططات النهائية، وتقارير الاختبارات، ومعالجة الملاحظات، والتنظيف النهائي، وإخلاء الموقع، والاستلام.' },
@@ -124,7 +131,7 @@ const MS = [
 MS.forEach((m, i) => { m.i = i; m.model = !!m.pkgs; m.c = m.n ? `--m${m.n}` : '--m0'; });
 const MSK = Object.fromEntries(MS.map(m => [m.k, m]));
 const STRUCT = MS.filter(m => m.model);
-const msName = m => L(m.name, m.ar), msShort = m => L(m.short, m.shortAr), msNote = m => L(m.note, m.noteAr);
+const msName = m => L(m.name, m.ar), msShort = m => L(m.short, m.shortAr), msNote = m => (NAMING === 'planner' && m.notePl ? L(m.notePl, m.notePlAr) : L(m.note, m.noteAr));
 function msOfAct(id) {
   if (/^FUR\.M\.(M|E|P)\./.test(id)) return 'S';
   if (/^FUR\.M\.C\.GE\.HND\./.test(id)) return 'H';
@@ -166,6 +173,7 @@ const WORK = {
   ...floorItems('GF'), ...floorItems('1ST'), ...floorItems('2ND'),
   'RF/COL': { acts: range('RF', 1, 4) }, 'RF/BEAM': { acts: range('RF', 5, 8) }, 'RF/SLAB': { acts: range('RF', 9, 12) }, 'RF/HRD': { acts: range('RF', 13, 16) },
   'RF/BLK': { acts: [SP('RF', 13)] }, 'RF/PAR': { acts: range('RF', 17, 20) }, 'RF/WP': { acts: [], hide: true }, '2ND/WPPL': { acts: [], hide: true },
+  'RF/LIFT': { acts: range('RF', 17, 20) }, // the planner's naming only: the lift walls above the roof go up with the parapet
 };
 for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0]; w.els = []; w.ms = MS_OF_PKG[w.pkg]; }
 // as the team 5D v13 (8 Dec 2026): the 180 mm slab at +2.45 belongs with the beams between L00 and L01, two stair landing
@@ -173,7 +181,25 @@ for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0];
 const REGROUP = { 5019836: 'GF/UB', 5148990: 'GF/STR', 5148998: '1ST/STR' };
 // the model export files the sump pit with the water tank; the plan gives it activities of its own from revision 3 (8 Dec 2026)
 const SUMP = { 'SB/WTF': 'SB/SPF', 'SB/WTW': 'SB/SPW', 'SB/WTS': 'SB/SPS' };
-const groupOf = e => REGROUP[e.id] || (/SUMP PIT/i.test(e.t || '') && SUMP[e.w]) || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
+const groupBoq = e => REGROUP[e.id] || (/SUMP PIT/i.test(e.t || '') && SUMP[e.w]) || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
+// The planner's naming (the plan dashboard, which the team 5D v16 follows since 14 Dec 2026 and the client page since
+// 15 Dec): a floor's columns are the columns below its slab ("GF columns" = raft to L00, 1ST = L00 to L01, 2ND = L01 to
+// L02, RF = L02 to the roof); the basement columns are the ramp columns; the stair from B00 goes with the ground floor,
+// each stair above with the floor it reaches, the beams and slab between L00 and L01 with the first floor's beams, and
+// the lift walls above the roof with the parapet. The same lists as the team 5D's.
+const RAMP_COLS = new Set([4939126, 4939190, 4939227, 4939249, 4949069, 4971741, 4940060, 4940152, 4940179, 4939401]);
+const MAIN_STAIR_B00 = new Set([5789630, 5789697]);
+const COL_FLOOR = { B00: 'GF', L00: '1ST', L01: '2ND', L02: 'RF' };
+const UP_ONE = { 'GF/UB': '1ST/UB', '1ST/UB': '2ND/BEAM', 'GF/STR': '1ST/STR', '1ST/STR': '2ND/STR' };
+function groupOf(e) {
+  const g = groupBoq(e);
+  if (NAMING !== 'planner') return g;
+  if (RAMP_COLS.has(e.id)) return 'B1/COL';
+  if (MAIN_STAIR_B00.has(e.id)) return 'GF/STR';
+  if (g === 'RF/COL') return 'RF/LIFT';
+  if (/\/COL$/.test(g)) { const f = COL_FLOOR[e.b || e.l]; return f ? `${f}/COL` : g; }
+  return UP_ONE[g] || g;
+}
 const PART = { // what the client reads in "Finished since": plain words, no trade terms
   'SB/PCC': ['concrete base layer', 'خرسانة النظافة'], 'SB/FND': ['foundation slab', 'اللبشة'], 'SB/BLKF': ['foundation edge protection', 'حماية أطراف اللبشة'], 'SB/GB': ['ground beams', 'الميدات'],
   'SB/SWALL': ['basement walls', 'جدران القبو'], 'SB/BLKW': ['wall protection', 'حماية الجدران'], 'SB/SOG': ['basement floor', 'أرضية القبو'], 'SB/RAMP': ['ramp', 'المنحدر'],
@@ -184,6 +210,12 @@ const PART = { // what the client reads in "Finished since": plain words, no tra
   BLK: ['slab blocks', 'بلوك السقف'], STR: ['stairs', 'الدرج'], PAR: ['parapet', 'الدروة'], RBM: ['ramp beams', 'كمرات المنحدر'], WALL: ['walls and lift shaft', 'الجدران وبئر المصعد'],
   RSLB: ['ramp slab', 'بلاطة المنحدر'], 'RF/COL': ['lift walls', 'جدران المصعد'], 'GF/UB': ['mid-level beams and slab', 'الكمرات والبلاطة الوسطية'],
 };
+const PART_PL = { // the same under the planner's naming, where it differs; a third item 1: the words say where the part is, so no floor name goes before them
+  'B1/COL': ['ramp columns', 'أعمدة المنحدر'], 'RF/LIFT': ['lift walls', 'جدران المصعد'], '1ST/UB': PART['GF/UB'],
+  'GF/COL': ['columns up to the ground floor', 'الأعمدة حتى الدور الأرضي', 1], '1ST/COL': ['columns and walls up to the first floor', 'الأعمدة والجدران حتى الدور الأول', 1],
+  '2ND/COL': ['columns and walls up to the second floor', 'الأعمدة والجدران حتى الدور الثاني', 1], 'RF/COL': ['columns and walls up to the roof', 'الأعمدة والجدران حتى السطح', 1],
+};
+const partOf = w => (NAMING === 'planner' && PART_PL[w.key]) || PART[w.key] || PART[w.key.split('/')[1]];
 const STAGE = {
   form: { o: 1, en: 'formwork', ar: 'الشدات' }, block: { o: 2, en: 'blocks', ar: 'البلوك' }, blockwork: { o: 2, en: 'blockwork', ar: 'أعمال البلوك' },
   wp: { o: 2, en: 'waterproofing', ar: 'العزل المائي' }, rebar: { o: 3, en: 'steel fixing', ar: 'تركيب الحديد' }, cast: { o: 4, en: 'concrete', ar: 'صب الخرسانة' },
@@ -205,7 +237,7 @@ const HND_WORDS = [[/clean/i, 'final clean', 'التنظيف النهائي'], [
 const itemsOfAct = id => Object.values(WORK).filter(w => w.acts.includes(id));
 function actPart(a) {
   const w = itemsOfAct(a.id)[0];
-  if (w) { const p = PART[w.key] || PART[w.key.split('/')[1]]; if (p) return L(p[0], p[1]); }
+  if (w) { const p = partOf(w); if (p) return L(p[0], p[1]); }
   const n = a.name;
   if (/excavat/i.test(n)) return L('excavation', 'الحفر');
   if (/termite/i.test(n)) return L('termite treatment', 'المعالجة ضد النمل الأبيض');
@@ -254,6 +286,9 @@ function prep(P, prevP) {
     acts.push({ id: r.id, name: String(r.name || '').replace(/\s+/g, ' ').trim(), ms, cost: +(r.w ?? r.cost) || 0, act, s, f, tS, tF, stage: struct ? stageOf(r.name) : 'other', struct });
   }
   const byId = new Map(acts.map(a => [a.id, a]));
+  NAMING = meta.naming === 'planner' ? 'planner' : 'boq';
+  // the planner's naming: the beams and slab between L00 and L01 go up with the first floor's beams (SP.1ST.05 to .08)
+  WORK['1ST/UB'].acts = NAMING === 'planner' ? range('1ST', 5, 8) : range('1ST', 1, 4);
   // from the 8 Dec 2026 programme the beams and slab between L00 and L01 have activities of their own (SP.GF.19 to .22)
   WORK['GF/UB'].acts = byId.has(SP('GF', 19)) ? range('GF', 19, 22) : range('GF', 1, 4);
   // from revision 3 of the plan the sump pit has activities of its own (SB.CW.42 to .49: base and walls, then the cover
@@ -772,7 +807,7 @@ function buildProps() {
   const deckEls = keys => keys.flatMap(k => (WORK[k]?.els || []).map(n => M.els[n])).filter(e => e.c === 'Floors' || e.c === 'Structural Framing');
   // one deck of formwork per floor (its slabs, its hordi slab with the blocks, and its beams), and one each for the
   // slab between L00 and L01 and for the ramp slab; the props follow the slab's formwork activities
-  const decks = [...['GF', '1ST', '2ND', 'RF'].map(p => [`${p}/SLAB`, `${p}/HRD`, `${p}/BLK`, `${p}/BEAM`]), ['GF/UB'], ['B1/RSLB']];
+  const decks = [...['GF', '1ST', '2ND', 'RF'].map(p => [`${p}/SLAB`, `${p}/HRD`, `${p}/BLK`, `${p}/BEAM`]), ['GF/UB'], ['1ST/UB'], ['B1/RSLB']];
   const bases = M.els.filter(e => !e.hide && (e.c === 'Floors' || e.c === 'Structural Foundations'));
   const s = PROP_STEP, edge = 0.3, alongX = M.box.maxX - M.box.minX >= M.box.maxZ - M.box.minZ, out = [];
   for (const keys of decks) {
@@ -1534,8 +1569,8 @@ function headline() {
     if (closed) a = closed.k === 'H' ? L('The structure is handed over', 'تم تسليم الهيكل') : closed.k === 'S' ? L('The site is set up', 'اكتمل تجهيز الموقع') : L(`${theMs(closed)} is finished`, `اكتملت أعمال ${theMs(closed)}`);
     else if (fin) {
       const g = fin.groups.slice().sort((x, y) => y.cost - x.cost)[0], m = MSK[fin.ms];
-      const w = itemsOfAct(g.acts[0].id)[0], named = !!(w && PART[w.key]); // a part with a name of its own (the ramp, the water tank)
-      const place = m.model && (m.k !== '1' || !named);
+      const w = itemsOfAct(g.acts[0].id)[0], named = !!(w && (PART[w.key] || (NAMING === 'planner' && PART_PL[w.key]))); // a part with a name of its own (the ramp, the water tank)
+      const place = m.model && !(w && partOf(w)?.[2]) && (m.k !== '1' || !named); // no floor name before words that say where the part is
       const en = `the ${place ? `${m.short.toLowerCase()} ` : ''}${g.part}`, plural = /s$| and /.test(g.part);
       a = L(`${en} ${plural ? 'are' : 'is'} finished`, `اكتمل تنفيذ ${g.part}${place ? ` في ${m.shortAr}` : ''}`);
     }

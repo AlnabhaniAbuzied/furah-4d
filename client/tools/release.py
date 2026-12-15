@@ -18,6 +18,13 @@ The overall figure the client sees is the planner's (Nabhani, 14 Dec 2026): --we
 progress report's data file of the same date (or give it with --actual and --planned). Earlier weekly reports
 given with --weekly fill the report's progress curve.
 
+The planner's plan dashboard (15 Dec 2026: the client page follows the plan the team 5D reads since 14 Dec):
+  python3 -I client/tools/release.py --weeks 2 --dashboard furah-dashboard.json --targets baseline.json --prev dashboard-prev.json
+takes the activities, the overall figure (actual and planned) and the weekly progress curve from the dashboard's own
+data, and marks the release with the planner's naming of the model's columns (a floor's columns are the ones below
+its slab). --targets gives each activity its baseline dates (the programme as issued), as JSON {"dates": {id: [start,
+finish]}}, where the programme has none.
+
 Only what the client page needs goes in: the data date, the original finish date,
 and per activity its id, name, dates, % done and weight. No money: the weight `w` is
 the activity's share of the plan in points out of 100 (its cost over the total), which
@@ -32,7 +39,7 @@ import os
 import re
 import sys
 
-KEEP_META = ['dataDate', 'dataDateISO', 'blFinish', 'blFinishISO']
+KEEP_META = ['dataDate', 'dataDateISO', 'blFinish', 'blFinishISO', 'naming']
 KEEP_ACT = ['id', 'name', 'act', 'start', 'finish', 'tStart', 'tFinish']
 # what client/app.js reads from each model element
 KEEP_EL = ['id', 'c', 't', 'w', 'l', 'vo', 'vn', 'io', 'in']
@@ -49,6 +56,36 @@ def data_date(meta):
         except (KeyError, ValueError):
             pass
     sys.exit('The programme has no readable data date.')
+
+
+def iso_day(s):
+    """A programme date as YYYY-MM-DD: the dashboard writes '2026-12-24 00:00:00', P6 prints '24-Dec-26 A' (actual) or
+    '12-Dec-26*' (a constraint). Anything else is kept as it is; an empty date stays empty."""
+    s = str(s or '').strip()
+    m = re.match(r'(\d{4}-\d{2}-\d{2})', s)
+    if m:
+        return m.group(1)
+    t = re.sub(r'\s*[A*]$', '', s, flags=re.I)
+    for fmt in ('%d-%b-%y', '%d-%b-%Y'):
+        try:
+            return dt.datetime.strptime(t, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return s
+
+
+def dashboard_curve(P, dd):
+    """The planner's weekly figures from the dashboard's S-curve, up to the progress date: [{date, actual, planned}]."""
+    weeks, sc, di = P.get('weeks') or [], P.get('scurve') or {}, P.get('dataDateIndex')
+    act, pln = sc.get('cumAct') or [], sc.get('cumPlan') or []
+    pct = lambda v: None if v is None or v == '' or not 0 <= float(v) <= 100 else round(float(v), 1)
+    out = []
+    for i, w in enumerate(weeks[:(di + 1) if di is not None else 0]):
+        day, a, p = iso_day(w), pct(act[i] if i < len(act) else None), pct(pln[i] if i < len(pln) else None)
+        if a is None or not re.fullmatch(r'\d{4}-\d{2}-\d{2}', day) or day > dd.isoformat():
+            continue
+        out.append({'date': day, 'actual': a, **({'planned': p} if p is not None else {})})
+    return out
 
 
 def client_model(path):
@@ -95,6 +132,10 @@ def main():
     ap.add_argument('--programme', default='programme.json')
     ap.add_argument('--prev', default='programme-prev.json',
                     help='first release only: the progress the first update is compared with')
+    ap.add_argument('--dashboard', metavar='FILE',
+                    help="the planner's plan dashboard data (the furah.html bundle) in place of --programme: its activities, overall figure "
+                         "and weekly curve, with the planner's naming of the model's columns")
+    ap.add_argument('--targets', metavar='FILE', help='baseline dates per activity, JSON {"dates": {id: [start, finish]}}, where the programme has none')
     ap.add_argument('--model', default='model.json')
     ap.add_argument('--out', default='client/data')
     ap.add_argument('--replace', action='store_true', help='rewrite the latest release instead of adding one')
@@ -126,10 +167,27 @@ def main():
     if a.remark_ar and len(a.remark_ar) != len(a.remark):
         sys.exit('--remark-ar needs one Arabic remark for each --remark, in the same order.')
 
-    with open(a.programme, encoding='utf-8') as f:
+    with open(a.dashboard or a.programme, encoding='utf-8') as f:
         P = json.load(f)
     dd = data_date(P['meta'])
     weekly = [read_weekly(f) for f in a.weekly]
+    targets = {}
+    if a.targets:
+        with open(a.targets, encoding='utf-8') as f:
+            T = json.load(f)
+        targets = {k: v for k, v in (T.get('dates', T) if isinstance(T, dict) else {}).items() if isinstance(v, list) and len(v) == 2}
+    curve = []
+    if a.dashboard:  # the planner's own figures: the overall % at the progress date and the weekly curve up to it
+        curve = dashboard_curve(P, dd)
+        ov = (P.get('packages') or {}).get('Overall') or {}
+        same = [q for q in curve if q['date'] == dd.isoformat()]
+        if a.actual is None and not weekly:
+            if same:
+                a.actual, a.planned = same[0]['actual'], same[0].get('planned')
+            elif ov.get('act') is not None:
+                a.actual, a.planned = float(ov['act']), None if ov.get('plan') is None else float(ov['plan'])
+            else:
+                sys.exit('The dashboard gives no overall figure at its data date: give it with --actual and --planned.')
     today = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date()
     date = dt.date.fromisoformat(a.date) if a.date else today
 
@@ -144,6 +202,8 @@ def main():
         rels = rels[:-1]
     last = rels[-1] if rels else None
     hist = {q['date']: q for q in idx.get('planner', []) if isinstance(q, dict) and q.get('date')}  # the planner's figures by date
+    if a.dashboard:  # the dashboard's curve is the planner's whole history: it replaces the figures kept from earlier releases
+        hist = {q['date']: q for q in curve}
     for q in weekly:
         hist[q['date']] = q
     report = None
@@ -175,9 +235,17 @@ def main():
     total = sum(float(r.get('cost') or 0) for r in src)
     if total <= 0:
         sys.exit('The programme has no costs to weigh the activities by.')
-    acts = [{**{k: r.get(k) for k in KEEP_ACT}, 'w': round(100 * float(r.get('cost') or 0) / total, 5)} for r in src]
+    acts = []
+    for r in src:
+        x = {k: r.get(k) for k in KEEP_ACT}
+        x['start'], x['finish'] = iso_day(x['start']), iso_day(x['finish'])
+        if not x.get('tStart') and not x.get('tFinish') and r['id'] in targets:
+            x['tStart'], x['tFinish'] = (iso_day(v) for v in targets[r['id']])
+        acts.append({k: v for k, v in x.items() if v not in (None, '')} | {'w': round(100 * float(r.get('cost') or 0) / total, 5)})
     meta = {k: P['meta'][k] for k in KEEP_META if P['meta'].get(k)}
     meta['dataDateISO'] = dd.isoformat()
+    if a.dashboard:
+        meta['naming'] = 'planner'  # client/app.js groups the model's columns as the planner does (and as the team 5D v16)
     rel = {'no': no, 'file': f'release-{no:03d}.json', 'dataDate': dd.isoformat(), 'date': date.isoformat(), 'next': nxt.isoformat(), 'weeks': a.weeks}
     if a.headline and a.headline.strip():  # the client reads it as written: one plain sentence, approved with the update
         rel['headline'] = a.headline.strip()
