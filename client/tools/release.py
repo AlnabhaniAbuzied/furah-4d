@@ -25,6 +25,14 @@ data, and marks the release with the planner's naming of the model's columns (a 
 its slab). --targets gives each activity its baseline dates (the programme as issued), as JSON {"dates": {id: [start,
 finish]}}, where the programme has none.
 
+Following the planner (Nabhani, 15 Dec 2026: each planner update is prepared the same day and goes live on the client
+website after his tap; milestone reports stay one per finished milestone):
+  python3 -I client/tools/release.py --weeks 1 --follow --dashboard furah-dashboard.json --targets baseline.json
+rewrites the latest release with the new progress while it is open, against the same comparison, so the client sees
+the newest figures without a new report each week. A release in which a milestone finishes is that milestone's report
+(its key `closed`, and `milestone`): it stays as it is, and the next planner update starts a new release compared with
+it. Two milestones finishing in the same update make two releases of the same progress, one report each.
+
 Only what the client page needs goes in: the data date, the original finish date,
 and per activity its id, name, dates, % done and weight. No money: the weight `w` is
 the activity's share of the plan in points out of 100 (its cost over the total), which
@@ -45,6 +53,55 @@ KEEP_ACT = ['id', 'name', 'act', 'start', 'finish', 'tStart', 'tFinish']
 KEEP_EL = ['id', 'c', 't', 'w', 'l', 'vo', 'vn', 'io', 'in']
 # the activities the client page counts (the same test as msOfAct in client/app.js)
 CLIENT_ACT = re.compile(r'^FUR\.M\.(M|E|P)\.|^FUR\.M\.C\.GE\.HND\.|^FUR\.M\.C\.SB\.|^FUR\.M\.C\.SP\.(B1|GF|1ST|2ND|RF)\.')
+
+
+MS_KEYS = ['S', '1', '2', '3', '4', '5', 'H']  # the client page's milestones, in their order (MS in client/app.js)
+
+
+def ms_of(aid):
+    """The milestone an activity belongs to (msOfAct in client/app.js)."""
+    if re.match(r'FUR\.M\.(M|E|P)\.', aid):
+        return 'S'
+    if re.match(r'FUR\.M\.C\.GE\.HND\.', aid):
+        return 'H'
+    if re.match(r'FUR\.M\.C\.(SB\.|SP\.B1\.)', aid):
+        return '1'
+    m = re.match(r'FUR\.M\.C\.SP\.(GF|1ST|2ND|RF)\.', aid)
+    return {'GF': '2', '1ST': '3', '2ND': '4', 'RF': '5'}[m.group(1)] if m else None
+
+
+def closed_ms(acts, prev, dd):
+    """The milestones finished in a release, in their order: done at its progress and not yet at the progress it is
+    compared with, counted as client/app.js counts them (m.st 'done', msWasDone): 99.95% of the milestone's weight done,
+    every activity by this release's weight. An activity missing from the comparison (added to the plan since) counts as
+    done there only if it was finished by then, as the page places it by its own dates (valueAt)."""
+    was = {r['id']: float(r.get('act') or 0) for r in prev.get('activities', [])}
+    pdd = dt.date.fromisoformat(prev['meta']['dataDateISO'][:10])
+    day = dt.timedelta(days=1)
+
+    def before(x):
+        if x['id'] in was:
+            return was[x['id']]
+        if float(x.get('act') or 0) < 100:
+            return 0.0
+        try:
+            s, f = dt.date.fromisoformat(x['start']), dt.date.fromisoformat(x['finish'])
+        except (KeyError, ValueError):
+            return 0.0
+        return 100.0 if pdd >= min(dd, max(s + day, f + day)) else 0.0
+
+    pct = lambda v: min(100.0, max(0.0, float(v or 0)))
+    out = []
+    for k in MS_KEYS:
+        lst = [x for x in acts if ms_of(x['id']) == k]
+        tot = sum(x['w'] for x in lst)
+        if tot <= 0:
+            continue
+        now = sum(x['w'] * pct(x.get('act')) for x in lst) / tot
+        then = sum(x['w'] * pct(before(x)) for x in lst) / tot
+        if now >= 99.95 and then < 99.95:
+            out.append(k)
+    return out
 
 
 def data_date(meta):
@@ -139,6 +196,9 @@ def main():
     ap.add_argument('--model', default='model.json')
     ap.add_argument('--out', default='client/data')
     ap.add_argument('--replace', action='store_true', help='rewrite the latest release instead of adding one')
+    ap.add_argument('--follow', action='store_true',
+                    help="follow the planner's updates (15 Dec 2026): rewrite the latest release while it is open; a release in which a "
+                         "milestone finishes is that milestone's report and stays, and the next update starts a new release")
     ap.add_argument('--headline', help="Today's sentence for this update, in place of the one the page writes from the plan")
     ap.add_argument('--headline-ar', help='the same sentence in Arabic (needs --headline)')
     # the milestone report (14 Dec 2026): what the release's report tells, beside what the page works out itself
@@ -155,6 +215,8 @@ def main():
     a = ap.parse_args()
     if a.headline_ar and not a.headline:
         sys.exit('--headline-ar needs --headline: the English sentence is the one the page falls back to.')
+    if a.follow and a.replace:
+        sys.exit('--follow decides by itself whether the latest release is rewritten: leave out --replace.')
     if a.planned is not None and a.actual is None:
         sys.exit('--planned needs --actual: the report compares the two.')
     for v in (a.actual, a.planned):
@@ -198,6 +260,15 @@ def main():
         with open(idx_path, encoding='utf-8') as f:
             idx = json.load(f)
         rels = idx.get('releases', [])
+    base, kept = None, {}  # --follow: the comparison an open release keeps when it is rewritten, and its cover
+    if a.follow and rels and not rels[-1].get('closed'):
+        top = rels[-1]
+        if dt.date.fromisoformat(top['dataDate']) >= dd:
+            sys.exit(f"Release {top['no']} already has the progress of {top['dataDate']}: nothing new to release.")
+        with open(os.path.join(a.out, top['file']), encoding='utf-8') as f:
+            base = json.load(f).get('prev')
+        kept = {k: top[k] for k in ('cover',) if top.get(k)}
+        rels = rels[:-1]
     if a.replace and rels:
         rels = rels[:-1]
     last = rels[-1] if rels else None
@@ -218,8 +289,11 @@ def main():
     if last and dt.date.fromisoformat(last['dataDate']) >= dd:
         sys.exit(f"Release {last['no']} already has the progress of {last['dataDate']}: nothing new to release (use --replace to redo it).")
 
-    # the progress this release is compared with: the release before it, or for the first one the team's previous programme
-    if last:
+    # the progress this release is compared with: the release before it, or for the first one the team's previous programme;
+    # an open release that --follow rewrites keeps its own
+    if base:
+        prev = base
+    elif last:
         with open(os.path.join(a.out, last['file']), encoding='utf-8') as f:
             L = json.load(f)
         prev = {'meta': {'dataDateISO': last['dataDate']}, 'activities': [{'id': r['id'], 'act': r['act']} for r in L['activities']]}
@@ -265,10 +339,21 @@ def main():
             rel['remarksAr'] = a.remark_ar
     if a.cover and a.cover.strip():
         rel['cover'] = a.cover.strip()
-    doc = {'release': rel, 'meta': meta, 'activities': acts, 'prev': prev}
-    with open(os.path.join(a.out, rel['file']), 'w', encoding='utf-8') as f:
-        json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
-    rels.append(rel)
+    elif kept.get('cover'):
+        rel['cover'] = kept['cover']
+    closed = closed_ms(acts, prev, dd) if a.follow else []
+    made = []
+    for i, k in enumerate(closed or [None]):  # --follow: one release per milestone finished in it, each that milestone's report
+        r = dict(rel)
+        if k:
+            r.update(no=no + i, file=f'release-{no + i:03d}.json', closed=k, milestone=a.milestone if a.milestone and i == 0 else k)
+        if i and not (a.cover and a.cover.strip()):
+            r.pop('cover', None)  # a second milestone's report shows that milestone's newest photo
+        doc = {'release': r, 'meta': meta, 'activities': acts, 'prev': prev}
+        with open(os.path.join(a.out, r['file']), 'w', encoding='utf-8') as f:
+            json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
+        rels.append(r)
+        made.append(r)
 
     mdst = os.path.join(a.out, 'model.json')
     body = client_model(a.model)
@@ -282,8 +367,11 @@ def main():
         print(f'model.json written to {mdst} ({len(body):,} bytes)')
     with open(idx_path, 'w', encoding='utf-8') as f:
         json.dump({**idx, 'releases': rels, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)  # other keys (finalLook) stay
-    print(f"Release {no}: progress at {dd.isoformat()}, {len(acts)} activities, compared with {prev['meta']['dataDateISO']}; "
-          f"released {date.isoformat()}, next update {nxt.isoformat()} ({a.weeks} weeks).")
+    for r in made:
+        how = (f", the report of milestone {r['closed']} (finished in it)" if r.get('closed') else
+               ', rewritten while open' if base else ', open' if a.follow else '')
+        print(f"Release {r['no']}{how}: progress at {dd.isoformat()}, {len(acts)} activities, compared with {prev['meta']['dataDateISO']}; "
+              f"released {date.isoformat()}, next update {nxt.isoformat()} ({a.weeks} week{'' if a.weeks == 1 else 's'}).")
 
 
 if __name__ == '__main__':

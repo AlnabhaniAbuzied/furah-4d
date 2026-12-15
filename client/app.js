@@ -1547,7 +1547,7 @@ const wholePct = () => plannerOf(REL) ?? 100 * D.del / D.total;
 const wholeTxt = v => (byPlanner() ? `${(Math.round(v * 10) / 10).toFixed(1)}%` : pc(v));
 function wholeWas() { // the figure at the last update, counted the same way; null when there is none
   if (!hasPrev()) return null;
-  if (byPlanner()) return plannerOf(RELS.filter(x => x.no < REL.no).pop());
+  if (byPlanner()) return plannerOf(RELS.filter(x => x.no < REL.no && x.dataDate < REL.dataDate).pop()); // two milestones finished in one planner update make two reports of the same progress
   return 100 * sum(D.acts, a => a.cost * prevPct(a) / 100) / D.total;
 }
 const plannerSays = () => L("as measured for the project's progress reports", 'كما يُقاس في تقارير إنجاز المشروع');
