@@ -583,6 +583,9 @@ export function createSite(opt) {
     S.craneOn = craneOK && !!st.crane && !gone; crane.visible = S.craneOn;
     S.exMode = gone ? null : st.excavator || null;
     if (PL && S.exMode === 'park') S.exMode = null; // no room to park it on the plot
+    // nor to work in the pit once it is dug: the basement takes it, and the excavator's spot is under the ramp. The fill
+    // in front of the house (before the manholes) brought it back there, poking up through the basement floor (16 Dec 2026)
+    if (PL && (st.excav ?? 0) >= 1) S.exMode = null;
     ex.visible = !!S.exMode; if (S.exMode === 'park') setPose(POSE.park);
     if (PL) ex.position.y = Math.max(bottom, g0 - depthFull * Math.min(1, Math.max(0, st.excav ?? 0))) + 0.02; // it digs down with the pit
     tipper.visible = !!st.tipper && !gone;
@@ -596,7 +599,7 @@ export function createSite(opt) {
     const ground = [];
     if (!gone && S.craneOn) ground.push({ minX: pick.x - 2.5, maxX: pick.x + 2.5, minZ: pick.z + 0.8, maxZ: pick.z + 2.2, y: g0 });
     if (!gone && S.mixer) ground.push({ minX: mixer.position.x + 3.6, maxX: mixer.position.x + 5.2, minZ: mixer.position.z - 1.8, maxZ: mixer.position.z - 1.0, y: g0 });
-    if (!gone && st.excavator === 'dig') ground.push({ minX: ex.position.x - 1.5, maxX: ex.position.x + 1, minZ: ex.position.z - 3.5, maxZ: ex.position.z - 2.4, y: PL ? ex.position.y : g0 });
+    if (S.exMode === 'dig') ground.push({ minX: ex.position.x - 1.5, maxX: ex.position.x + 1, minZ: ex.position.z - 3.5, maxZ: ex.position.z - 2.4, y: PL ? ex.position.y : g0 });
     if (!gone && cab && (st.setup?.office ?? 1) > 0.3) ground.push({ minX: Math.min(office1.position.x, office2.position.x) - 2, maxX: Math.max(office1.position.x, office2.position.x) + 2, minZ: backZ + 1.6, maxZ: backZ + 2.6, y: g0 });
     const key = JSON.stringify([areas.map(a => [a.minX, a.maxX, a.minZ, a.maxZ, a.y].map(v => Math.round(v))), ground.length]);
     if (key !== S.key) {
