@@ -3,16 +3,17 @@
 
 The client page shows the latest release in client/data/, so the team 5D can update
 programme.json every week while the client sees a new update only when one is
-released, after Nabhani's OK: one when a milestone of the work is finished, with its
-milestone report (14 Dec 2026; before that every 2 or 4 weeks). Each release keeps the
-progress of the release before it, for "Finished since" and "Since the last update",
-and every release stays on the page as a report the client can open and print.
+released, after Nabhani's OK. Each release is one report, numbered: Report 1, 2, 3 ...
+(16 Dec 2026), and each report covers the whole work from the start of the project to
+its own progress date. Each release keeps the progress of the release before it, for
+"Finished since" and "Since the last update", and every release stays on the page as a
+report the client can open and print.
 
 Run from the repo root:
   python3 -I client/tools/release.py --weeks 2
   python3 -I client/tools/release.py --weeks 2 --replace     # redo the latest release (before it is published)
-  python3 -I client/tools/release.py --weeks 3 --milestone 1 --weekly WR07.json \\
-      --remark "One sentence for the client." --remark-ar "جملة واحدة للعميل."   # the milestone report's own facts
+  python3 -I client/tools/release.py --weeks 3 --weekly WR07.json \\
+      --remark "One sentence for the client." --remark-ar "جملة واحدة للعميل."   # the report's own facts
 
 The overall figure the client sees is the planner's (Nabhani, 14 Dec 2026): --weekly takes it from the weekly
 progress report's data file of the same date (or give it with --actual and --planned). Earlier weekly reports
@@ -26,12 +27,15 @@ its slab). --targets gives each activity its baseline dates (the programme as is
 finish]}}, where the programme has none.
 
 Following the planner (Nabhani, 15 Dec 2026: each planner update is prepared the same day and goes live on the client
-website after his tap; milestone reports stay one per finished milestone):
+website after his tap):
   python3 -I client/tools/release.py --weeks 1 --follow --dashboard furah-dashboard.json --targets baseline.json
-rewrites the latest release with the new progress while it is open, against the same comparison, so the client sees
-the newest figures without a new report each week. A release in which a milestone finishes is that milestone's report
-(its key `closed`, and `milestone`): it stays as it is, and the next planner update starts a new release compared with
-it. Two milestones finishing in the same update make two releases of the same progress, one report each.
+rewrites the latest release (the report open now) with the new progress, against the same comparison, so the client
+sees the newest figures without a new report each week. A new report starts only when Nabhani says so (16 Dec 2026:
+"Report 1, and then we can add more reports as in reports 2, 3, 4"):
+  python3 -I client/tools/release.py --weeks 1 --follow --new-report --dashboard furah-dashboard.json --targets baseline.json
+closes the open report as it stands (its key `closed`) and starts the next one with this update, compared with it. A
+milestone that finishes no longer closes a report by itself: the tool only says so, as a point where a new report
+could start.
 
 Only what the client page needs goes in: the data date, the original finish date,
 and per activity its id, name, dates, % done and weight. No money: the weight `w` is
@@ -197,13 +201,13 @@ def main():
     ap.add_argument('--out', default='client/data')
     ap.add_argument('--replace', action='store_true', help='rewrite the latest release instead of adding one')
     ap.add_argument('--follow', action='store_true',
-                    help="follow the planner's updates (15 Dec 2026): rewrite the latest release while it is open; a release in which a "
-                         "milestone finishes is that milestone's report and stays, and the next update starts a new release")
+                    help="follow the planner's updates (15 Dec 2026): rewrite the latest release (the report open now) with the new progress")
+    ap.add_argument('--new-report', action='store_true',
+                    help='with --follow: close the open report as it stands and start the next one (Report 2, 3 ...) with this update, '
+                         'only when Nabhani says so (16 Dec 2026)')
     ap.add_argument('--headline', help="Today's sentence for this update, in place of the one the page writes from the plan")
     ap.add_argument('--headline-ar', help='the same sentence in Arabic (needs --headline)')
-    # the milestone report (14 Dec 2026): what the release's report tells, beside what the page works out itself
-    ap.add_argument('--milestone', choices=['S', '1', '2', '3', '4', '5', 'H'],
-                    help='the milestone the report tells (default: the one finished since the last update, else the one under way)')
+    # the report (Report 1, 2, 3 ...): what it tells beside what the page works out itself
     ap.add_argument('--weekly', action='append', default=[], metavar='FILE',
                     help="a weekly progress report's data file (format ahb-weekly-report-1): the one dated on the progress date gives "
                          "this release's figure; every one given goes in the report's curve (repeat the option for earlier reports)")
@@ -211,12 +215,14 @@ def main():
     ap.add_argument('--planned', type=float, help="the planner's planned progress in %% at the same date (needs --actual)")
     ap.add_argument('--remark', action='append', default=[], help='a remark of the team for the report, one sentence (up to 5, repeat the option)')
     ap.add_argument('--remark-ar', action='append', default=[], help='the same remarks in Arabic, in the same order')
-    ap.add_argument('--cover', help="the site photo for the report's cover, by its file name in photos.json (default: the milestone's newest)")
+    ap.add_argument('--cover', help="the site photo for the report's cover, by its file name in photos.json (default: the newest)")
     a = ap.parse_args()
     if a.headline_ar and not a.headline:
         sys.exit('--headline-ar needs --headline: the English sentence is the one the page falls back to.')
     if a.follow and a.replace:
         sys.exit('--follow decides by itself whether the latest release is rewritten: leave out --replace.')
+    if a.new_report and not a.follow:
+        sys.exit('--new-report goes with --follow: without it every run already starts a new release.')
     if a.planned is not None and a.actual is None:
         sys.exit('--planned needs --actual: the report compares the two.')
     for v in (a.actual, a.planned):
@@ -260,8 +266,12 @@ def main():
         with open(idx_path, encoding='utf-8') as f:
             idx = json.load(f)
         rels = idx.get('releases', [])
-    base, kept = None, {}  # --follow: the comparison an open release keeps when it is rewritten, and its cover
-    if a.follow and rels and not rels[-1].get('closed'):
+    base, kept, shut = None, {}, None  # --follow: the comparison an open release keeps when it is rewritten, and its cover; --new-report: the report it closes
+    if a.new_report and rels and not rels[-1].get('closed'):
+        if dt.date.fromisoformat(rels[-1]['dataDate']) >= dd:
+            sys.exit(f"Release {rels[-1]['no']} already has the progress of {rels[-1]['dataDate']}: a new report needs a newer planner update.")
+        shut = rels[-1] = {**rels[-1], 'closed': True}  # written below, with the new release
+    elif a.follow and rels and not rels[-1].get('closed'):
         top = rels[-1]
         if dt.date.fromisoformat(top['dataDate']) >= dd:
             sys.exit(f"Release {top['no']} already has the progress of {top['dataDate']}: nothing new to release.")
@@ -325,8 +335,6 @@ def main():
         rel['headline'] = a.headline.strip()
         if a.headline_ar and a.headline_ar.strip():
             rel['headlineAr'] = a.headline_ar.strip()
-    if a.milestone:
-        rel['milestone'] = a.milestone
     if a.actual is not None:
         rel['progress'] = {'actual': round(a.actual, 1), **({'planned': round(a.planned, 1)} if a.planned is not None else {}),
                            'date': dd.isoformat(), **({'report': report} if report else {})}
@@ -341,19 +349,19 @@ def main():
         rel['cover'] = a.cover.strip()
     elif kept.get('cover'):
         rel['cover'] = kept['cover']
-    closed = closed_ms(acts, prev, dd) if a.follow else []
-    made = []
-    for i, k in enumerate(closed or [None]):  # --follow: one release per milestone finished in it, each that milestone's report
-        r = dict(rel)
-        if k:
-            r.update(no=no + i, file=f'release-{no + i:03d}.json', closed=k, milestone=a.milestone if a.milestone and i == 0 else k)
-        if i and not (a.cover and a.cover.strip()):
-            r.pop('cover', None)  # a second milestone's report shows that milestone's newest photo
-        doc = {'release': r, 'meta': meta, 'activities': acts, 'prev': prev}
-        with open(os.path.join(a.out, r['file']), 'w', encoding='utf-8') as f:
-            json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
-        rels.append(r)
-        made.append(r)
+    finished = closed_ms(acts, prev, dd) if a.follow else []  # said only: a new report starts when Nabhani says so (16 Dec 2026)
+    if shut:  # the report closed as it stands: its own file says so too
+        sp = os.path.join(a.out, shut['file'])
+        with open(sp, encoding='utf-8') as f:
+            sdoc = json.load(f)
+        sdoc['release'] = {**sdoc['release'], 'closed': True}
+        with open(sp, 'w', encoding='utf-8') as f:
+            json.dump(sdoc, f, ensure_ascii=False, separators=(',', ':'))
+    doc = {'release': rel, 'meta': meta, 'activities': acts, 'prev': prev}
+    with open(os.path.join(a.out, rel['file']), 'w', encoding='utf-8') as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
+    rels.append(rel)
+    made = [rel]
 
     mdst = os.path.join(a.out, 'model.json')
     body = client_model(a.model)
@@ -367,11 +375,15 @@ def main():
         print(f'model.json written to {mdst} ({len(body):,} bytes)')
     with open(idx_path, 'w', encoding='utf-8') as f:
         json.dump({**idx, 'releases': rels, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)  # other keys (finalLook) stay
+    if shut:
+        print(f"Report {shut['no']} closed as it stands (progress at {shut['dataDate']}).")
     for r in made:
-        how = (f", the report of milestone {r['closed']} (finished in it)" if r.get('closed') else
-               ', rewritten while open' if base else ', open' if a.follow else '')
-        print(f"Release {r['no']}{how}: progress at {dd.isoformat()}, {len(acts)} activities, compared with {prev['meta']['dataDateISO']}; "
+        how = ', a new report' if shut else ', rewritten while open' if base else ', open' if a.follow else ''
+        print(f"Report {r['no']}{how}: progress at {dd.isoformat()}, {len(acts)} activities, compared with {prev['meta']['dataDateISO']}; "
               f"released {date.isoformat()}, next update {nxt.isoformat()} ({a.weeks} week{'' if a.weeks == 1 else 's'}).")
+    if finished:
+        print(f"Milestone{'s' if len(finished) > 1 else ''} {', '.join(finished)} finished in this update: a point where a new report could start "
+              f"(--new-report with the next update, only when Nabhani says so).")
 
 
 if __name__ == '__main__':
