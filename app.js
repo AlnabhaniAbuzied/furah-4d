@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v17'; // v17 (16 Dec 2026, preview): adds the Warehouse view, see /* Virtual warehouse */
+const VERSION = 'v17'; // v17 (16 Dec 2026): adds the Warehouse view (the virtual warehouse), see /* Virtual warehouse */
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -3720,7 +3720,7 @@ function readHash() { // returns the camera to restore, if any
   return cam.length === 6 && cam.every(isFinite) ? cam : null;
 }
 
-/* ---------- Virtual warehouse (v17 preview, 16 Dec 2026) ----------
+/* ---------- Virtual warehouse (v17, 16 Dec 2026) ----------
    Nabhani, 16 Dec 2026: "a virtual warehouse where we can see all the items and materials that were supplied to the
    project", with what has been used, what is left and what was damaged. warehouse.json is made from the Excel register
    in the Virtual warehouse folder (build_warehouse.py): items, purchase orders and movements (delivered, used, damaged,
@@ -4246,7 +4246,7 @@ function renderWhCard(card) {
     : { c: null, t: L('Ordered; no delivery note recorded yet.', 'مطلوب؛ ولم يُسجل إشعار تسليم بعد.') };
   const fig = (lab, v, s) => `<div><span class="kl">${lab}</span><b class="mono">${esc(v)}</b>${s ? `<span class="k">${esc(s)}</span>` : ''}</div>`;
   const pack = +it.packQty > 0 ? +it.packQty : 1, nPack = Math.ceil(f.ordered / pack - 1e-6);
-  const figs = `<div class="cfig whc">${fig(L('Ordered', 'المطلوب'), q(f.ordered), L(`${nPack} ${whPack(it, nPack)} of ${whQs(pack, it)}`, `${nPack} ${whPack(it, nPack)} × ${whQs(pack, it)}`))}${fig(L('Delivered', 'المستلم'), f.delivered > 1e-9 || f.bal ? q(f.delivered) : '—', f.src === 'balance' ? L('from procurement', 'من المشتريات') : f.nNotes ? L(`${f.nNotes} delivery notes`, cnt(f.nNotes, 'dn')) : L('no delivery note yet', 'بلا إشعار تسليم'))}${fig(L('Still to come', 'المتبقي للتوريد'), f.toCome != null ? q(f.toCome) : '—', f.bal ? L(`procurement, ${fmtD(f.bal.t)}`, `المشتريات، ${fmtD(f.bal.t)}`) : L('not given', 'غير محدد'))}${fig(L('Used', 'المستخدم'), f.used > 1e-9 ? q(f.used) : '—', f.count ? L('worked out from the count', 'محسوب من الجرد') : f.usedRec ? '' : L('not recorded', 'غير مسجل'))}${fig(L('Damaged', 'التالف'), q(f.damaged), '')}${fig(L('On site now', 'في الموقع الآن'), f.count ? q(f.onSite) : L('count needed', 'يلزم الجرد'), f.count ? L(`count of ${fmtD(f.count.t)}`, `جرد ${fmtD(f.count.t)}`) : '')}</div>`;
+  const figs = `<div class="cfig whc">${fig(L('Ordered', 'المطلوب'), q(f.ordered), pack === 1 ? '' : L(`${nPack} ${whPack(it, nPack)} of ${whQs(pack, it)}`, `${nPack} ${whPack(it, nPack)} × ${whQs(pack, it)}`))}${fig(L('Delivered', 'المستلم'), f.delivered > 1e-9 || f.bal ? q(f.delivered) : '—', f.src === 'balance' ? L('from procurement', 'من المشتريات') : f.nNotes ? L(`${f.nNotes} delivery notes`, cnt(f.nNotes, 'dn')) : L('no delivery note yet', 'بلا إشعار تسليم'))}${fig(L('Still to come', 'المتبقي للتوريد'), f.toCome != null ? q(f.toCome) : '—', f.bal ? L(`procurement, ${fmtD(f.bal.t)}`, `المشتريات، ${fmtD(f.bal.t)}`) : L('not given', 'غير محدد'))}${fig(L('Used', 'المستخدم'), f.used > 1e-9 ? q(f.used) : '—', f.count ? L('worked out from the count', 'محسوب من الجرد') : f.usedRec ? '' : L('not recorded', 'غير مسجل'))}${fig(L('Damaged', 'التالف'), q(f.damaged), '')}${fig(L('On site now', 'في الموقع الآن'), f.count ? q(f.onSite) : L('count needed', 'يلزم الجرد'), f.count ? L(`count of ${fmtD(f.count.t)}`, `جرد ${fmtD(f.count.t)}`) : '')}</div>`;
   const pr = WH.prices;
   const poRows = f.orders.map(o => `<tr><td><bdi>${esc(o.po)}</bdi>${pr && o.supplier ? `<span class="id">${esc(o.supplier)}</span>` : ''}</td><td>${esc(fmtD(parseIso(o.date), true))}</td><td class="r mono">${esc(whNum(+o.qty, it.unit))}</td>${pr ? `<td class="r mono">${esc(whNum(+o.rate, ''))}</td><td class="r mono">${esc(fmtNum(+o.amount, true))}</td>` : ''}</tr>`).join('');
   const poTable = f.orders.length ? `<table class="acts"><thead><tr><th>${L('Purchase order', 'أمر الشراء')}</th><th>${L('Date', 'التاريخ')}</th><th class="r">${esc(whUnitWord(it.unit, 2))}</th>${pr ? `<th class="r">${L('Rate', 'السعر')}</th><th class="r">${T_SAR()}</th>` : ''}</tr></thead><tbody>${poRows}</tbody></table>${pr && f.orders.length > 1 ? `<p class="k" style="margin:4px 0 0">${L('Total', 'الإجمالي')} ${mono(fmtSAR(f.amount, true))} ${L('excl. VAT', 'بدون الضريبة')}</p>` : ''}` : `<p class="k">${L('Not on a purchase order in the register.', 'غير موجود في أوامر الشراء بالسجل.')}</p>`;
