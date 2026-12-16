@@ -5,7 +5,7 @@ Public page for the client: https://alnabhaniabuzied.github.io/furah-4d/client/
 Written for a client without an engineering background, in plain words, in four places (v4, below): Today (one
 sentence on what was finished and what comes next, the handover date and the date first planned, the stages in a
 line, the newest site photo), Site (the 3D model on its building site with a slider, the site photos, each milestone
-with its % done, dates and photos, and the next 2 weeks in plain words), Your villa (the design's pictures and the
+with its % done, dates and photos, and the next 3 weeks in plain words), Your villa (the design's pictures and the
 finished villa in 3D) and Reports (past updates, to open or print). Percentages only: no money (values, costs or BOQ
 lines), no Gantt chart and none of the team's internal checks. English and Arabic, light and dark, desktop, tablet
 and phone, a Present mode, a two-page printed report (Print, or Ctrl+P, then Save as PDF) with a still of the model,
@@ -21,8 +21,12 @@ open large it closes the picture, and from an older update (a page of its own, `
 - **Today**: the sentence is written from the plan (what was finished since the last update, then the next start,
   handover or pour); a release may carry its own wording (`headline`, `headlineAr` in its `data/releases.json` entry,
   `release.py --headline "..." --headline-ar "..."`). Under it the handover date, the % done with the last update's
-  figure, the seven stages in one line (a tap opens that milestone in Site), what was finished, the next weeks, the
+  figure, the seven stages in one line (a tap opens that milestone in Site), what was finished, the next 3 weeks, the
   newest photo (before any photo: a still of the 3D) and the ways on. The foot says once how the % is counted.
+- **The look-ahead** (Today's "Next 3 weeks", Site's "Coming in the next 3 weeks" and the report's What comes next) is
+  the three weeks from today (Riyadh day), never before the day after the progress date; an older update counts from
+  its own day (`AHEAD_WEEKS`, `lookFrom()` in `app.js`). It is fixed at three weeks (Nabhani, 16 Dec 2026), apart
+  from the time between updates (`weeks` of a release, `--weeks`), which only words "new in the N weeks before".
 - **Site**: the 3D in three states only: built (grey), new (yellow: built since the last update, or under way; on
   another day of the slider, what the plan adds in the look-ahead before it) and still to come (outline). The photos
   taken in the three weeks up to the slider's date sit under it, with all photos month by month behind one button.
@@ -35,9 +39,12 @@ The printed A4 report is as before (its first page keeps the figures that Today 
 place, its still of the model is taken from the reports' one fixed view (`REP_CAM` in `app.js`, below).
 
 ## The reports: Report 1, 2, 3 ... (16 Dec 2026)
-Each report covers the whole work from the start of the project to its own progress date (Nabhani, 16 Dec 2026: "we
+Report 1 covers the whole work from the start of the project to its own progress date (Nabhani, 16 Dec 2026: "we
 will change the name to Report 1, and then we can add more reports as in reports 2, 3, 4"; before that, 14 Dec, one
-milestone report per finished milestone). Report N is release N: while it is open it follows each planner update
+milestone report per finished milestone). Each later report starts where the one before it ended ("Report 2 is going
+to start right from what report 1 showed", 16 Dec): its cover, how it was built, its works and its photos tell the
+time after the report before it (`prevRep()`, `repFrom()` in `app.js`), while where the whole structure stands, the
+overall figures, the curve and the programme stay for the whole project. Report N is release N: while it is open it follows each planner update
 (`release.py --follow`); the next report starts only when Nabhani says so (`--follow --new-report`). The house style
 is that of the company's own reports: the title and a grey line under it top left, the logo top right, a small
 footer with the page number, tables with a warm grey head. "Report N" in Reports opens it as wide pages (1280 x 720
@@ -58,7 +65,8 @@ is, so that the reports compare picture by picture.
   finished and the concrete pours; the 3D at the progress date, the work new since the last update in yellow.
 - **How it was built**: the whole structure at six moments spread over the work done (a sixth, a third ... and the
   progress date), the new work of each in yellow, each part named once, in the step its last work finished.
-- **Works so far**: a row per part finished or under way, from the start (the start-up works on one row), with its
+- **Works so far** (a later report: **Works since Report N**): a row per part finished or under way in the report's
+  time (Report 1: from the start, the start-up works on one row), with its
   works (formwork, steel fixing, concrete...), its finish date and its status, up to 14 rows to a page.
 - **Overall progress**: the whole structure: the figure (the planner's `progress` when the release gives it, beside
   the planned figure and how far ahead or behind; else the page's own), the time passed, the seven milestones, what
@@ -70,8 +78,11 @@ is, so that the reports compare picture by picture.
 - **Site photos**: first a black page with all of the photos from the start at a glance (date, caption and the page
   each is on), then a photo to a page (24 at most, spread over the work), each with its milestone, date and caption,
   and "Edited for presentation" where the photo list says `edited`.
-- **What comes next**: the works due in the next four weeks, the 3D as planned four weeks on (their work in yellow),
-  and a line that the next report will again cover all the work from the start (none after the handover).
+- **What comes next**: every work the plan has in the three weeks from today (an older report: from its own day;
+  never before the day after the progress date), under the week it is due, with what is still to do on it; work the
+  plan finishes before today is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
+  Then **In three weeks**: the 3D as planned at their end (their work in yellow), the works, concrete pours and
+  milestones finishing or starting in them, and a line that the next report picks up from here.
 - **Your villa when it is finished** (only with the design's pictures): the first outside picture, marked as a picture
   from the design, and a QR code to the live page. **Thank you**: the company's address (and the QR code when there
   are no design pictures).
@@ -108,7 +119,8 @@ planner's figure must have it too (`release.py` stops otherwise). Without it (up
 The client sees a new update only when one is released, after Nabhani's OK: each planner update rewrites the report
 open now, and a new report (Report 2, 3 ...) starts only when he says so (16 Dec 2026), while the team 5D updates
 `programme.json` every week. A release is a snapshot in `data/`:
-- `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`). The page shows the latest;
+- `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`: the time between updates,
+  not the look-ahead). The page shows the latest;
   `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
   An entry may also carry `headline` and `headlineAr`: Today's sentence for that update, in place of the page's own.
   An entry may carry its report's own facts: `progress`, `remarks`, `remarksAr`, `cover`, and `closed` (above).
