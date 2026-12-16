@@ -4,6 +4,14 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+## v17, 16 Dec 2026: the virtual warehouse
+
+- **Warehouse**, under **More views**, shows everything ordered for the site as stacks in a 3D site store beside the building: the steel in rows by diameter (bundles of 2 t), the waterstop rolls on pallets, the electrical materials on shelves in a 20 ft container, and the signboard. It reads `warehouse.json`, made from the Excel register (see **Virtual warehouse** below). Without that file the view stays hidden.
+- **What the stacks show.** Solid: delivered (not counted on site yet). Dashed outline: still to come on the order. Faint: ordered, with no delivery note yet. Red: damaged. Used material leaves the store. On 16 Dec 2026 the store holds the 6 purchase orders (18 items, 22 lines) and procurement's remaining quantity of steel; the delivery notes come later from the site team.
+- **Tap a stack** (or an item in the side panel) for its orders, deliveries, use, damage and counts, and **Show where it goes on the model**: the work it goes into, green where it is built and blue where it is still to build.
+- **Record a delivery, use, damage or count** in the side panel. Each line goes into the store on that device at once; **Copy lines for Excel** puts them on the clipboard to paste at the first empty row of the register's Movements sheet, or **Copy as a message** to send them.
+- The public page shows quantities and dates only: no PO rates, amounts or suppliers.
+
 ## v16, 14 Dec 2026: back on the plan dashboard
 
 - **The 5D reads the plan dashboard again** for progress, dates and cost (Nabhani, 14 Dec 2026: "we have to stick to this plan"): https://engahmedkhodier-hash.github.io/ahb-dashboard/furah.html, every time the page opens and every 15 minutes, as v11 did. On 14 Dec that is the update of 10 Dec 2026: 178 activities, SAR 1,974,341, 76.97% done against 77.46% planned, forecast finish 17 Feb 2027 (on the contract date).
@@ -184,6 +192,10 @@ date,sleeve,status,by,note
 - Lines starting with `#` are ignored. Mistakes are listed under the sleeves list and in Problems.
 - The 9 rectangular openings in the model are not included yet.
 
+## Virtual warehouse
+
+**Warehouse**, under **More views**, reads `warehouse.json`. The master is the Excel register `Virtual warehouse register.xlsx` in Nabhani's project folder (Desktop\4D\Virtual warehouse): sheets **Items** (one code per material), **Purchase orders** (one line per PO line), **Movements** (one line per delivery, use, damage, return, stock count or procurement balance) and **Stock** (worked out, do not type in it). After the register changes, `build_warehouse.py` (in the Tools folder beside it) makes `warehouse.json` again; `--no-prices` leaves out rates, amounts and suppliers, which is how the file here is made. A stock count every two weeks is enough to show what was used: what was delivered and is neither on site nor damaged counts as used. Procurement's remaining quantity counts as at the start of its date.
+
 ## Coordination (structure and MEP)
 
 **Coordination**, under **More views**, shows the structure in concrete grey with the MEP models in their Revit system colours, like a Revit 3D view. MEP has no programme yet, so this view has no dates or progress.
@@ -231,5 +243,6 @@ The MEP comes from the Revit models through `mep.json`, made by a script run in 
 | `sleeves.json` | The round MEP sleeves read from the structural model: tag, size, pour and position |
 | `sleeves.csv` | The site register of sleeves provided, pending or not needed |
 | `mep.json` | The MEP models for the Coordination tab: centre lines, sizes and systems of pipes, fittings and fixtures, read from Revit |
+| `warehouse.json` | The virtual warehouse (since v17): items, purchase order lines and movements from the Excel register, without prices or suppliers |
 | `v8/`, `v9/`, `v10/` | Copies of versions 8 (29 Nov 2026), 9 and 10.1 (2 Dec 2026), kept as they were |
 | `v11/`, `v12/`, `v13/`, `v15/` | Copies of versions 11 (3 Dec 2026), 12, 13.2 (8 Dec 2026) and 15 (9 Dec 2026), each with its own data, kept as they were |

@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v16';
+const VERSION = 'v17'; // v17 (16 Dec 2026): adds the Warehouse view (the virtual warehouse), see /* Virtual warehouse */
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -95,6 +95,9 @@ const NOUNS = {
   thing: ['thing', 'things', 'أمر واحد', 'أمران', 'أمرين', 'أمور', 'أمراً', 'أمر'],
   draft: ['draft line', 'draft lines', 'سطر مسودة واحد', 'سطرا مسودة', 'سطري مسودة', 'أسطر مسودة', 'سطر مسودة', 'سطر مسودة'],
   sleeve: ['sleeve', 'sleeves', 'جلبة واحدة', 'جلبتان', 'جلبتين', 'جلب', 'جلبة', 'جلبة'],
+  whitem: ['item', 'items', 'صنف واحد', 'صنفان', 'صنفين', 'أصناف', 'صنفاً', 'صنف'],
+  po: ['purchase order', 'purchase orders', 'أمر شراء واحد', 'أمرا شراء', 'أمري شراء', 'أوامر شراء', 'أمر شراء', 'أمر شراء'],
+  dn: ['delivery note', 'delivery notes', 'إشعار تسليم واحد', 'إشعارا تسليم', 'إشعاري تسليم', 'إشعارات تسليم', 'إشعار تسليم', 'إشعار تسليم'],
 };
 const PR_AR = new Intl.PluralRules('ar');
 function cnt(n, k, after) { // after: the Arabic dual comes after a preposition or as an object ("قبل يومين")
@@ -1305,6 +1308,7 @@ const T_NOPROG = () => L('Not in the programme', 'غير موجود في الب�
 const T_LATE = () => L(`Late: the plan had it finished by ${fmtD(DATA.dataDate)}`, `متأخر: كان يجب أن ينتهي بحلول ${fmtD(DATA.dataDate)} حسب الخطة`);
 const T_BEHIND = () => L('Behind the plan', 'خلف الخطة');
 function legendDefs() {
+  if (storeOn()) return whLegendDefs();
   if (sleeveOn()) return [
     { k: 'svpend', label: L('To provide before the pour', 'تُركَّب قبل الصب'), s: L('To provide', 'للتركيب'), c: '--rebar' },
     { k: 'svprov', label: L('Provided: marked on site', 'مركّبة: مؤكدة من الموقع'), s: L('Provided', 'مركّبة'), c: '--built' },
@@ -1487,7 +1491,7 @@ function initThree() {
   const loop = () => {
     requestAnimationFrame(loop);
     controls.update();
-    if (three.need) { three.need = false; renderer.render(scene, camera); placeTags(); placeCallouts(); }
+    if (three.need) { three.need = false; renderer.render(scene, camera); placeTags(); placeCallouts(); placeWhTags(); }
   };
   loop();
   setupPicking(canvas);
@@ -1534,6 +1538,7 @@ function resize() {
   if (fw < w || fh < h) { camera.aspect = fw / Math.max(1, fh); camera.setViewOffset(fw, fh, AR() ? fw - w : 0, 0, w, h); }
   else { camera.clearViewOffset(); camera.aspect = w / Math.max(1, h); }
   camera.updateProjectionMatrix(); three.need = true;
+  if (whYard) for (const a of whYard.anchors) a.w = 0; // warehouse labels: measure again (the phone layout is narrower)
 }
 function applyTheme() {
   if (!three) return;
@@ -1606,6 +1611,8 @@ function floorVisible(pkgKey) {
 }
 function paint() {
   if (!three || !DATA) return;
+  if (whYard) whYard.g.visible = storeOn();
+  if (storeOn()) { paintStore(); return; }
   if (coordOn()) { paintCoord(); return; }
   three.ghostMat.opacity = three.dark ? 0.12 : 0.14;
   setStrClip(null); if (three.csleeves) three.csleeves.visible = false;
@@ -2067,6 +2074,7 @@ function renderMepCard(card) {
 const tagEls = [];
 function placeTags() {
   if (!M) return;
+  if (storeOn()) { $('#tags').style.display = 'none'; return; }
   const box = $('#tags'); const levels = M.info.levels.filter(l => l.name !== 'STREET LEVEL');
   if (!tagEls.length) for (const l of levels) { const s = document.createElement('span'); box.appendChild(s); tagEls.push([s, l]); }
   for (const [s, l] of tagEls) { const t = levelTag(l); if (s.textContent !== t) s.textContent = t; }
@@ -2185,6 +2193,12 @@ function setupPicking(canvas) {
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     if (three.sleeves?.visible || coordSlvOn()) { const i = pickSleeve(e.clientX - r.left, e.clientY - r.top, r.width, r.height); if (i >= 0) { selectSleeve(i); return; } }
     ray.setFromCamera(ndc, three.camera);
+    if (storeOn() && whYard) { // the store first, then what the chosen item goes into
+      const wh = ray.intersectObjects(whYard.pick.children, false)[0], end = three.g.groups.length ? three.g.groups[0].count / 3 : 0;
+      const sh = ray.intersectObject(three.mesh, false).find(x => x.faceIndex < end);
+      if (wh && (!sh || wh.distance <= sh.distance)) { whSelect(wh.object.userData.k); return; }
+      select(sh ? three.triOwner[sh.faceIndex] : -1); return;
+    }
     const cut = coordCut(), under = h => !cut || h.point.y <= cut.top + 0.01; // nothing above the cut can be tapped
     const hits = ray.intersectObject(three.mesh, false).filter(under);
     const solidEnd = three.g.groups.length ? three.g.groups[0].count / 3 : 0;
@@ -2197,7 +2211,7 @@ function setupPicking(canvas) {
     select(three.triOwner[h.faceIndex]);
   });
 }
-function select(n) { const had = S.selSleeve >= 0; S.sel = n; S.selSleeve = -1; if (S.mepSel >= 0) { S.mepSel = -1; paintMepSel(); } if (had) paint(); paintSelection(); renderCard(); saveHash(); if (n >= 0 && guideStep === GUIDE.length - 1) closeGuide(); }
+function select(n) { if (S.whSel) { S.whSel = null; if (whYard) { whPaintSel(); whLabelText(); } if (storeOn()) renderModeBody(); } const had = S.selSleeve >= 0; S.sel = n; S.selSleeve = -1; if (S.mepSel >= 0) { S.mepSel = -1; paintMepSel(); } if (had) paint(); paintSelection(); renderCard(); saveHash(); if (n >= 0 && guideStep === GUIDE.length - 1) closeGuide(); }
 function selectSleeve(i) { S.selSleeve = i; S.sel = -1; paintSelection(); paint(); renderCard(); saveHash(); if (guideStep === GUIDE.length - 1) closeGuide(); }
 
 /* ---------- Panel rendering ---------- */
@@ -2604,6 +2618,7 @@ function showProblem(id) {
 }
 // The colour key on the model: the colours on screen now, each one a button that shows only those elements.
 function stampKey() {
+  if (storeOn()) return whStampKey();
   if (coordOn() && !S.hl) return coordStampKey();
   if (S.hl) return S.hl.legend.map(([c, l]) => `<span><i style="background:var(${c})"></i>${esc(l)}</span>`).join('') + `<span><i class="ghost"></i>${esc(T_ELSE())}</span>`;
   const c = S.counts || {};
@@ -2619,6 +2634,7 @@ function renderStamp() {
   const D = (x, y) => `<span class="mono">${esc(fmtD(x, y))}</span>`;
   const head = (ey, b) => `<span class="ey">${ey}</span><b>${b}</b>`;
   if (S.hl) t = head(esc(S.hl.ey || L('Programme check', 'تدقيق البرنامج الزمني')), esc(S.hl.label));
+  else if (storeOn()) t = whStampHead(head);
   else if (coordOn()) t = coordStampHead(head);
   else if (S.mode === 'time') t = `${head(L('4D timeline', 'الخط الزمني 4D'), `<span class="mono">${esc(fmtDW(S.t))}</span>`)}<small>${L(`Programme dates: recorded to ${esc(fmtD(DATA.dataDate))}, forecast after`, `تواريخ البرنامج الزمني: مسجّلة حتى ${esc(fmtD(DATA.dataDate))}، ومتوقعة بعده`)}</small>`;
   else if (svSoonOn()) {
@@ -2646,7 +2662,7 @@ function renderStamp() {
   }
   if (S.focus) t += `<small>${L('Showing:', 'المعروض:')} ${esc(S.focusLabel)}</small>`;
   else if (coordOn() && coordFloorText()) t += `<small>${esc(coordFloorText())}</small>`;
-  else if (floorText() && !S.hl) t += `<small>${esc(floorText())}</small>`;
+  else if (floorText() && !S.hl && !storeOn()) t += `<small>${esc(floorText())}</small>`;
   const k = stampKey();
   $('#stamp').innerHTML = t + (k ? `<span class="k${S.legendFilter || coordOn() ? ' on' : ''}" role="group" aria-label="${L('Colour key', 'مفتاح الألوان')}">${k}</span>` : '');
   const ke = $('#stamp .k'); if (ke) { const more = () => ke.classList.toggle('more', ke.scrollWidth - Math.abs(ke.scrollLeft) - ke.clientWidth > 4); more(); ke.onscroll = more; } // phones: the key scrolls sideways
@@ -2665,6 +2681,12 @@ function renderLegend() {
     renderStamp(); return;
   }
   if (coordOn()) { renderCoordLegend(); renderStamp(); return; }
+  if (storeOn()) {
+    $('#legTitle').textContent = L('Warehouse colours', 'ألوان المستودع'); $('#legNote').textContent = '';
+    $('#legend').innerHTML = whLegendDefs().map(d => `<li aria-disabled="true">${d.c === 'ghost' ? `<span class="sw ghost ${d.k}"></span>` : `<span class="sw ${d.k}" style="background:var(${d.c})"></span>`}<span>${esc(d.label)}</span></li>`).join('');
+    $('#legHint').textContent = L('Each bundle, roll or carton in the store is one unit of the purchase order, drawn in its state. Used units have left the store. The colour of the steel stands for every item.', 'كل حزمة أو لفة أو كرتونة في المستودع وحدة من أمر الشراء، مرسومة بحالتها. الوحدات المستخدمة خرجت من المستودع. لون الحديد يمثّل كل الأصناف.');
+    renderStamp(); return;
+  }
   const defs = legendDefs();
   $('#legTitle').textContent = svSoonOn() ? L('Focus: sleeves for the coming pours', 'التركيز: جلب الصبات القادمة') : sleeveOn() ? L('Focus: MEP sleeves', 'التركيز: جلب MEP') : weekOn() ? L(`Focus: ${curWin().name}`, `التركيز: ${curWin().name}`) : delayOn() ? L('Focus: top delays', 'التركيز: أكبر التأخيرات') : changeOn() ? L(`Focus: done since ${prevDate()}`, `التركيز: المنجز منذ ${prevDate()}`)
     : { status: L('Site status colours', 'ألوان حالة الموقع'), pva: L('Plan vs actual colours', 'ألوان المخطط مقابل الفعلي'), time: L('Status on the chosen date', 'الحالة في التاريخ المختار') }[S.mode];
@@ -2869,6 +2891,10 @@ function renderModeBody() {
   }
   if (v === 'cost') {
     box.innerHTML = head(viewName('cost'), esc(fmtD(DATA.asOf, true))) + costBody();
+    return;
+  }
+  if (v === 'store') {
+    box.innerHTML = head(viewName('store'), esc(L(`register ${fmtD(parseIso(WH.updated), true)}`, `السجل ${fmtD(parseIso(WH.updated), true)}`))) + whBody();
     return;
   }
   if (v === 'pva') {
@@ -3096,6 +3122,7 @@ function renderCard() {
   const card = $('#card');
   if (S.selSleeve >= 0 && (sleeveOn() || (coordSlvOn() && slvFloor(S.selSleeve) === S.floor)) && SLV.status[S.selSleeve]) { renderSleeveCard(card); return; }
   if (coordOn() && S.mepSel >= 0 && MEP) { renderMepCard(card); return; }
+  if (S.sel < 0 && storeOn() && S.whSel) { renderWhCard(card); return; }
   if (S.sel < 0 && S.mode === 'cost' && S.focusItem && WORK[S.focusItem]?.cost > 0) { renderItemCostCard(card, WORK[S.focusItem]); return; }
   if (S.sel < 0) { card.classList.remove('on'); card.innerHTML = ''; $('#stage').classList.remove('carded'); return; }
   const e = M.els[S.sel]; const w = WORK[e.w];
@@ -3131,8 +3158,9 @@ function renderCard() {
   $('#stage').classList.add('carded');
 }
 /* ---------- Views: Site now, Next week and Next 3 weeks at the top, the others under More views (v11, 3 Dec 2026) ---------- */
-const MORE_VIEWS = ['cost', 'done', 'sleeves', 'pva', 'time', 'coord'];
+const MORE_VIEWS = ['cost', 'store', 'done', 'sleeves', 'pva', 'time', 'coord'];
 function curView() {
+  if (storeOn()) return 'store';
   if (coordOn()) return 'coord';
   if (S.mode === 'time') return 'time';
   if (S.mode === 'pva') return 'pva';
@@ -3143,9 +3171,11 @@ function curView() {
   return 'site';
 }
 const viewName = v => ({ site: L('Site now', 'الموقع الآن'), next: L('Next week', 'الأسبوع القادم'), three: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), done: L('Last week', 'الأسبوع الماضي'),
-  sleeves: L('MEP sleeves', 'جلب MEP'), pva: L('Plan vs actual', 'المخطط والفعلي'), time: L('4D timeline', 'الخط الزمني 4D'), coord: L('Coordination', 'التنسيق'), cost: L('Cost (5D)', 'التكلفة (5D)') }[v]);
+  sleeves: L('MEP sleeves', 'جلب MEP'), pva: L('Plan vs actual', 'المخطط والفعلي'), time: L('4D timeline', 'الخط الزمني 4D'), coord: L('Coordination', 'التنسيق'), cost: L('Cost (5D)', 'التكلفة (5D)'), store: L('Warehouse', 'المستودع') }[v]);
 function setView(v) {
   closeMore();
+  const wasStore = storeOn(); if (v === 'store' && !WH) v = 'three';
+  if (wasStore && v !== 'store') { S.whSel = null; S.whLink = null; requestAnimationFrame(() => fitView('3d')); }
   if (v === 'next' || v === 'three') { toggleWeek(true, v); return; }
   if (v === 'done') { toggleChanges(true); return; }
   if (v === 'sleeves') { toggleSleeves(true); return; }
@@ -3154,7 +3184,8 @@ function setView(v) {
   S.focus = null; S.focusAct = null; S.focusItem = null; S.focusSite = null; S.hl = null; S.focusCheck = null; S.legendFilter = null; play(false);
   if (S.mode === 'time' && S.t == null) S.t = DATA.asOf;
   renderAll(); setPanelTab('sum', { keepScroll: true });
-  if (v === 'cost' && !narrow()) requestAnimationFrame(() => $('#modeBody')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })); // the cost breakdown in view
+  if (storeOn() && !wasStore) whFly(null);
+  if ((v === 'cost' || v === 'store') && !narrow()) requestAnimationFrame(() => $('#modeBody')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })); // the cost breakdown in view
   if (coordOn() && S.floor !== 'ALL' && MEP) coordFly();
 }
 function renderViewBar() {
@@ -3163,7 +3194,7 @@ function renderViewBar() {
   const mb = $('#bMore'); mb.classList.toggle('on', more);
   if (more) mb.setAttribute('aria-current', 'true'); else mb.removeAttribute('aria-current');
   $('#moreLab').innerHTML = more ? esc(viewName(v)) : `<span class="l">${L('More views', 'عروض أخرى')}</span><span class="s">${L('More', 'المزيد')}</span>`;
-  for (const b of document.querySelectorAll('#moreMenu [data-view]')) { b.setAttribute('aria-checked', String(b.dataset.view === v)); b.hidden = b.dataset.view === 'sleeves' && !SLV.list.length; }
+  for (const b of document.querySelectorAll('#moreMenu [data-view]')) { b.setAttribute('aria-checked', String(b.dataset.view === v)); b.hidden = (b.dataset.view === 'sleeves' && !SLV.list.length) || (b.dataset.view === 'store' && !WH); }
 }
 function openMore(open = $('#moreMenu').hidden) {
   const m = $('#moreMenu'), b = $('#bMore');
@@ -3200,7 +3231,9 @@ function renderAll() {
   if (S.mode !== 'pva') S.delayFocus = false;
   if (!coordOn()) { S.mepSel = -1; S.mepCol = null; S.mepSys = null; }
   else if (!MEP && !mepLoad) loadMep().then(() => { if (coordOn()) { renderAll(); if (S.floor !== 'ALL') coordFly(); } }).catch(() => { if (coordOn()) { renderStamp(); renderCoordSec(); } });
-  renderKpis(); renderChanges(); renderKeyDates(); renderFloorProgress(); renderSource(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderProblems(); renderHealth(); paint(); renderCoordSec(); renderViewBar();
+  if (!storeOn()) { S.whSel = null; S.whLink = null; }
+  renderKpis(); renderChanges(); renderKeyDates(); renderFloorProgress(); renderSource(); renderModeBody(); renderSleeves(); renderFloors(); renderSite(); renderProblems(); renderHealth(); paint(); renderCoordSec(); renderViewBar(); renderWhSec();
+  $('#stage').classList.toggle('store', storeOn());
   $('#tl').classList.toggle('on', S.mode === 'time');
   $('#stage').classList.toggle('timeline', S.mode === 'time');
   if (S.mode === 'time') renderTimeline();
@@ -3283,6 +3316,7 @@ function viewTitle() {
   if (changeOn()) return `${L('Done since', 'المنجز منذ')} ${fmtD(PREV.dataDate, true)}`;
   if (S.mode === 'pva') return `${L('Plan vs actual at', 'المخطط مقابل الفعلي في')} ${fmtD(DATA.dataDate, true)}`;
   if (S.mode === 'time') return `${L('4D timeline', 'الخط الزمني 4D')}: ${fmtDW(S.t)}`;
+  if (storeOn()) return `${L('Virtual warehouse', 'المستودع الافتراضي')}: ${fmtD(parseIso(WH.updated), true)}`;
   if (coordOn()) return `${L('Coordination: structure and MEP', 'التنسيق: الإنشائي و MEP')}${S.floor !== 'ALL' ? ` · ${pLong(PKG[S.floor])}` : ''}`;
   return `${L('Site status at', 'حالة الموقع في')} ${fmtD(DATA.asOf, true)}`;
 }
@@ -3331,6 +3365,7 @@ function sheetList() { // the list beside the picture: what this view is about
     const items = shownPins().map(o => ({ n: o.n, g: o.group, name: itemLabel(o.w), text: calloutText(o) }));
     return { head: weekOn() ? `${curWin().title} · ${fmtRange(curWin().from, curWin().to, true)}` : sleeveOn() ? `Sleeves to provide · ${fmtD(localToday(), true)}` : delayOn() ? `Top delays · data date ${fmtD(DATA.dataDate, true)}` : `Done since ${fmtD(PREV.dataDate, true)}`, items, pins: true };
   }
+  if (storeOn()) return { head: `Items in the store · register ${fmtD(parseIso(WH.updated), true)}`, items: [...WHF.values()].map(f => ({ rgb: whHex(f.it), name: `${whShort(f.it)} (${f.it.k})`, text: `${whQ(f.ordered, f.it)} ordered · ${whStatus(f)}` })) };
   if (coordOn()) return { head: `MEP models · saved ${mepDates()}`, items: MEP ? MEP.discs.map((d, i) => ({ rgb: rgbCss(MEP.discCols[i][0] || d.col), name: `${d.name} (${d.k})`, text: `${S.mepOff.has(d.k) ? 'Hidden in this view' : `${MEP.shown[i] || 0} elements shown`} · ${d.file}` })) : [] };
   if (S.mode === 'status') return { head: `Concrete cast by floor · ${fmtD(DATA.asOf, true)}`, items: floorProgress().rows.map(r => ({ c: '--built', name: r.p.long, text: `${Math.round(r.cast / r.tot * 100)}% cast (${fmtM3(r.cast)} of ${fmtM3(r.tot)}); plan ${Math.round(r.plan / r.tot * 100)}% at ${fmtD(DATA.dataDate)}` })) };
   if (S.mode === 'pva') return { head: `Top delays · data date ${fmtD(DATA.dataDate, true)}`, items: delayItems().map(o => ({ g: o.group, name: itemLabel(o.w), text: calloutText(o) })) };
@@ -3380,7 +3415,7 @@ function drawSheet(lg1, lg2) {
   const cx0 = pic.x + pic.w + 4 * m, cw = X1 - cx0; let y = pic.y;
   const headRow = (text, right) => { g.fillStyle = '#000'; g.fillRect(cx0, y, cw, 6.2 * m); g.font = F(2.2, 400); const rw = right ? g.measureText(right).width + 6 * m : 4 * m; g.fillStyle = '#fff'; g.font = F(2.5, 700); g.textAlign = 'left'; g.fillText(fitText(g, text.toUpperCase(), cw - rw), cx0 + 2 * m, y + 4.3 * m); if (right) { g.textAlign = 'right'; g.font = F(2.2, 400); g.fillText(right, cx0 + cw - 2 * m, y + 4.3 * m); } y += 6.2 * m; };
   const rule = () => { g.fillStyle = '#d6d6d6'; g.fillRect(cx0, y, cw, 0.2 * m); };
-  headRow('Colours', S.hl ? '' : sleeveOn() ? 'count' : 'elements');
+  headRow('Colours', S.hl ? '' : sleeveOn() ? 'count' : storeOn() ? 'packs' : 'elements');
   const hlc = S.hl ? computeChecks().find(x => x.id === S.focusCheck) : null;
   const defs = S.hl ? [...(hlc ? hlc.legend : S.hl.legend).map(([c, l]) => ({ label: l, col: css(c) })), { label: T_ELSE(), col: null }]
     : coordOn() ? [{ label: 'Structure (concrete)', col: css('--concrete') }, ...(coordSlvOn() ? [{ label: `Sleeves (${S.cSlvN})`, col: '#' + new THREE.Color(CSLV_COL()).getHexString() }] : []), ...(MEP ? MEP.legend.filter(x => !S.mepOff.has(MEP.discs[x.d].k)).slice(0, 14).map(x => ({ label: `${MEP.discs[x.d].k}: ${x.label}`, col: rgbCss(MEP.cols[x.k]), n: x.n })) : [])]
@@ -3652,6 +3687,8 @@ function viewHash() {
   if (coordOn() && S.strSee) p.set('see', '1');
   if (coordOn() && S.cSlvOff) p.set('sl', '0');
   if (coordOn() && S.mepOff.size) p.set('off', [...S.mepOff].join('.'));
+  if (storeOn() && S.whSel) p.set('wi', S.whSel);
+  if (storeOn() && S.whLink) p.set('wl', '1');
   if (S.sel >= 0) p.set('el', String(M.els[S.sel].id));
   if (AR()) p.set('lang', 'ar');
   if (three) { const c = three.camera.position, t = three.controls.target; p.set('cam', [c.x, c.y, c.z, t.x, t.y, t.z].map(x => x.toFixed(1)).join(',')); }
@@ -3667,8 +3704,10 @@ function readHash() { // returns the camera to restore, if any
   let p; try { p = new URLSearchParams(location.hash.replace(/^#/, '')); } catch (e) { return null; }
   // v11 names the view (Next 3 weeks when none); links made before named a mode and a focus
   const fo = p.get('focus'), old = { week: p.get('week') === 'three' ? 'three' : 'next', done: 'done', sleeves: 'sleeves', delays: 'pva' }[fo];
-  const v = ['site', 'next', 'three', 'done', 'sleeves', 'pva', 'time', 'coord', 'cost'].includes(p.get('view')) ? p.get('view') : old || 'three';
-  S.mode = ['pva', 'time', 'coord', 'cost'].includes(v) ? v : 'status';
+  let v = ['site', 'next', 'three', 'done', 'sleeves', 'pva', 'time', 'coord', 'cost', 'store'].includes(p.get('view')) ? p.get('view') : old || 'three';
+  if (v === 'store' && !WH) v = 'three';
+  S.mode = ['pva', 'time', 'coord', 'cost', 'store'].includes(v) ? v : 'status';
+  const wi = p.get('wi'); if (v === 'store' && wi && (wi.startsWith('g:') || WHF?.get(wi))) { S.whSel = wi; if (p.get('wl') === '1' && !wi.startsWith('g:')) S.whLink = wi; }
   S.weekFocus = v === 'next' || v === 'three'; S.win = v === 'next' ? 'next' : 'three';
   S.delayFocus = fo === 'delays' && S.mode === 'pva'; S.changeFocus = v === 'done'; S.sleeveFocus = v === 'sleeves'; S.svSoon = S.sleeveFocus && p.get('soon') === '1';
   S.strSee = p.get('see') === '1'; S.cSlvOff = p.get('sl') === '0'; S.mepOff = new Set((p.get('off') || '').split('.').filter(k => /^(MDR|MWS|MHV|ELP|ELC)$/.test(k)));
@@ -3679,6 +3718,610 @@ function readHash() { // returns the camera to restore, if any
   const el = +p.get('el'); if (el) { const e = M.els.find(x => x.id === el); if (e) S.sel = e.n; }
   const cam = (p.get('cam') || '').split(',').map(Number);
   return cam.length === 6 && cam.every(isFinite) ? cam : null;
+}
+
+/* ---------- Virtual warehouse (v17, 16 Dec 2026) ----------
+   Nabhani, 16 Dec 2026: "a virtual warehouse where we can see all the items and materials that were supplied to the
+   project", with what has been used, what is left and what was damaged. warehouse.json is made from the Excel register
+   in the Virtual warehouse folder (build_warehouse.py): items, purchase orders and movements (delivered, used, damaged,
+   returned, stock count, still to deliver). The view is a site store beside the building, one stack per item and each
+   unit (a bundle, a roll, a carton) drawn in its state. With no warehouse.json beside the page the view is not offered. */
+const WH_FILE = './warehouse.json', WH_DRAFT_KEY = 'fur4d.wh.drafts';
+let WH = null, WHF = null, WH_DRAFTS = [], whYard = null;
+const storeOn = () => S.mode === 'store' && !!WH;
+const WH_FORM_TYPES = ['delivered', 'used', 'damaged', 'returned', 'count'];
+const WH_XL = { delivered: 'Delivered', used: 'Used', damaged: 'Damaged', returned: 'Returned', count: 'Stock count', balance: 'Still to deliver' }; // the register's words
+const whTypeName = t => ({ delivered: L('Delivered', 'استلام'), used: L('Used', 'استخدام'), damaged: L('Damaged', 'تالف'), returned: L('Returned to the supplier', 'مرتجع للمورد'),
+  count: L('Stock count', 'جرد'), balance: L('Still to deliver, from procurement', 'المتبقي للتوريد، من المشتريات') }[t] || t);
+const whStateName = (k, short) => ({
+  site: short ? L('On site', 'في الموقع') : L('On site: counted', 'في الموقع: مجرود'),
+  dlv: short ? L('Delivered', 'مستلم') : L('Delivered, not counted: in the store or built in', 'مستلم ولم يُجرد: في المستودع أو استُخدم'),
+  dmg: L('Damaged', 'تالف'),
+  due: short ? L('Still to come', 'متبقٍ للتوريد') : L('Still to come on the order', 'متبقٍ للتوريد على أمر الشراء'),
+  unk: short ? L('No delivery note yet', 'بلا إشعار تسليم') : L('Ordered, no delivery note yet', 'مطلوب، ولا يوجد إشعار تسليم بعد'),
+  used: L('Used', 'مستخدم'),
+}[k]);
+const WH_HEX = { rebar: '#9b5532', roll: '#d4b02a', strip: '#3d7fd6', pipe: '#8fa3b8', carton: '#c49a63', board: '#e4e0d4' };
+const WH_RED = '#d64545';
+const whHex = it => WH_HEX[it.shape] || WH_HEX.carton;
+const whName = it => L(it.name, it.ar || it.name);
+const whShort = it => L(it.short || String(it.name).replace(/\s*\(.*?\)/g, '').split(',')[0], it.shortAr || String(it.ar || it.name).replace(/\s*\(.*?\)/g, '').split('،')[0]);
+const whGroupName = k => { const g = WH.groups.find(x => x.k === k); return g ? L(g.name, g.ar || g.name) : k; };
+const WH_UNIT = { t: ['t', 't', 'طن'], roll: ['roll', 'rolls', 'لفة'], pcs: ['pc', 'pcs', 'قطعة'], ea: ['no.', 'no.', 'عدد'], m: ['m', 'm', 'م'], m2: ['m²', 'm²', 'م²'], m3: ['m³', 'm³', 'م³'], bag: ['bag', 'bags', 'كيس'], kg: ['kg', 'kg', 'كغ'] };
+const WH_PACK = { bundle: ['bundle', 'bundles', 'حزمة'], roll: ['roll', 'rolls', 'لفة'], bag: ['bag', 'bags', 'كيس'], carton: ['carton', 'cartons', 'كرتون'], box: ['box', 'boxes', 'علبة'], board: ['board', 'boards', 'لوحة'], pallet: ['pallet', 'pallets', 'طبلية'] };
+function whNum(q, unit) {
+  if (q == null || !isFinite(q)) return '—';
+  const d = unit === 't' ? (Math.abs(q) < 10 ? 2 : 1) : (Math.abs(q - Math.round(q)) < 1e-6 ? 0 : 2);
+  return (+q).toLocaleString('en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+const whUnitWord = (u, q) => { const w = WH_UNIT[u]; return !w ? (u || '') : AR() ? w[2] : (Math.abs(q - 1) < 1e-9 ? w[0] : w[1]); };
+const whQ = (q, it) => `${whNum(q, it.unit)} ${whUnitWord(it.unit, q)}`.trim();
+const whQs = (q, it) => `${(+q).toLocaleString('en-GB', { maximumFractionDigits: 3 })} ${whUnitWord(it.unit, q)}`.trim(); // a pack size: no trailing zeros
+const whPack = (it, n) => { const w = WH_PACK[it.pack]; return !w ? (it.pack || '') : AR() ? w[2] : (n === 1 ? w[0] : w[1]); };
+const diaOf = it => +(/RB0?(\d+)/.exec(it.k)?.[1] || /(\d+)\s*mm/.exec(it.name)?.[1] || 12);
+const barLen = it => +(/(\d+(?:\.\d+)?)\s*m bars/.exec(it.name)?.[1] || 12);
+
+async function loadWarehouse() {
+  try {
+    const r = await fetchWithTimeout(WH_FILE, 8000);
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j && Array.isArray(j.items) && Array.isArray(j.orders) && Array.isArray(j.moves) && j.items.length ? j : null;
+  } catch (e) { return null; }
+}
+function loadWhDrafts() { try { const a = JSON.parse(localStorage.getItem(WH_DRAFT_KEY) || '[]'); return Array.isArray(a) ? a.filter(d => d && d.item && d.type) : []; } catch (e) { return []; } }
+function saveWhDrafts() { try { localStorage.setItem(WH_DRAFT_KEY, JSON.stringify(WH_DRAFTS)); } catch (e) { /* storage blocked */ } }
+
+/* Each item's figures, the same way as the register's Stock sheet: ordered from the purchase orders; delivered from the
+   delivery notes less returns, or from procurement's "still to deliver" balance when that says more; on site from the
+   last stock count and what came and went after it. After a count, what was delivered and is neither on site nor
+   damaged has been used, so the site does not have to record every use. Lines typed into this page count too. */
+function whFigures() {
+  const F = new Map();
+  for (const it of WH.items) F.set(it.k, { it, ordered: 0, amount: 0, orders: [], ms: [] });
+  for (const o of WH.orders) { const f = F.get(o.item); if (!f) continue; f.ordered += +o.qty || 0; f.amount += +o.amount || 0; f.orders.push(o); }
+  for (const m of WH.moves) { const f = F.get(m.item); if (f) f.ms.push(m); }
+  WH_DRAFTS.forEach((d, i) => { const f = F.get(d.item); if (f) f.ms.push({ ...d, draft: i }); });
+  for (const f of F.values()) {
+    const ms = f.ms.map(m => ({ ...m, t: parseIso(m.date) })).filter(m => m.t != null).sort((a, b) => a.t - b.t || (a.draft ?? -1) - (b.draft ?? -1));
+    const tot = (type, after = -Infinity) => sum(ms.filter(m => m.type === type && m.t > after), m => +m.qty || 0);
+    const latest = type => { const xs = ms.filter(m => m.type === type); if (!xs.length) return null; const t = xs[xs.length - 1].t; return { t, q: sum(xs.filter(m => m.t === t), m => +m.qty || 0) }; };
+    let delivered = tot('delivered') - tot('returned'), src = delivered > 0 ? 'notes' : null, toCome = null;
+    const bal = latest('balance');
+    if (bal) { // procurement's balance is taken as at the start of its day: deliveries that day come on top of it
+      const after = tot('delivered', bal.t - 1) - tot('returned', bal.t - 1);
+      toCome = Math.max(0, bal.q - after);
+      const implied = Math.max(0, f.ordered - bal.q) + after;
+      if (implied > delivered + 1e-9) { delivered = implied; src = 'balance'; }
+    }
+    const usedRec = tot('used'), damaged = tot('damaged'), count = latest('count');
+    const onSite = count ? Math.max(0, count.q + tot('delivered', count.t) - tot('returned', count.t) - tot('used', count.t) - tot('damaged', count.t)) : null;
+    const used = count ? Math.max(usedRec, delivered - damaged - onSite) : usedRec;
+    const notRec = bal ? 0 : Math.max(0, f.ordered - delivered);
+    const inStore = count ? onSite : Math.max(0, delivered - used - damaged);
+    Object.assign(f, { ms, delivered, src, toCome, bal, used, usedRec, damaged, count, onSite, notRec, inStore,
+      nDraft: ms.filter(m => m.draft != null).length, nNotes: ms.filter(m => m.type === 'delivered' && m.draft == null).length });
+  }
+  return F;
+}
+// The units to draw, in order: counted on site, delivered and not counted, damaged, still to come, no delivery note.
+// Used units are not in the store any more. Largest remainder, so the units add up, with one unit at least for each state.
+function whUnits(f) {
+  const pack = +f.it.packQty > 0 ? +f.it.packQty : 1;
+  const parts = [['site', f.count ? f.onSite : 0], ['dlv', f.count ? 0 : f.inStore], ['dmg', f.damaged], ['due', f.toCome || 0], ['unk', f.notRec]].filter(p => p[1] > 1e-9);
+  if (!parts.length) return [];
+  const raw = parts.map(p => p[1] / pack), N = Math.max(parts.length, Math.ceil(sum(raw, x => x) - 1e-6));
+  const n = raw.map(x => Math.floor(x + 1e-9)); let left = N - sum(n, x => x);
+  const order = raw.map((x, i) => [x - Math.floor(x + 1e-9), i]).sort((a, b) => b[0] - a[0]);
+  for (let k = 0; left > 0; k++, left--) n[order[k % order.length][1]]++;
+  for (let i = 0; i < n.length; i++) if (!n[i]) { const j = n.indexOf(Math.max(...n)); if (n[j] > 1) { n[j]--; n[i]++; } }
+  return parts.flatMap((p, i) => Array(n[i]).fill(p[0]));
+}
+const whCap = (f, units) => Math.max(Math.ceil(f.ordered / (+f.it.packQty > 0 ? +f.it.packQty : 1) - 1e-6), units.length, 1);
+function whStatus(f) { // one short line for a label or a list
+  const it = f.it;
+  if (f.count) return L(`${whQ(f.onSite, it)} on site`, `${whQ(f.onSite, it)} في الموقع`);
+  if (f.delivered > 1e-9 && f.toCome > 1e-9) return L(`${whQ(f.toCome, it)} still to come`, `${whQ(f.toCome, it)} متبقٍ للتوريد`);
+  if (f.delivered > 1e-9) return f.delivered >= f.ordered - 1e-6 ? L('all delivered', 'استُلم بالكامل') : L(`${whQ(f.delivered, it)} delivered`, `${whQ(f.delivered, it)} مستلم`);
+  if (f.toCome > 1e-9) return L('still to come', 'متبقٍ للتوريد');
+  return L('no delivery note yet', 'بلا إشعار تسليم بعد');
+}
+function whRefresh() { WHF = whFigures(); if (whYard) whYard.dirty = true; }
+// Where an item goes in the building: steel and cast-in conduits in the reinforced concrete, waterstops in the joints
+// of the raft, the basement walls and the water tank.
+function whLinkKeys(it) {
+  if (!it) return null;
+  const rc = w => w.els.length && w.m3 > 0 && !w.wp && !/\/(PCC|BLKF|BLKW|BLK)$/.test(w.key);
+  if (it.link === 'concrete') return new Set(Object.values(WORK).filter(rc).map(w => w.key));
+  if (it.link === 'castin') return new Set(Object.values(WORK).filter(w => rc(w) && /\/(SLAB|HRD|COL|WALL|SWALL|SOG|WTS|WTW|RSLB|UB|BEAM)$/.test(w.key)).map(w => w.key));
+  if (it.link === 'joints') return new Set(['SB/FND', 'SB/SWALL', 'SB/WTF', 'SB/WTW'].filter(k => WORK[k]?.els.length));
+  return null;
+}
+
+/* ---------- The site store in 3D ---------- */
+const WH_CONT = { L: 6.06, W: 2.44, H: 2.59 }; // a 20 ft container
+const whMats = new Map();
+function whMat(hex, st) {
+  const key = hex + ':' + st; let m = whMats.get(key); if (m) return m;
+  m = new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) });
+  if (st === 'dlv') { m.transparent = true; m.opacity = 0.42; m.depthWrite = false; }
+  if (st === 'glass') { m.transparent = true; m.opacity = 0.2; m.depthWrite = false; }
+  if (st === 'faint') { m.transparent = true; m.opacity = 0.16; m.depthWrite = false; }
+  whMats.set(key, m); return m;
+}
+let whLines = null;
+function whLineMats() {
+  if (whLines) return whLines;
+  whLines = {
+    due: new THREE.LineDashedMaterial({ color: 0x1b1d1f, dashSize: 0.14, gapSize: 0.09 }),
+    unk: new THREE.LineDashedMaterial({ color: 0x8a9096, dashSize: 0.08, gapSize: 0.1, transparent: true, opacity: 0.9 }),
+    edge: new THREE.LineBasicMaterial({ color: 0x1b1d1f, transparent: true, opacity: 0.3 }),
+    paint: new THREE.LineBasicMaterial({ color: 0xe3b23c }),
+    sel: new THREE.LineBasicMaterial({ color: 0x2f6fdc, depthTest: false, transparent: true }),
+  };
+  return whLines;
+}
+function whTheme() {
+  if (!whYard) return;
+  const dk = three.dark, ln = whLineMats();
+  ln.due.color.set(dk ? 0xe8ebed : 0x1b1d1f); ln.unk.color.set(dk ? 0x6f7880 : 0x9aa0a6);
+  ln.edge.color.set(dk ? 0xe8ebed : 0x1b1d1f); ln.edge.opacity = dk ? 0.18 : 0.3;
+  ln.sel.color.set(dk ? 0x84b9f3 : 0x2f6fdc);
+  whYard.pad.material.color.set(dk ? 0x232323 : 0xdedcd6);
+}
+const whGeoCache = new Map();
+function whGeo(key, make) { let g = whGeoCache.get(key); if (!g) { g = make(); whGeoCache.set(key, g); } return g; }
+function whMerge(gs) { // merge cylinders into one geometry (a bundle of bars)
+  const ps = [], ns = [];
+  for (const g0 of gs) { const g = g0.index ? g0.toNonIndexed() : g0; ps.push(g.getAttribute('position').array); ns.push(g.getAttribute('normal').array); if (g !== g0) g.dispose(); g0.dispose(); }
+  const cat = arrs => { const out = new Float32Array(sum(arrs, a => a.length)); let o = 0; for (const a of arrs) { out.set(a, o); o += a.length; } return out; };
+  const m = new THREE.BufferGeometry(); m.setAttribute('position', new THREE.BufferAttribute(cat(ps), 3)); m.setAttribute('normal', new THREE.BufferAttribute(cat(ns), 3)); return m;
+}
+const whBox = (x, y, z) => whGeo(`box${x}|${y}|${z}`, () => { const g = new THREE.BoxGeometry(x, y, z); g.translate(0, y / 2, 0); return g; }); // standing on y = 0
+const whCyl = (r, h, s = 24) => whGeo(`cyl${r}|${h}|${s}`, () => { const g = new THREE.CylinderGeometry(r, r, h, s); g.translate(0, h / 2, 0); return g; });
+const whEdges = g => whGeo('edge' + g.uuid, () => new THREE.EdgesGeometry(g, 25));
+function whBundle(len, r) { // seven bars, hexagonal, along X, standing on y = 0
+  return whGeo(`bdl${len}|${r}`, () => {
+    const s = Math.sqrt(3) * r, pts = [[0, 0], [2 * r, 0], [-2 * r, 0], [r, s], [-r, s], [r, -s], [-r, -s]];
+    return whMerge(pts.map(([z, y]) => { const c = new THREE.CylinderGeometry(r * 0.94, r * 0.94, len, 8, 1); c.rotateZ(Math.PI / 2); c.translate(0, y + s + r, z); return c; }));
+  });
+}
+function whBuildYard() {
+  if (!three || !WH || !M) return;
+  if (whYard) { three.scene.remove(whYard.g); whYard.sel.geometry.dispose(); whYard.pad.material.dispose(); }
+  if (!WHF) WHF = whFigures();
+  const g = new THREE.Group(), pick = new THREE.Group(), anchors = [], boxes = new Map(), ln = whLineMats();
+  const b = M.box, y0 = levelElev('STREET LEVEL') ?? -0.5;
+  const x0 = b.maxX + 2.4; // the store runs along the building's long side, seen from beyond it
+  const grow = (k, x, y, z, geo) => { geo.computeBoundingBox(); const bb = geo.boundingBox.clone().translate(new THREE.Vector3(x, y, z)); const cur = boxes.get(k); boxes.set(k, cur ? cur.union(bb) : bb); };
+  const put = (geo, mat, x, y, z, k, edges) => {
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m);
+    if (edges) { const e = new THREE.LineSegments(whEdges(geo), ln.edge); e.position.set(x, y, z); g.add(e); }
+    if (k) { const p = new THREE.Mesh(geo, mat); p.position.set(x, y, z); p.userData.k = k; pick.add(p); grow(k, x, y, z, geo); }
+    return m;
+  };
+  const unit = (k, st, geo, env, hex, x, y, z, edges) => { // one bundle, roll or carton in its state
+    if (st === 'due' || st === 'unk') { // not in the store: an outline; with no delivery note, a faint fill as well (it may be on site)
+      if (st === 'unk') { const m = new THREE.Mesh(geo, whMat(hex, 'faint')); m.position.set(x, y, z); g.add(m); }
+      const l = new THREE.LineSegments(whEdges(env), ln[st]); l.position.set(x, y, z); l.computeLineDistances(); g.add(l);
+    }
+    else put(geo, whMat(st === 'dmg' ? WH_RED : hex, st === 'dlv' ? 'dlv' : 'site'), x, y, z, null, edges && st !== 'dlv');
+    const p = new THREE.Mesh(env, whMat('#000000', 'site')); p.position.set(x, y, z); p.userData.k = k; pick.add(p); grow(k, x, y, z, env);
+  };
+  const label = (k, x, y, z, pri, group) => anchors.push({ k, p: new THREE.Vector3(x, y, z), pri, group });
+  const items = WH.items.filter(it => WHF.get(it.k)), wood = whMat('#8a6a45', 'site');
+  const inBox = items.filter(it => it.shape === 'pipe' || !['rebar', 'roll', 'strip', 'board'].includes(it.shape));
+  const rolls = items.filter(x => x.shape === 'roll' || x.shape === 'strip'), steel = items.filter(x => x.shape === 'rebar').sort((a, c) => diaOf(a) - diaOf(c));
+  // the steel rows first, to know how long the store is: bars along X, rows side by side along Z
+  const rows = steel.map(it => {
+    const f = WHF.get(it.k), us = whUnits(f), cap = whCap(f, us), r = 0.045 + diaOf(it) * 0.0019, len = barLen(it), w = 6 * r, h = (2 * Math.sqrt(3) + 2) * r, cols = Math.ceil(cap / 3);
+    return { it, f, us, cap, r, len, w, h, cols, rowW: cols * (w + 0.05) - 0.05 };
+  });
+  const steelW = sum(rows, o => o.rowW + 1.05) - (rows.length ? 1.05 : 0);
+  const C = WH_CONT, backD = inBox.length ? C.W : rolls.length ? 1.3 : 0; // the back strip, along the building: the container and the pallets
+  const zMid = (b.minZ + b.maxZ) / 2, zLen = Math.max(steelW, inBox.length ? C.L + 0.8 : 0) + 1.2;
+  const z0 = zMid - zLen / 2; // the low-Z end of the store
+  // 1. at the back, along the building: the store container (open towards the steel), then the waterproofing pallets
+  let bz = z0 + 0.6;
+  if (inBox.length) {
+    const cm = whMat('#50677a', 'site'), gk = 'g:' + (uniq(inBox.map(it => it.g)).length === 1 ? inBox[0].g : 'store'), cx0 = x0 + 0.4, cz0 = bz, L = C.L, D = C.W;
+    put(whBox(D, 0.1, L), cm, cx0 + D / 2, y0, cz0 + L / 2, null, true);
+    put(whBox(0.06, C.H, L), cm, cx0 + 0.03, y0, cz0 + L / 2, gk, true);
+    put(whBox(D, C.H, 0.06), cm, cx0 + D / 2, y0, cz0 + 0.03, gk, true);
+    put(whBox(D, C.H, 0.06), cm, cx0 + D / 2, y0, cz0 + L - 0.03, gk, true);
+    put(whBox(D, 0.06, L), whMat('#50677a', 'glass'), cx0 + D / 2, y0 + C.H - 0.06, cz0 + L / 2, null, true);
+    const shelf = whMat('#8c959c', 'site'), sd = 0.6, levels = [0.82, 1.56];
+    for (const h of levels) put(whBox(sd, 0.04, L - 0.3), shelf, cx0 + 0.06 + sd / 2, y0 + h, cz0 + L / 2, null, true);
+    for (const z of [0.2, L / 2, L - 0.2]) for (const x of [0.08, sd]) put(whBox(0.05, levels[1] + 0.04, 0.05), shelf, cx0 + 0.06 + x, y0 + 0.1, cz0 + z, null, false);
+    label(gk, cx0 + D / 2, y0 + C.H + 0.15, cz0 + L / 2, 2, true);
+    // conduit bundles: 3 m long, along Z on the floor in front of the shelves
+    let fx = cx0 + 0.06 + sd + 0.2;
+    for (const it of inBox.filter(x => x.shape === 'pipe')) {
+      const f = WHF.get(it.k), us = whUnits(f), cap = whCap(f, us), r = 0.035, len = 3, w = 6 * r + 0.03, h = (2 * Math.sqrt(3) + 2) * r, cols = Math.ceil(cap / 2);
+      const geo = whGeo(`bdlz${len}|${r}`, () => whBundle(len, r).clone().rotateY(Math.PI / 2)), env = whBox(6 * r, h, len);
+      us.forEach((st, i) => unit(it.k, st, geo, env, whHex(it), fx + (i % cols) * w + w / 2, y0 + 0.1 + Math.floor(i / cols) * (h + 0.01), cz0 + 0.25 + len / 2, false));
+      label(it.k, fx + cols * w / 2, y0 + 0.1 + 2 * h + 0.25, cz0 + 0.25 + len / 2, 0);
+      fx += cols * w + 0.15;
+    }
+    // cartons, bags and boxes on the shelves, one item after another
+    const cw = 0.42, ch = 0.3, cd = 0.36, slots = []; for (const h of levels) for (let z = 0.3; z + cw <= L - 0.3; z += cw + 0.04) slots.push([z, h]);
+    let s = 0; const perShelf = slots.filter(q => q[1] === levels[0]).length;
+    for (const it of inBox.filter(x => x.shape !== 'pipe')) {
+      const f = WHF.get(it.k), us = whUnits(f), cap = whCap(f, us), geo = whBox(cd, ch, cw);
+      if (s < slots.length && cap <= perShelf && (s % perShelf) + cap > perShelf) s = Math.min(slots.length, Math.ceil(s / perShelf) * perShelf);
+      const first = s;
+      for (let i = 0; i < cap; i++) { const [z, h] = slots[Math.min(s, slots.length - 1)] || [0.3, levels[0]]; if (i < us.length) unit(it.k, us[i], geo, geo, whHex(it), cx0 + 0.06 + sd / 2, y0 + h + 0.04 + (s >= slots.length ? (s - slots.length + 1) * ch : 0), cz0 + z + cw / 2, true); s++; }
+      const [za, ha] = slots[Math.min(first, slots.length - 1)], [zb] = slots[Math.min(s - 1, slots.length - 1)];
+      label(it.k, cx0 + 0.06 + sd, y0 + ha + 0.04 + ch + 0.08, cz0 + (za + zb + cw) / 2, 0);
+      if (s < slots.length && slots[s][1] === slots[s - 1]?.[1]) s++; // a gap between items on the same shelf
+    }
+    bz = cz0 + L + 0.8;
+  }
+  for (const it of rolls) { // rolls stacked on pallets
+    const f = WHF.get(it.k), us = whUnits(f), cap = whCap(f, us), small = it.shape === 'strip';
+    const R = small ? 0.19 : 0.42, H = small ? 0.12 : 0.26, per = small ? 6 : 5, k1 = small ? 2 : 1, onPal = k1 * k1, pal = 1.2;
+    const cols = Math.ceil(cap / per), nPal = Math.ceil(cols / onPal), geo = whCyl(R, H), env = whCyl(R, H, 16), px = x0 + 0.4 + (backD - pal) / 2;
+    for (let p = 0; p < nPal; p++) put(whBox(pal, 0.14, pal), wood, px + pal / 2, y0, bz + p * (pal + 0.3) + pal / 2, null, true);
+    us.forEach((st, i) => {
+      const c = Math.floor(i / per), lev = i % per, p = Math.floor(c / onPal), q = c % onPal;
+      const x = px + (k1 === 1 ? pal / 2 : 0.3 + Math.floor(q / 2) * 0.6), z = bz + p * (pal + 0.3) + (k1 === 1 ? pal / 2 : 0.3 + (q % 2) * 0.6);
+      unit(it.k, st, geo, env, whHex(it), x, y0 + 0.14 + lev * (H + 0.01), z, false);
+    });
+    label(it.k, px + pal / 2, y0 + 0.14 + Math.min(per, cap) * (H + 0.01) + 0.25, bz + (nPal * (pal + 0.3) - 0.3) / 2, 1);
+    bz += nPal * (pal + 0.3) + 0.8;
+  }
+  // 2. the steel yard: one row per diameter on three timber sleepers, bundles side by side and up to 3 high
+  const sx0 = x0 + 0.4 + (backD ? backD + 1.4 : 0);
+  let z = zMid - steelW / 2, steelEnd = sx0;
+  for (const o of [...rows].reverse()) { // seen from beyond the store the small bars come first, on the left
+    const { it, us, cap, len, w, h, cols, rowW } = o, geo = whBundle(len, o.r), env = whBox(len, h, w), xs = sx0 + (12 - len) / 2;
+    for (const sx of [0.7, len / 2, len - 0.7]) put(whBox(0.14, 0.12, rowW + 0.3), wood, xs + sx, y0, z + rowW / 2, null, true);
+    us.forEach((st, i) => unit(it.k, st, geo, env, whHex(it), xs + len / 2, y0 + 0.12 + Math.floor(i / cols) * (h + 0.015), z + (i % cols) * (w + 0.05) + w / 2, false));
+    label(it.k, xs + len * (rows.indexOf(o) % 2 ? 0.38 : 0.78), y0 + 0.12 + Math.min(3, Math.ceil(cap / cols)) * (h + 0.015) + 0.2, z + rowW / 2, 1);
+    steelEnd = Math.max(steelEnd, xs + len); z += rowW + 1.05;
+  }
+  const zA = Math.min(z0, zMid - steelW / 2 - 0.6), zB = Math.max(bz - 0.2, zMid + steelW / 2 + 0.6, z0 + zLen);
+  // 3. boards at the front end, facing out
+  let bzz = zB + 0.6;
+  for (const it of items.filter(x => x.shape === 'board')) {
+    const f = WHF.get(it.k), us = whUnits(f), post = whMat('#4a4f55', 'site'), bx = sx0 + 2.0;
+    for (let i = 0; i < Math.max(1, whCap(f, us)); i++) {
+      for (const dz of [-0.55, 0.55]) put(whBox(0.08, 2.2, 0.08), post, bx, y0, bzz + 0.75 + dz, null, false);
+      if (us[i]) unit(it.k, us[i], whBox(0.05, 0.95, 1.3), whBox(0.05, 0.95, 1.3), whHex(it), bx + 0.06, y0 + 1.2, bzz + 0.75, true);
+      label(it.k, bx, y0 + 2.45, bzz + 0.75, 1);
+      bzz += 2;
+    }
+  }
+  const zEnd = Math.max(zB, bzz), xEnd = Math.max(steelEnd, x0 + 0.4 + backD) + 0.6;
+  // the ground: a pad, with a painted line round the steel yard
+  const pad = put(whBox(xEnd - x0 + 0.4, 0.08, zEnd - zA + 0.6), new THREE.MeshLambertMaterial({ color: 0xdedcd6 }), (x0 - 0.2 + xEnd + 0.2) / 2, y0 - 0.08, (zA - 0.3 + zEnd + 0.3) / 2, null, false);
+  const yl = y0 + 0.006, ring = [[sx0 - 0.5, zMid - steelW / 2 - 0.5], [steelEnd + 0.4, zMid - steelW / 2 - 0.5], [steelEnd + 0.4, zMid + steelW / 2 + 0.5], [sx0 - 0.5, zMid + steelW / 2 + 0.5]];
+  if (rows.length) { const pts = ring.flatMap((p, i) => { const q = ring[(i + 1) % 4]; return [p[0], yl, p[1], q[0], yl, q[1]]; }); const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3)); g.add(new THREE.LineSegments(lg, ln.paint)); }
+  // the chosen item: a blue box round it
+  const sel = new THREE.LineSegments(new THREE.BufferGeometry(), ln.sel); sel.renderOrder = 11; sel.visible = false; g.add(sel);
+  pick.updateMatrixWorld(true);
+  three.scene.add(g);
+  const box = new THREE.Box3(new THREE.Vector3(x0 - 0.2, y0, zA - 0.3), new THREE.Vector3(xEnd + 0.2, y0 + (inBox.length ? C.H : 1.5) + 0.3, zEnd + 0.3));
+  whYard = { g, pick, anchors, boxes, pad, sel, box, y0, inBox: inBox.map(it => it.k), dirty: false };
+  whTheme();
+  whLabels();
+}
+function whPaintSel() {
+  if (!whYard) return;
+  const k = S.whSel, bb = k && whYard.boxes.get(k), s = whYard.sel;
+  s.visible = !!bb && storeOn();
+  if (s.visible) {
+    const v = bb.getSize(new THREE.Vector3()).addScalar(0.16), c = bb.getCenter(new THREE.Vector3());
+    s.geometry.dispose(); s.geometry = new THREE.EdgesGeometry(new THREE.BoxGeometry(v.x, v.y, v.z)); s.position.copy(c);
+  }
+  three.need = true;
+}
+// Labels over the stacks: the item's short name and where it stands; a tap opens its card.
+function whLabels() {
+  const box = $('#whTags'); if (!box || !whYard) return;
+  box.innerHTML = '';
+  for (const a of whYard.anchors) {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.whk = a.k; if (a.group) b.className = 'grp';
+    box.appendChild(b); a.el = b; a.txt = '';
+  }
+  whLabelText();
+}
+function whLabelText() {
+  if (!whYard) return;
+  for (const a of whYard.anchors) {
+    let t;
+    if (a.k.startsWith('g:')) { const xs = whYard.inBox; t = `<b>${a.k === 'g:store' ? L('Store container', 'حاوية المستودع') : esc(L(`${whGroupName(a.k.slice(2))} store`, `مستودع ${whGroupName(a.k.slice(2))}`))}</b><small>${esc(L(`${xs.length} items`, cnt(xs.length, 'whitem')))}</small>`; }
+    else { const f = WHF.get(a.k); t = `<b>${esc(whShort(f.it))}</b><small>${esc(whStatus(f))}</small>`; }
+    if (t !== a.txt) { a.el.innerHTML = t; a.txt = t; a.w = 0; }
+    a.el.setAttribute('aria-pressed', String(S.whSel === a.k));
+  }
+  three.need = true;
+}
+function placeWhTags() {
+  const box = $('#whTags'); if (!box) return;
+  if (!storeOn() || !whYard) { if (box.style.display !== 'none') box.style.display = 'none'; return; }
+  box.style.display = '';
+  const W = box.clientWidth, H = box.clientHeight, v = new THREE.Vector3(), sb = box.getBoundingClientRect();
+  const avoid = ['#stamp', '#card.on'].map(s => $(s)).filter(Boolean).map(el => { const r = el.getBoundingClientRect(); return { l: r.left - sb.left - 4, t: r.top - sb.top - 4, r: r.right - sb.left + 4, b: r.bottom - sb.top + 4 }; });
+  const xs = whYard.anchors.map(a => {
+    v.copy(a.p).project(three.camera);
+    if (!a.w) { a.w = a.el.offsetWidth || 90; a.h = a.el.offsetHeight || 34; }
+    const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H;
+    return { a, x, y, z: v.z, pri: (S.whSel === a.k ? 10 : 0) + a.pri, rect: { l: x - a.w / 2, t: y - a.h - 6, r: x + a.w / 2, b: y - 6 } };
+  }).sort((p, q) => q.pri - p.pri || p.z - q.z);
+  const placed = [];
+  const hit = (r, o) => r.l < o.r && r.r > o.l && r.t < o.b && r.b > o.t;
+  // places to try for a label, in order: just above its stack, slid sideways, higher up on a longer leader line, then under it
+  const tries = []; for (const below of [0, 1]) for (let k = 0; k < (below ? 2 : 3); k++) for (const sh of [0, 1, -1]) tries.push({ below, k, sh });
+  for (const o of xs) {
+    const { a, x, y } = o, near = a.pri > 0 || S.whSel === a.k || three.camera.position.distanceTo(a.p) < 9; // items in the container: named when close
+    const ok = near && o.z < 1 && x > 2 && x < W - 2 && y > 2 && y < H - 2;
+    let r = null, p = null;
+    if (ok) for (const q of tries) {
+      const lead = 6 + q.k * (a.h + 4), dx = q.sh * Math.max(0, a.w / 2 - 12), l = x - a.w / 2 + dx, t = q.below ? y + lead : y - a.h - lead;
+      const c = { l, r: l + a.w, t, b: t + a.h };
+      if (c.l > 2 && c.r < W - 2 && c.t > 2 && c.b < H - 2 && !avoid.some(v => hit(c, v)) && !placed.some(v => hit(c, v))) { r = c; p = { lead, lx: a.w / 2 - dx, below: q.below }; break; }
+    }
+    a.el.style.visibility = r ? '' : 'hidden';
+    if (r) {
+      placed.push(r); a.el.style.transform = `translate(${Math.round(r.l)}px,${Math.round(r.t)}px)`;
+      a.el.style.setProperty('--lead', p.lead + 'px'); a.el.style.setProperty('--lx', Math.round(p.lx) + 'px'); a.el.classList.toggle('under', !!p.below);
+    }
+  }
+}
+function whFly(k) {
+  if (!three || !whYard) return;
+  const bb = k ? whYard.boxes.get(k) : whYard.box; if (!bb) return;
+  const pts = []; for (let i = 0; i < 8; i++) pts.push(new THREE.Vector3(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z));
+  if (k) { flyToBox(pts); return; }
+  // the whole store from beyond it, the building behind, from above; framed under the key at the top
+  const c = bb.getCenter(new THREE.Vector3()), dir = new THREE.Vector3(1.0, 0.95, 0.32).normalize(), fwd = dir.clone().negate();
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, fwd);
+  const t = Math.tan(THREE.MathUtils.degToRad(three.camera.fov / 2)), asp = three.camera.aspect;
+  const st = $('#stage').getBoundingClientRect(), kb = $('#stamp')?.getBoundingClientRect();
+  // the key box at the top of the picture, in screen units (-1 to 1); corners under it must stay below it
+  const kOn = st.height > 0 && st.width > 0 && kb && kb.height > 0 && kb.bottom - st.top < 0.6 * st.height;
+  const kTop = kOn ? 1 - 2 * (kb.bottom - st.top) / st.height - 0.04 : 0.88, kL = kOn ? 2 * (kb.left - st.left) / st.width - 1.08 : 9, kR = kOn ? 2 * (kb.right - st.left) / st.width - 0.92 : 9;
+  const qs = pts.map(q => q.clone().sub(c)).map(q => ({ u: q.dot(up), r: q.dot(right), f: q.dot(fwd) }));
+  // for a distance D, each corner allows a band of pans o along "up" (sideways place does not depend on o)
+  const fit = D => { let lo = -1e9, hi = 1e9;
+    for (const q of qs) {
+      const dp = D + q.f; if (dp <= 0.5) return null;
+      const x = q.r / (t * asp * dp); if (Math.abs(x) > 0.95) return null;
+      const top = x > kL && x < kR ? kTop : 0.88; // room for the labels above the stacks
+      lo = Math.max(lo, q.u - top * t * dp); hi = Math.min(hi, q.u + 0.95 * t * dp);
+    }
+    return lo <= hi ? (lo + hi) / 2 : null; };
+  let dist = 4, o = fit(dist); while (o == null && dist < 400) { dist *= 1.03; o = fit(dist); }
+  const off = up.clone().multiplyScalar(o ?? 0);
+  moveCamera(c.clone().add(dir.multiplyScalar(dist)).add(off), c.clone().add(off));
+}
+function whSelect(k, fly = false) {
+  S.whSel = k || null; S.sel = -1; S.selSleeve = -1;
+  if (k && !k.startsWith('g:') && S.whLink && S.whLink !== k) S.whLink = null;
+  paintSelection(); whPaintSel(); whLabelText(); renderCard(); renderModeBody(); saveHash();
+  if (S.whLink === null) paint();
+  if (fly && k) whFly(k);
+}
+function whToggleLink(k) {
+  S.whLink = S.whLink === k ? null : k; paint(); renderCard(); renderStamp(); saveHash();
+  if (S.whLink) { const keys = whLinkKeys(WHF.get(k)?.it); if (keys?.size) flyToElements([...keys].flatMap(x => WORK[x].els)); }
+  else whFly(null);
+}
+function paintStore() {
+  if (!whYard || whYard.dirty) whBuildYard();
+  whYard.g.visible = true;
+  const solid = [], ghost = [], { colors } = three, f = S.whLink ? WHF.get(S.whLink) : null, keys = f ? whLinkKeys(f.it) : null, counts = {};
+  const cDone = colorFor('hl--built'), cTodo = colorFor('hl--next'), cGhost = colorFor('hl--ghost');
+  for (const w of Object.values(WORK)) {
+    if (!w.els.length || (w.wp && !S.wp)) continue;
+    const on = !!keys?.has(w.key), sts = on ? elemStates(w, a => a.act) : null;
+    w.els.forEach((n, j) => {
+      const done = on && sts?.[j]?.s === 'built', col = on ? (done ? cDone : cTodo) : cGhost, e = M.els[n];
+      for (let v = e.vo; v < e.vo + e.vn; v++) { colors[3 * v] = col.r; colors[3 * v + 1] = col.g; colors[3 * v + 2] = col.b; }
+      (on ? solid : ghost).push(n);
+      if (on) { const ck = done ? 'whdone' : 'whtodo'; counts[ck] = (counts[ck] || 0) + 1; }
+    });
+  }
+  three.ghostMat.opacity = three.dark ? 0.1 : 0.12;
+  setStrClip(null); if (three.csleeves) three.csleeves.visible = false;
+  drawStr(solid, ghost);
+  S.elKey = new Map(); S.pins = null; S.pinMap = null;
+  paintSleeves({}, new Map());
+  for (const x of WHF.values()) for (const st of whUnits(x)) counts['wh' + st] = (counts['wh' + st] || 0) + 1;
+  S.counts = counts;
+  whTheme(); whPaintSel(); whLabelText();
+  renderLegend(); paintSelection(); paintMep();
+}
+function whLegendDefs() { // swatches: the steel's colour for the states, the site colours for the building
+  const link = S.whLink && WHF.get(S.whLink);
+  return [
+    { k: 'whsite', label: whStateName('site'), s: whStateName('site', true), c: '--wh-site' },
+    { k: 'whdlv', label: whStateName('dlv'), s: whStateName('dlv', true), c: '--wh-dlv' },
+    { k: 'whdmg', label: whStateName('dmg'), s: whStateName('dmg', true), c: '--late' },
+    { k: 'whdue', label: whStateName('due'), s: whStateName('due', true), c: '--wh-due' },
+    { k: 'whunk', label: whStateName('unk'), s: whStateName('unk', true), c: 'ghost' },
+    ...(link ? [{ k: 'whdone', label: L(`Built: ${whShort(link.it)} is in it`, `منفّذ: ${whShort(link.it)} مستخدم فيه`), s: L('Built: has it', 'منفّذ: مستخدم فيه'), c: '--built' },
+      { k: 'whtodo', label: L(`Still to build: needs ${whShort(link.it)}`, `لم يُنفّذ بعد: يحتاج ${whShort(link.it)}`), s: L('Still to build: needs it', 'لم يُنفّذ: يحتاجه'), c: '--next' }] : []),
+  ];
+}
+function whStampKey() {
+  const c = S.counts || {};
+  return whLegendDefs().filter(d => (c[d.k] || 0) > 0).map(d => `<span title="${esc(d.label)}"><i class="${d.k}${d.c === 'ghost' ? ' ghost' : ''}"${d.c !== 'ghost' ? ` style="background:var(${d.c})"` : ''}></i>${esc(d.s)}</span>`).join('');
+}
+function whStampHead(head) {
+  const nPo = uniq(WH.orders.map(o => o.po)).length, link = S.whLink && WHF.get(S.whLink);
+  const notes = sum([...WHF.values()], f => f.nNotes), counted = [...WHF.values()].filter(f => f.count).length;
+  return `${head(L('Warehouse · site store', 'المستودع · مخزن الموقع'), esc(L(`${WH.items.length} items on ${nPo} purchase orders`, `${cnt(WH.items.length, 'whitem')} في ${cnt(nPo, 'po', true)}`)))}<small>${link
+    ? esc(L(`Where ${whShort(link.it)} goes in the building: green is built, blue still needs it`, `أين يُستخدم ${whShort(link.it)} في المبنى: الأخضر منفّذ، والأزرق ما زال يحتاجه`))
+    : esc(L(`Register of ${fmtD(parseIso(WH.updated), true)}. ${notes ? `${plural(notes, 'delivery note')}` : 'No delivery notes yet'}, ${counted ? `${plural(counted, 'item')} counted` : 'no stock count yet'}. Tap a stack for its details.`,
+      `السجل بتاريخ ${fmtD(parseIso(WH.updated), true)}. ${notes ? cnt(notes, 'dn') : 'لا توجد إشعارات تسليم بعد'}، ${counted ? `جُرد ${cnt(counted, 'whitem')}` : 'ولا يوجد جرد بعد'}. اضغط على أي كومة لعرض تفاصيلها.`))}</small>`;
+}
+
+/* ---------- The warehouse in the side panel ---------- */
+const WH_OPEN = new Set(['steel']);
+function whBar(xs) { // a stacked bar: used, damaged, in the store, still to come, no delivery note
+  const tot = sum(xs, x => x.v); if (tot <= 0) return '<span class="whbar" aria-hidden="true"></span>';
+  return `<span class="whbar" aria-hidden="true">${xs.filter(x => x.v > 1e-9).map(x => `<i class="${x.k}" style="width:${(x.v / tot * 100).toFixed(2)}%${x.c ? `;--c:${x.c}` : ''}"></i>`).join('')}</span>`;
+}
+const whBarParts = f => [{ k: 'used', v: f.used }, { k: 'dmg', v: f.damaged }, { k: f.count ? 'site' : 'dlv', v: f.inStore, c: whHex(f.it) }, { k: 'due', v: f.toCome || 0 }, { k: 'unk', v: f.notRec }];
+function whSteelNote() { // the steel against the model: how much of it should be in the concrete by now
+  const st = [...WHF.values()].filter(f => f.it.link === 'concrete' && f.it.unit === 't');
+  if (!st.length || st.some(f => f.count)) return '';
+  const cc = concreteCast(); if (!cc.tot) return '';
+  const ord = sum(st, f => f.ordered), dl = sum(st, f => f.delivered), frac = cc.cast / cc.tot, inC = ord * frac, left = dl - inC;
+  const t = q => whNum(q, 't');
+  return `<p class="whnote">${L(`<b>Checked against the model:</b> ${Math.round(frac * 100)}% of the structure's concrete is cast (${esc(fmtM3(cc.cast))} of ${esc(fmtM3(cc.tot))}). If the ${t(ord)} t of steel on the orders is all the steel for the structure, about <b>${t(inC)} t</b> is in the concrete now${left > 0 ? `, so about <b>${t(left)} t</b> of the ${t(dl)} t delivered should still be in the yard` : ''}. A stock count of the steel yard will confirm it.`,
+    `<b>مقارنة بالنموذج:</b> صُبّ ${Math.round(frac * 100)}% من خرسانة الهيكل (${esc(fmtM3(cc.cast))} من ${esc(fmtM3(cc.tot))}). إذا كانت كمية الحديد في أوامر الشراء (${t(ord)} طن) هي كل حديد الهيكل، فحوالي <b>${t(inC)} طن</b> منها داخل الخرسانة الآن${left > 0 ? `، ويُفترض أن يكون حوالي <b>${t(left)} طن</b> من ${t(dl)} طن المستلمة ما زال في ساحة الحديد` : ''}. جرد ساحة الحديد يؤكد ذلك.`)}</p>`;
+}
+function whBody() {
+  const F = WHF, all = [...F.values()], mono = x => `<span class="mono">${esc(x)}</span>`;
+  const nPo = uniq(WH.orders.map(o => o.po)).length, total = sum(WH.orders, o => +o.amount || 0);
+  const notes = sum(all, f => f.nNotes), counted = all.filter(f => f.count), drafts = WH_DRAFTS.length;
+  const steel = all.filter(f => f.it.shape === 'rebar' && f.it.unit === 't');
+  const fig = (k, v, s) => `<div><span class="kl">${k}</span><b>${v}</b>${s ? `<span class="k">${s}</span>` : ''}</div>`;
+  const tiles = `<div class="whfig">
+    ${fig(L('Purchase orders', 'أوامر الشراء'), mono(nPo), WH.prices && total ? `${mono(fmtSAR(total, true))} ${L('excl. VAT', 'بدون الضريبة')}` : esc(L(`${WH.orders.length} lines`, cnt(WH.orders.length, 'line'))))}
+    ${steel.length ? fig(L('Steel ordered', 'الحديد المطلوب'), `${mono(whNum(sum(steel, f => f.ordered), 't'))} ${L('t', 'طن')}`, `${mono(whNum(sum(steel, f => f.delivered), 't'))} ${L('delivered', 'مستلم')} · ${mono(whNum(sum(steel, f => f.toCome || 0), 't'))} ${L('to come', 'متبقٍ')}`) : ''}
+    ${fig(L('Delivery notes', 'إشعارات التسليم'), mono(notes), esc(notes ? L('in the register', 'في السجل') : L('waiting for the site team', 'بانتظار فريق الموقع')))}
+    ${fig(L('Stock count', 'الجرد'), counted.length ? mono(fmtD(Math.max(...counted.map(f => f.count.t)), true)) : esc(L('None yet', 'لا يوجد بعد')), esc(counted.length ? L(`${counted.length} of ${all.length} items`, `${counted.length} من ${all.length} صنفاً`) : L('first count needed', 'يلزم أول جرد')))}
+  </div>`;
+  const first = !notes && !counted.length ? `<p class="whnote">${L('So far the store shows the <b>purchase orders</b>. Steel deliveries come from procurement\'s remaining-quantity sheet; the other items wait for their delivery notes. Once the site team\'s delivery notes and a first stock count are in, the store shows what is on site, and a count every two weeks shows what was used.',
+    'يعرض المستودع حتى الآن <b>أوامر الشراء</b>. كميات الحديد المستلمة من كشف الكميات المتبقية لدى المشتريات، وباقي الأصناف بانتظار إشعارات التسليم. بعد إدخال إشعارات التسليم من فريق الموقع وأول جرد، يعرض المستودع الموجود في الموقع، ويُظهر الجرد كل أسبوعين ما تم استخدامه.')}</p>` : '';
+  const row = f => { const it = f.it, on = S.whSel === it.k;
+    return `<li><button type="button" data-wh="${esc(it.k)}" aria-pressed="${on}"><span class="dot" style="background:${whHex(it)}"></span><span class="t">${esc(whShort(it))}<span class="k">${esc(whStatus(f))}${f.nDraft ? ` · <span class="tag">${L('draft', 'مسودة')}</span>` : ''}</span>${whBar(whBarParts(f))}</span><span class="v"><span class="mono">${esc(whQ(f.ordered, it))}</span><span class="k">${esc(L('ordered', 'مطلوب'))}</span></span></button></li>`; };
+  const groups = WH.groups.map(gr => {
+    const fs = all.filter(f => f.it.g === gr.k); if (!fs.length) return '';
+    const oneUnit = uniq(fs.map(f => f.it.unit)).length === 1, it0 = fs[0].it;
+    const parts = ['used', 'dmg', 'store', 'due', 'unk'].map((k, i) => ({ k: k === 'store' ? 'dlv' : k, v: sum(fs, f => { const p = whBarParts(f)[i].v, d = Math.max(f.ordered, f.delivered + (f.toCome || 0) + f.notRec, 1e-9); return oneUnit ? p : p / d; }), c: k === 'store' ? whHex(it0) : null }));
+    const val = oneUnit ? whQ(sum(fs, f => f.ordered), it0) : L(`${fs.length} items`, cnt(fs.length, 'whitem'));
+    const sub = oneUnit && it0.unit === 't' ? L(`${whNum(sum(fs, f => f.delivered), 't')} t delivered · ${whNum(sum(fs, f => f.toCome || 0), 't')} t still to come`, `${whNum(sum(fs, f => f.delivered), 't')} طن مستلم · ${whNum(sum(fs, f => f.toCome || 0), 't')} طن متبقٍ للتوريد`)
+      : listJoin(uniq(fs.map(whStatus)));
+    const amt = WH.prices ? sum(fs, f => f.amount) : 0;
+    return `<details class="cfl whg" data-whg="${esc(gr.k)}"${WH_OPEN.has(gr.k) || fs.some(f => f.it.k === S.whSel) ? ' open' : ''}><summary><span class="t">${esc(whGroupName(gr.k))}</span><span class="v mono">${esc(val)}</span>${whBar(parts)}<span class="k">${esc(sub)}${amt ? ` · ${mono(fmtSAR(amt, true))}` : ''}</span></summary>
+      <ul class="list whitems">${fs.map(row).join('')}</ul></details>`;
+  }).join('');
+  const key = `<p class="whkey"><span><i class="used"></i>${L('Used', 'مستخدم')}</span><span><i class="dlv"></i>${L('Delivered, not counted', 'مستلم ولم يُجرد')}</span><span><i class="site"></i>${L('On site (counted)', 'في الموقع (مجرود)')}</span><span><i class="dmg"></i>${L('Damaged', 'تالف')}</span><span><i class="due"></i>${L('Still to come', 'متبقٍ للتوريد')}</span><span><i class="unk"></i>${L('No delivery note yet', 'بلا إشعار تسليم')}</span></p>`;
+  return `<p class="sum">${L(`Everything ordered for the site, ${plural(WH.items.length, 'item')} on ${plural(nPo, 'purchase order')}. Tap an item, or a stack in the store, for its orders, deliveries and where it goes in the building.`,
+      `كل ما طُلب للموقع: ${cnt(WH.items.length, 'whitem')} في ${cnt(nPo, 'po', true)}. اضغط على صنف، أو على كومة في المستودع، لعرض أوامر شرائه واستلامه وأين يُستخدم في المبنى.`)}</p>
+    ${tiles}${first}
+    <div class="acts-row"><button class="btn pri" type="button" data-wh-add>${L('Record a delivery, use or count', 'تسجيل استلام أو استخدام أو جرد')}</button><button class="btn" type="button" data-wh-copy>${L('Copy stock list', 'نسخ قائمة المخزون')}</button></div>
+    ${drafts ? `<p class="whnote warn">${L(`${plural(drafts, 'line')} typed on this device, not in the register yet: see <a href="#whSec" data-wh-add>Record</a> below to send them.`, `${cnt(drafts, 'line')} مكتوبة على هذا الجهاز وليست في السجل بعد: انظر <a href="#whSec" data-wh-add>التسجيل</a> أدناه لإرسالها.`)}</p>` : ''}
+    <h3 class="hh">${L('The store, by group', 'المستودع حسب المجموعة')}</h3>${key}${groups}
+    ${whSteelNote()}
+    <p class="hint" style="margin-top:10px">${L('The Excel register in the 4D project folder (Virtual warehouse) is the master: purchase orders, delivery notes, use, damage and stock counts. Delivery notes go in its Delivery notes folder and are entered in the register; the 5D shows the register once it is refreshed. Lines recorded here stay on this device until they are in the register.',
+      'السجل (Excel) في مجلد مشروع 4D (Virtual warehouse) هو المرجع: أوامر الشراء وإشعارات التسليم والاستخدام والتالف والجرد. تُحفظ إشعارات التسليم في مجلد Delivery notes وتُدخل في السجل، ويعرض النموذج السجل بعد تحديثه. الأسطر المسجلة هنا تبقى على هذا الجهاز حتى تُدخل في السجل.')}</p>`;
+}
+function whCopyText() {
+  const date = fmtD(parseIso(WH.updated), true), F = WHF;
+  const lines = [L(`Al-Furaih Villa · virtual warehouse · ${date}`, `فيلا الفريح · المستودع الافتراضي · ${date}`)];
+  for (const gr of WH.groups) {
+    const fs = [...F.values()].filter(f => f.it.g === gr.k); if (!fs.length) continue;
+    lines.push('', `${whGroupName(gr.k)}:`);
+    for (const f of fs) {
+      const it = f.it, bits = [L(`${whQ(f.ordered, it)} ordered`, `المطلوب ${whQ(f.ordered, it)}`)];
+      if (f.delivered > 1e-9) bits.push(L(`${whQ(f.delivered, it)} delivered`, `المستلم ${whQ(f.delivered, it)}`));
+      if (f.toCome > 1e-9) bits.push(L(`${whQ(f.toCome, it)} still to come`, `المتبقي للتوريد ${whQ(f.toCome, it)}`));
+      if (f.notRec > 1e-9 && f.delivered <= 1e-9) bits.push(L('no delivery note yet', 'لا يوجد إشعار تسليم بعد'));
+      if (f.used > 1e-9) bits.push(L(`${whQ(f.used, it)} used`, `المستخدم ${whQ(f.used, it)}`));
+      if (f.damaged > 1e-9) bits.push(L(`${whQ(f.damaged, it)} damaged`, `التالف ${whQ(f.damaged, it)}`));
+      if (f.count) bits.push(L(`${whQ(f.onSite, it)} on site (count of ${fmtD(f.count.t)})`, `في الموقع ${whQ(f.onSite, it)} (جرد ${fmtD(f.count.t)})`));
+      lines.push(`- ${whShort(it)}: ${bits.join(L(', ', '، '))}`);
+    }
+  }
+  if (![...F.values()].some(f => f.count)) lines.push('', L('No stock count yet.', 'لا يوجد جرد بعد.'));
+  if (WH_DRAFTS.length) lines.push(L(`Includes ${plural(WH_DRAFTS.length, 'line')} typed on this device, not in the register yet.`, `يشمل ${cnt(WH_DRAFTS.length, 'line')} مكتوبة على هذا الجهاز وليست في السجل بعد.`));
+  return lines.join('\n');
+}
+
+/* ---------- The card of an item, or of the container ---------- */
+function renderWhCard(card) {
+  const k = S.whSel;
+  if (k.startsWith('g:')) { renderWhGroupCard(card, k); return; }
+  const f = WHF.get(k); if (!f) { S.whSel = null; card.classList.remove('on'); return; }
+  const it = f.it, q = v => whQ(v, it), mono = x => `<span class="mono">${esc(x)}</span>`;
+  const st = f.count ? { c: '--wh-site', t: L(`On site: ${q(f.onSite)} at the count of ${fmtD(f.count.t, true)}${f.ms.some(m => m.t > f.count.t && m.type !== 'count') ? ', with what came and went since' : ''}`, `في الموقع: ${q(f.onSite)} حسب جرد ${fmtD(f.count.t, true)}${f.ms.some(m => m.t > f.count.t && m.type !== 'count') ? '، مع ما استُلم وصُرف بعده' : ''}`) }
+    : f.delivered > 1e-9 ? { c: '--wh-dlv', t: f.src === 'balance' ? L(`Delivered: ${q(f.delivered)}, worked out from procurement's remaining quantity. Not counted on site yet.`, `المستلم: ${q(f.delivered)}، محسوب من الكمية المتبقية لدى المشتريات. لم يُجرد في الموقع بعد.`) : L(`Delivered: ${q(f.delivered)} on ${plural(f.nNotes, 'delivery note')}. Not counted on site yet.`, `المستلم: ${q(f.delivered)} حسب ${cnt(f.nNotes, 'dn')}. لم يُجرد في الموقع بعد.`) }
+    : f.toCome > 1e-9 ? { c: '--wh-due', t: L('Still to come on the order.', 'متبقٍ للتوريد على أمر الشراء.') }
+    : { c: null, t: L('Ordered; no delivery note recorded yet.', 'مطلوب؛ ولم يُسجل إشعار تسليم بعد.') };
+  const fig = (lab, v, s) => `<div><span class="kl">${lab}</span><b class="mono">${esc(v)}</b>${s ? `<span class="k">${esc(s)}</span>` : ''}</div>`;
+  const pack = +it.packQty > 0 ? +it.packQty : 1, nPack = Math.ceil(f.ordered / pack - 1e-6);
+  const figs = `<div class="cfig whc">${fig(L('Ordered', 'المطلوب'), q(f.ordered), pack === 1 ? '' : L(`${nPack} ${whPack(it, nPack)} of ${whQs(pack, it)}`, `${nPack} ${whPack(it, nPack)} × ${whQs(pack, it)}`))}${fig(L('Delivered', 'المستلم'), f.delivered > 1e-9 || f.bal ? q(f.delivered) : '—', f.src === 'balance' ? L('from procurement', 'من المشتريات') : f.nNotes ? L(`${f.nNotes} delivery notes`, cnt(f.nNotes, 'dn')) : L('no delivery note yet', 'بلا إشعار تسليم'))}${fig(L('Still to come', 'المتبقي للتوريد'), f.toCome != null ? q(f.toCome) : '—', f.bal ? L(`procurement, ${fmtD(f.bal.t)}`, `المشتريات، ${fmtD(f.bal.t)}`) : L('not given', 'غير محدد'))}${fig(L('Used', 'المستخدم'), f.used > 1e-9 ? q(f.used) : '—', f.count ? L('worked out from the count', 'محسوب من الجرد') : f.usedRec ? '' : L('not recorded', 'غير مسجل'))}${fig(L('Damaged', 'التالف'), q(f.damaged), '')}${fig(L('On site now', 'في الموقع الآن'), f.count ? q(f.onSite) : L('count needed', 'يلزم الجرد'), f.count ? L(`count of ${fmtD(f.count.t)}`, `جرد ${fmtD(f.count.t)}`) : '')}</div>`;
+  const pr = WH.prices;
+  const poRows = f.orders.map(o => `<tr><td><bdi>${esc(o.po)}</bdi>${pr && o.supplier ? `<span class="id">${esc(o.supplier)}</span>` : ''}</td><td>${esc(fmtD(parseIso(o.date), true))}</td><td class="r mono">${esc(whNum(+o.qty, it.unit))}</td>${pr ? `<td class="r mono">${esc(whNum(+o.rate, ''))}</td><td class="r mono">${esc(fmtNum(+o.amount, true))}</td>` : ''}</tr>`).join('');
+  const poTable = f.orders.length ? `<table class="acts"><thead><tr><th>${L('Purchase order', 'أمر الشراء')}</th><th>${L('Date', 'التاريخ')}</th><th class="r">${esc(whUnitWord(it.unit, 2))}</th>${pr ? `<th class="r">${L('Rate', 'السعر')}</th><th class="r">${T_SAR()}</th>` : ''}</tr></thead><tbody>${poRows}</tbody></table>${pr && f.orders.length > 1 ? `<p class="k" style="margin:4px 0 0">${L('Total', 'الإجمالي')} ${mono(fmtSAR(f.amount, true))} ${L('excl. VAT', 'بدون الضريبة')}</p>` : ''}` : `<p class="k">${L('Not on a purchase order in the register.', 'غير موجود في أوامر الشراء بالسجل.')}</p>`;
+  const mv = [...f.ms].reverse().map(m => `<li><span class="d mono">${esc(fmtD(m.t))}</span><span class="w">${esc(whTypeName(m.type))} <b class="mono">${esc(q(+m.qty || 0))}</b>${m.draft != null ? ` <span class="tag">${L('draft', 'مسودة')}</span>` : ''}<span class="k">${[m.ref, m.where, m.by, m.note].filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ')}</span></span></li>`).join('');
+  const keys = whLinkKeys(it), linkOn = S.whLink === k;
+  let where = esc(L(it.use || '', it.useAr || it.use || ''));
+  if (keys?.size) {
+    const ws = [...keys].map(x => WORK[x]), m3 = sum(ws, w => w.m3), done = sum(ws, w => { const sts = elemStates(w, a => a.act); return sts ? sum(w.els.map((n, j) => [n, j]), ([n, j]) => sts[j]?.s === 'built' ? M.els[n].m3 : 0) : 0; });
+    where += m3 > 0 ? esc(L(`. In the model: ${Math.round(done / m3 * 100)}% of that concrete is cast (${fmtM3(done)} of ${fmtM3(m3)}).`, `. في النموذج: صُبّ ${Math.round(done / m3 * 100)}% من هذه الخرسانة (${fmtM3(done)} من ${fmtM3(m3)}).`)) : '';
+  }
+  card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>
+    <h3>${esc(whName(it))}</h3>
+    <div class="k">${esc(whGroupName(it.g))} · ${L('code', 'الرمز')} <bdi>${esc(it.k)}</bdi></div>
+    <div class="st wh">${st.c ? `<i style="background:var(${st.c})"></i>` : '<i class="ghost"></i>'}<span>${esc(st.t)}</span></div>
+    ${figs}
+    <h4>${L('Purchase orders', 'أوامر الشراء')}</h4>${poTable}
+    <h4>${L('Deliveries, use and counts', 'الاستلام والاستخدام والجرد')}</h4>
+    ${mv ? `<ul class="whmv">${mv}</ul>` : `<p class="k">${L('Nothing recorded yet. Delivery notes from the site team go in the Delivery notes folder.', 'لم يُسجل شيء بعد. تُحفظ إشعارات التسليم من فريق الموقع في مجلد Delivery notes.')}</p>`}
+    <h4>${L('Where it goes', 'أين يُستخدم')}</h4><p class="note">${where}</p>
+    <div class="row">${keys?.size ? `<button type="button" data-wh-link="${esc(k)}" aria-pressed="${linkOn}">${linkOn ? L('Back to the store', 'العودة إلى المستودع') : L('Show where it goes on the model', 'اعرض أين يُستخدم في النموذج')}</button>` : ''}<button type="button" data-wh-add="${esc(k)}">${L('Record a movement', 'تسجيل حركة')}</button></div>`;
+  card.classList.add('on'); $('#stage').classList.add('carded');
+}
+function renderWhGroupCard(card, k) {
+  const fs = (whYard?.inBox || []).map(x => WHF.get(x)).filter(Boolean);
+  card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>
+    <h3>${esc(k === 'g:store' ? L('Store container', 'حاوية المستودع') : L(`${whGroupName(k.slice(2))} store`, `مستودع ${whGroupName(k.slice(2))}`))}</h3>
+    <div class="k">${esc(L(`A 20 ft container: ${plural(fs.length, 'item')} on shelves and on the floor. Tap one for its details.`, `حاوية 20 قدماً: ${cnt(fs.length, 'whitem')} على الرفوف وعلى الأرض. اضغط على أي صنف لعرض تفاصيله.`))}</div>
+    <ul class="list whitems" style="margin-top:8px">${fs.map(f => `<li><button type="button" data-wh="${esc(f.it.k)}"><span class="dot" style="background:${whHex(f.it)}"></span><span class="t">${esc(whShort(f.it))}<span class="k">${esc(whStatus(f))}</span></span><span class="v"><span class="mono">${esc(whQ(f.ordered, f.it))}</span></span></button></li>`).join('')}</ul>`;
+  card.classList.add('on'); $('#stage').classList.add('carded');
+}
+
+/* ---------- Recording a movement: lines on this device, to paste into the register's Movements sheet ---------- */
+function fillWhForm(k) {
+  const ty = $('#wfType'), sel = $('#wfItem'); if (!ty || !WH) return;
+  const tv = ty.value || 'delivered', iv = k || sel.value || S.whSel && !S.whSel.startsWith('g:') && S.whSel || WH.items[0].k;
+  ty.innerHTML = WH_FORM_TYPES.map(t => `<option value="${t}">${esc(whTypeName(t))}</option>`).join('');
+  ty.value = tv;
+  sel.innerHTML = WH.groups.map(g => { const xs = WH.items.filter(it => it.g === g.k); return xs.length ? `<optgroup label="${esc(whGroupName(g.k))}">${xs.map(it => `<option value="${esc(it.k)}">${esc(whShort(it))} (${esc(it.k)})</option>`).join('')}</optgroup>` : ''; }).join('');
+  sel.value = iv;
+  if (!$('#wfDate').value) $('#wfDate').value = isoDay(localToday());
+  whFormUnit();
+}
+function whFormUnit() {
+  const it = WH?.items.find(x => x.k === $('#wfItem')?.value); if (!it) return;
+  const t = $('#wfType').value;
+  $('#wfQtyLab').textContent = `${t === 'count' ? L('Quantity on site', 'الكمية في الموقع') : L('Quantity', 'الكمية')} (${whUnitWord(it.unit, 2)})`;
+  $('#wfQty').step = it.unit === 't' ? '0.01' : '1';
+}
+function addWhDraft() {
+  const d = { date: $('#wfDate').value, type: $('#wfType').value, item: $('#wfItem').value, qty: +$('#wfQty').value, ref: $('#wfRef').value.trim(), where: $('#wfWhere').value.trim(), by: $('#wfBy').value.trim(), note: $('#wfNote').value.trim() };
+  if (!d.date || !WH_FORM_TYPES.includes(d.type) || !WHF.get(d.item) || !(d.qty >= 0) || $('#wfQty').value === '') { toast(L('Fill in the date, item and quantity.', 'أدخل التاريخ والصنف والكمية.')); return; }
+  if (parseIso(d.date) > localToday()) { toast(L('The date is after today.', 'التاريخ بعد اليوم.')); return; }
+  WH_DRAFTS.push(d); saveWhDrafts(); try { localStorage.setItem('fur4d.wh.by', d.by); } catch (e) { /* storage blocked */ }
+  $('#wfQty').value = ''; $('#wfRef').value = ''; $('#wfWhere').value = ''; $('#wfNote').value = '';
+  whRefresh(); paint(); renderModeBody(); renderWhDrafts(); if (S.whSel) renderCard();
+  toast(L('Added to the store on this device. Copy the lines to put them in the register.', 'أُضيف إلى المستودع على هذا الجهاز. انسخ الأسطر لإدخالها في السجل.'));
+}
+const whDraftTsv = () => WH_DRAFTS.map(d => [d.date, WH_XL[d.type], d.item, d.qty, d.ref, d.where, d.by, d.note].map(v => String(v ?? '').replace(/[\t\r\n]+/g, ' ')).join('\t'));
+function whDraftMsg() {
+  return [L('Virtual warehouse, Al-Furaih Villa: lines for the register', 'المستودع الافتراضي، فيلا الفريح: أسطر للسجل'), ...WH_DRAFTS.map(d => {
+    const it = WHF.get(d.item)?.it; return `- ${fmtD(parseIso(d.date), true)} · ${whTypeName(d.type)} · ${it ? whShort(it) : d.item} (${d.item}) · ${it ? whQ(d.qty, it) : d.qty}${[d.ref, d.where, d.by, d.note].filter(Boolean).map(x => ' · ' + x).join('')}`; })].join('\n');
+}
+function renderWhDrafts() {
+  const out = $('#whDraftOut'); if (!out) return;
+  if (!WH_DRAFTS.length) { out.innerHTML = ''; return; } // the lines stay in sight when the form is closed
+  out.innerHTML = `<p class="hint" style="margin:10px 0 6px"><b>${esc(L(`${plural(WH_DRAFTS.length, 'line')} on this device, not in the register yet:`, `${cnt(WH_DRAFTS.length, 'line')} على هذا الجهاز وليست في السجل بعد:`))}</b></p>
+    <ul class="whmv">${WH_DRAFTS.map(d => { const it = WHF.get(d.item)?.it; return `<li><span class="d mono">${esc(fmtD(parseIso(d.date)))}</span><span class="w">${esc(whTypeName(d.type))} · ${esc(it ? whShort(it) : d.item)} <b class="mono">${esc(it ? whQ(d.qty, it) : d.qty)}</b><span class="k">${[d.ref, d.where, d.by, d.note].filter(Boolean).map(x => `<bdi>${esc(x)}</bdi>`).join(' · ')}</span></span></li>`; }).join('')}</ul>
+    <div class="acts-row" style="margin-top:8px"><button class="btn pri" type="button" data-wh-tsv>${L('Copy lines for Excel', 'نسخ الأسطر لـ Excel')}</button><button class="btn" type="button" data-wh-msg>${L('Copy as a message', 'نسخ كرسالة')}</button><button class="btn" type="button" data-wh-clear>${L('Clear', 'مسح')}</button></div>`;
+}
+function renderWhSec() {
+  const sec = $('#whSec'); if (!sec) return;
+  sec.hidden = !storeOn();
+  if (sec.hidden) return;
+  if ($('#whAdd').open) fillWhForm();
+  renderWhDrafts();
 }
 
 /* ---------- Events ---------- */
@@ -3720,6 +4363,15 @@ function bind() {
   });
   $('#panel').addEventListener('click', async e => {
     const t = e.target;
+    // the warehouse
+    const whb = t.closest('button[data-wh]');
+    if (whb) { const k = whb.dataset.wh; if (S.whSel === k) { select(-1); return; } whSelect(k, true); showStage(); return; }
+    const wha = t.closest('[data-wh-add]');
+    if (wha) { e.preventDefault(); const d = $('#whAdd'); d.open = true; fillWhForm(wha.dataset.whAdd || undefined); $('#whSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => $('#wfQty').focus({ preventScroll: true }), 350); return; }
+    if (t.closest('button[data-wh-copy]')) { const ok = await copyText(whCopyText()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
+    if (t.closest('button[data-wh-tsv]')) { const ok = await copyText(whDraftTsv().join('\n')); toast(ok ? L('Copied. In the register, click column A of the first empty row of the Movements sheet and paste.', 'تم النسخ. في السجل اضغط العمود A في أول صف فارغ من ورقة Movements والصق.') : T_NOCOPY()); return; }
+    if (t.closest('button[data-wh-msg]')) { const ok = await copyText(whDraftMsg()); toast(ok ? T_COPIED() : T_NOCOPY()); return; }
+    if (t.closest('button[data-wh-clear]')) { WH_DRAFTS = []; saveWhDrafts(); whRefresh(); paint(); renderModeBody(); renderWhDrafts(); renderCard(); toast(L('Lines cleared from this device.', 'مُسحت الأسطر من هذا الجهاز.')); return; }
     const open = t.closest('[data-open]');
     if (open) { e.preventDefault(); const d = document.getElementById(open.dataset.open); setPanelTab(tabOf(d) || S.ptab); d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     const pb = t.closest('button[data-pb]');
@@ -3786,13 +4438,21 @@ function bind() {
   $('#tPlan').addEventListener('change', e => { fitView(e.target.checked ? 'top' : '3d'); });
   $('#card').addEventListener('click', e => {
     if (e.target.closest('[data-close]')) { select(-1); return; }
+    const wl = e.target.closest('[data-wh-link]'); if (wl) { whToggleLink(wl.dataset.whLink); return; }
+    const wa = e.target.closest('[data-wh-add]'); if (wa) { const d = $('#whAdd'); d.open = true; fillWhForm(wa.dataset.whAdd); setPanelTab('sum'); $('#whSec').scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => $('#wfQty').focus({ preventScroll: true }), 350); return; }
+    const wi = e.target.closest('[data-wh]'); if (wi) { whSelect(wi.dataset.wh, true); return; }
     const ms = e.target.closest('[data-mepsys]'); if (ms) { const v = +ms.dataset.mepsys; S.mepSys = S.mepSys === v ? null : v; S.mepCol = null; paint(); renderCard(); renderCoordSec(); return; }
     const cl = e.target.closest('[data-copy-svline]'); if (cl) { copyText(cl.dataset.copySvline).then(ok => toast(ok ? L('Line copied. Paste it at the end of sleeves.csv.', 'نُسخ السطر. الصقه في نهاية sleeves.csv.') : T_NOCOPY())); return; }
     const iso = e.target.closest('[data-isolate]'); if (iso) { const k = iso.dataset.isolate; focusItems([k], itemLabel(WORK[k]), { item: k }); return; }
     const up = e.target.closest('[data-update]'); if (up) { openSiteForm(up.dataset.update); return; }
     if (e.target.closest('[data-clear]')) { clearFocus(); }
   });
-  $('#bFit').addEventListener('click', () => { clearFocus(); select(-1); $('#tPlan').checked = false; fitView('3d'); });
+  $('#bFit').addEventListener('click', () => { clearFocus(); select(-1); $('#tPlan').checked = false; if (storeOn()) { S.whLink = null; paint(); renderStamp(); whFly(null); } else fitView('3d'); });
+  $('#whTags').addEventListener('click', e => { const b = e.target.closest('button[data-whk]'); if (b) { if (S.whSel === b.dataset.whk) select(-1); else whSelect(b.dataset.whk); } });
+  $('#whForm').addEventListener('submit', e => { e.preventDefault(); addWhDraft(); });
+  $('#whAdd').addEventListener('toggle', () => { if ($('#whAdd').open) { fillWhForm(); if (!$('#wfBy').value) try { $('#wfBy').value = localStorage.getItem('fur4d.wh.by') || ''; } catch (x) { /* storage blocked */ } } });
+  $('#wfItem').addEventListener('change', whFormUnit); $('#wfType').addEventListener('change', whFormUnit);
+  $('#modeBody').addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details[data-whg]')) { if (d.open) WH_OPEN.add(d.dataset.whg); else WH_OPEN.delete(d.dataset.whg); } }, true); // warehouse: keep opened groups open
   $('#bExport').addEventListener('click', openExport);
   for (const d of document.querySelectorAll('dialog')) d.addEventListener('click', e => {
     if (e.target === d || e.target.closest('[data-close-dlg]')) { d.close(); return; } // a click on the dark backdrop closes it too
@@ -3825,7 +4485,7 @@ function bind() {
     if (guideStep >= 0 && e.key === 'Escape') { closeGuide(); return; }
     if (e.key === 'Escape' && !$('#moreMenu').hidden) { closeMore(); $('#bMore').focus({ preventScroll: true }); return; }
     if (document.querySelector('dialog[open]')) return; // Escape closes the open card by itself
-    if (e.key === 'Escape') { if (S.sel >= 0 || S.selSleeve >= 0) select(-1); else if (S.focus || S.hl || S.legendFilter) clearFocus(); }
+    if (e.key === 'Escape') { if (S.sel >= 0 || S.selSleeve >= 0 || S.whSel) select(-1); else if (S.whLink) whToggleLink(S.whLink); else if (S.focus || S.hl || S.legendFilter) clearFocus(); }
     if (S.mode === 'time' && !e.target.closest('input,textarea')) {
       if (e.key === 'ArrowRight') { play(false); setT(S.t + DAY); }
       if (e.key === 'ArrowLeft') { play(false); setT(S.t - DAY); }
@@ -3959,7 +4619,8 @@ function placeGuide() {
 
 /* ---------- Live refresh ---------- */
 async function refresh(asked = false) {
-  const [r, site, docs, sreg] = await Promise.all([loadLive(), loadSiteFile(), loadDocsFile(), loadSleeveReg()]);
+  const [r, site, docs, sreg, wh] = await Promise.all([loadLive(), loadSiteFile(), loadDocsFile(), loadSleeveReg(), loadWarehouse()]);
+  if (wh && JSON.stringify(wh) !== JSON.stringify(WH)) { WH = wh; whRefresh(); if (storeOn()) { paint(); renderModeBody(); renderCard(); } renderViewBar(); }
   const siteChanged = site.text !== SITEINFO.text || docs.text !== DOCS.text || sreg.text !== SLV.text;
   DOCS = docs; Object.assign(SLV, sreg); parseSleeveReg();
   let next = null;
@@ -3990,14 +4651,16 @@ async function main() {
   const T = { t0: performance.now() }; window.__4d.t0 = T.t0;
   const step = (f, text) => { bar.style.width = Math.round(f * 100) + '%'; if (text) lab.textContent = text; };
   try {
-    const [model, data, site, docs, sleeves, sreg] = await Promise.all([
+    const [model, data, site, docs, sleeves, sreg, wh] = await Promise.all([
       loadModel(f => step(f * 0.85, `${L('Loading the structure…', 'جارٍ تحميل الهيكل…')} ${Math.round(f * 100)}%`)).then(m => { T.model = performance.now(); return m; }),
       loadData().then(d => { T.data = performance.now(); return d; }),
       loadSiteFile(),
       loadDocsFile(),
       loadSleeves(),
       loadSleeveReg(),
+      loadWarehouse(),
     ]);
+    if (wh) { WH = wh; WH_DRAFTS = loadWhDrafts(); WHF = whFigures(); }
     M = model; DATA = data; SITE = site.updates; SITEINFO = site; DOCS = docs; DRAFTS = loadDrafts();
     prepSweep(); prepCost();
     Object.assign(SLV, sleeves, sreg); placeSleeves(); parseSleeveReg();
@@ -4010,6 +4673,7 @@ async function main() {
     bind(); renderMapping(); renderFoot(); renderAll();
     setPanelTab('sum', { keepScroll: true });
     if (cam) moveCamera(new THREE.Vector3(cam[0], cam[1], cam[2]), new THREE.Vector3(cam[3], cam[4], cam[5]), false);
+    else if (storeOn()) whFly(S.whSel && !S.whSel.startsWith('g:') && !S.whLink ? S.whSel : null);
     else if (pinsOn() && S.pins?.length && /[#&](view|focus)=/.test(location.hash)) flyToElements(S.pins.flatMap(o => o.w.els)); // a shared view; the plain link shows the whole building
     msg.hidden = true; T.ready = performance.now();
     window.__4d.timing = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, Math.round(v - T.t0)]));
@@ -4034,6 +4698,6 @@ $('#top').addEventListener('click', e => {
   if (t.closest('#bTheme')) { setTheme(THEME === 'dark' ? 'light' : 'dark'); return; }
   if (t.closest('#bRefresh')) refreshNow();
 });
-window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, curView, setView, problemList, plannerList, reminderList, costFig };
+window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, curView, setView, problemList, plannerList, reminderList, costFig, get WH() { return WH; }, get WHF() { return WHF; }, get whYard() { return whYard; }, whSelect, whUnits, whFly };
 applyLang();
 main();

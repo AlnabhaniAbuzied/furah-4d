@@ -29,7 +29,8 @@
   --built:#2f8f5b;--form:#e3b23c;--rebar:#e8772e;--cast:#c4552b;--next:#2f6fdc;--late:#d64545;
   --ghost:light-dark(#aeb3b8,#5a636b);--focus:#2f6fdc;--before:light-dark(#c4c9cd,#525b63);
   --wk1:light-dark(#1757ac,#84b9f3);--wk2:#2f7fe0;--wk3:light-dark(#6aabf1,#1757ac);
-  --concrete:light-dark(#c9c7c1,#9b9993)}
+  --concrete:light-dark(#c9c7c1,#9b9993);
+  --wh-site:#9b5532;--wh-dlv:light-dark(#dcbba8,#6a4330);--wh-due:var(--ink);--wh-used:light-dark(#6e6e6e,#8f8f8f)}
 :root[data-theme=light]{color-scheme:light}
 :root[lang=ar]{--mono:"JetBrains Mono","IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -682,6 +683,72 @@ pre.csv{text-align:left}
   #print img.sheet{width:100%;border:0;border-radius:0;display:block}
   #print.how h1{font-size:16pt}
 }
+/* Warehouse (v17) */
+#whTags{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
+#whTags button{position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;align-items:flex-start;max-width:190px;padding:3px 7px 4px;border:1px solid var(--line);border-radius:2px;background:color-mix(in srgb,var(--raise) 92%,transparent);color:var(--ink);font:500 11.5px/1.25 var(--sans);text-align:start;cursor:pointer;white-space:nowrap;backdrop-filter:blur(4px);box-shadow:0 2px 8px rgb(0 0 0 / .14)}
+#whTags button::after{content:'';position:absolute;left:var(--lx,50%);top:100%;width:1px;height:var(--lead,6px);background:var(--mute);pointer-events:none}
+#whTags button.under::after{top:auto;bottom:100%}
+#whTags button b{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#whTags button small{font:400 10.5px/1.25 var(--mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#whTags button.grp{border-color:var(--edge);max-width:300px}
+#whTags button.grp b{text-transform:uppercase;letter-spacing:.06em;font-size:10.5px}
+#whTags button:hover{border-color:var(--ink)}
+#whTags button[aria-pressed=true]{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus),0 2px 8px rgb(0 0 0 / .14)}
+#whTags button:focus-visible{outline:2px solid var(--focus)}
+[dir=rtl] #whTags button b,[dir=rtl] #whTags button.grp b{letter-spacing:0;text-transform:none}
+.stage.store .floors{display:none}
+.whfig{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin:2px 0 10px;background:var(--line);border:1px solid var(--line)}
+.whfig > div{background:var(--panel);padding:8px 10px}
+.whfig .kl{display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.whfig b{display:block;font-size:16px;margin-top:2px;font-weight:600}
+.whfig .k{display:block;font-size:11.5px;color:var(--mute);margin-top:1px;line-height:1.35}
+[dir=rtl] .whfig .kl{letter-spacing:0;font-size:12px}
+.whnote{font-size:12.5px;line-height:1.5;margin:0 0 10px;padding:8px 10px;background:var(--chip);border:1px solid var(--line);border-radius:2px;color:var(--ink)}
+.whnote.warn{border-color:var(--accent-edge)}
+.whbar{display:flex;height:7px;margin-top:5px;background:var(--chip);border-radius:2px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--line)}
+details.cfl > summary .whbar{grid-column:1/-1}
+.whbar i{display:block;height:100%;flex:none}
+.whbar i.used,.whkey i.used{background:var(--wh-used)}
+.whbar i.dmg,.whkey i.dmg{background:var(--late)}
+.whbar i.site,.whkey i.site{background:var(--c,var(--wh-site))}
+.whbar i.dlv,.whkey i.dlv{background:repeating-linear-gradient(135deg,var(--c,var(--wh-site)) 0 3px,color-mix(in srgb,var(--c,var(--wh-site)) 30%,transparent) 3px 6px)}
+.whbar i.due{box-shadow:inset 0 0 0 1.5px var(--ink);background:repeating-linear-gradient(90deg,transparent 0 4px,var(--chip) 4px 7px)}
+.whbar i.unk{box-shadow:inset 0 0 0 1.5px var(--ghost);background:repeating-linear-gradient(90deg,transparent 0 3px,var(--chip) 3px 6px)}
+.whkey{display:flex;flex-wrap:wrap;gap:4px 12px;margin:0 0 8px;font-size:11.5px;color:var(--mute)}
+.whkey span{display:inline-flex;align-items:center;gap:5px}
+.whkey i{display:inline-block;width:14px;height:8px;border-radius:1px;box-sizing:border-box}
+.whkey i.due{border:1.5px dashed var(--ink)}
+.whkey i.unk{border:1.5px dashed var(--ghost);background:color-mix(in srgb,var(--wh-site) 18%,transparent)}
+.list.whitems{margin:0 0 4px;padding:0;list-style:none}
+.list.whitems li button{grid-template-columns:auto minmax(0,1fr) auto;padding:8px 6px}
+.list.whitems .dot{border-radius:2px;margin-top:4px}
+.list.whitems .t{font-size:13px;line-height:1.35}
+.list.whitems .t .k{display:block;font-size:11.5px;color:var(--mute);font-weight:400;margin-top:2px}
+.list.whitems .v{display:flex;flex-direction:column;align-items:flex-end;text-align:end;font-size:12.5px;line-height:1.35}
+.list.whitems .v .k{font-size:11px;color:var(--faint)}
+ul.whmv{list-style:none;margin:0;padding:0;font-size:12.5px}
+ul.whmv li{display:grid;grid-template-columns:58px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+ul.whmv .d{color:var(--mute);font-size:12px}
+ul.whmv .k{display:block;color:var(--mute);font-size:11.5px}
+.card .cfig.whc{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card .cfig.whc b{font-size:14px}
+.card .st i.ghost{background:repeating-linear-gradient(45deg,transparent 0 3px,var(--ghost) 3px 4px);box-shadow:inset 0 0 0 1px var(--ghost)}
+.card .st.wh{display:flex;align-items:flex-start;flex-wrap:nowrap;font-weight:500;line-height:1.4}
+.card .st.wh i{flex:none;margin-top:4px}
+.stamp .k i.whdue{background:transparent!important;box-shadow:none;border:1.5px dashed var(--ink);box-sizing:border-box}
+.stamp .k i.whdlv{background:repeating-linear-gradient(135deg,var(--wh-site) 0 2px,color-mix(in srgb,var(--wh-site) 30%,transparent) 2px 4px)!important}
+.stamp .k i.whunk{background:color-mix(in srgb,var(--wh-site) 18%,transparent)!important;box-shadow:none;border:1.5px dashed var(--ghost);box-sizing:border-box}
+.legend .sw.whdue{background:transparent!important;border:1.5px dashed var(--ink);box-sizing:border-box}
+.legend .sw.whunk{background:color-mix(in srgb,var(--wh-site) 18%,transparent)!important;border:1.5px dashed var(--ghost);box-sizing:border-box}
+.legend .sw.whdlv{background:repeating-linear-gradient(135deg,var(--wh-site) 0 2px,color-mix(in srgb,var(--wh-site) 30%,transparent) 2px 4px)!important}
+#whSec .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:760px){
+  #whTags button{max-width:150px;padding:2px 6px 3px;font-size:11px}
+  #whTags button.grp{max-width:240px}
+  #whTags button small{display:none}
+  #whTags button[aria-pressed=true] small,#whTags button.grp small{display:block}
+  .card .cfig.whc{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
 @media (pointer:coarse){ /* touch screens: room for a finger on the small controls */
   details.pbd > summary,details.more > summary,.ptab > details > summary{padding-block:9px}
@@ -726,6 +793,20 @@ pre.csv{text-align:left}
       <div class="banner" id="banner" hidden></div>
       <section class="sec pbs" id="probSec" aria-label="Problems" data-ar-aria-label="المشكلات"></section>
       <section class="sec" id="modeBody"></section>
+      <section class="sec" id="whSec" hidden aria-label="Record a movement" data-ar-aria-label="تسجيل حركة">
+        <details id="whAdd" class="add"><summary data-ar="تسجيل استلام أو استخدام أو تالف أو جرد">Record a delivery, use, damage or count</summary>
+          <form id="whForm" autocomplete="off">
+            <div class="two"><label class="fld"><span data-ar="ماذا حدث">What happened</span><select id="wfType" required></select></label><label class="fld"><span data-ar="التاريخ">Date</span><input id="wfDate" type="date" required></label></div>
+            <label class="fld"><span data-ar="الصنف">Item</span><select id="wfItem" required></select></label>
+            <div class="two"><label class="fld"><span id="wfQtyLab">Quantity</span><input id="wfQty" type="number" min="0" step="any" inputmode="decimal" required></label><label class="fld"><span data-ar="رقم إشعار التسليم أو المرجع">Delivery note or reference</span><input id="wfRef" type="text" dir="auto" placeholder="e.g. DN 1234" data-ar-placeholder="مثلاً DN 1234"></label></div>
+            <label class="fld"><span data-ar="أين (الصبة أو الدور) أو السبب">Where (pour, floor) or why</span><input id="wfWhere" type="text" dir="auto" placeholder="e.g. 1st floor slab" data-ar-placeholder="مثلاً بلاطة الدور الأول"></label>
+            <div class="two"><label class="fld"><span data-ar="الاسم">Your name</span><input id="wfBy" type="text" autocomplete="name" dir="auto"></label><label class="fld"><span data-ar="ملاحظة">Note</span><input id="wfNote" type="text" dir="auto"></label></div>
+            <div class="acts-row"><button class="btn pri" type="submit" data-ar="أضفه إلى المستودع">Add to the store</button></div>
+          </form>
+          <p class="hint" data-ar="يدخل كل سطر إلى المستودع على هذا الجهاز فوراً. انسخ الأسطر والصقها في أول صف فارغ من ورقة Movements في السجل (العمود A)، أو أرسلها كرسالة.">Each line goes into the store on this device at once. Copy the lines and paste them at the first empty row of the Movements sheet in the register (column A), or send them as a message.</p>
+        </details>
+        <div id="whDraftOut"></div>
+      </section>
       <section class="sec" id="sleeveSec" hidden aria-label="MEP sleeves" data-ar-aria-label="جلب الأعمال الكهروميكانيكية"></section>
     </div>
     <div class="ptab" id="pp-prog" role="tabpanel" aria-labelledby="pt-prog" hidden>
@@ -787,6 +868,7 @@ pre.csv{text-align:left}
       </div>
       <div class="menu" id="moreMenu" role="menu" aria-label="More views" data-ar-aria-label="عروض أخرى" hidden>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="cost"><b data-ar="التكلفة (5D)">Cost (5D)</b><small data-ar="المكتسب والمخطط، الأسابيع الثلاثة القادمة، كل دور">Earned and planned, next 3 weeks, by floor</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="store" hidden><b data-ar="المستودع">Warehouse</b><small data-ar="المواد المطلوبة والمستلمة والمستخدمة والمتبقية">Materials ordered, delivered, used and left</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="done"><b data-ar="الأسبوع الماضي">Last week</b><small data-ar="ما نُفّذ منذ تحديث البرنامج السابق">What was done since the previous programme update</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="sleeves"><b data-ar="جلب MEP">MEP sleeves</b><small data-ar="الجلب المطلوب تركيبها قبل كل صبة">Sleeves to fix before each pour</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="pva"><b data-ar="المخطط والفعلي">Plan vs actual</b><small data-ar="ما هو خلف الخطة">What is behind the plan</small></button>
@@ -799,6 +881,7 @@ pre.csv{text-align:left}
     <canvas id="c" aria-label="3D structural model" data-ar-aria-label="النموذج الإنشائي ثلاثي الأبعاد"></canvas>
     <div id="tags" aria-hidden="true"></div>
     <div id="callouts" hidden></div>
+    <div id="whTags" aria-label="Warehouse labels" data-ar-aria-label="تسميات المستودع"></div>
     <div class="stamp" id="stamp"></div>
     <div class="floors" id="floors" role="group" aria-label="Floors" data-ar-aria-label="الأدوار"></div>
     <div class="toast" id="toast" role="status"></div>
