@@ -355,8 +355,16 @@ body.presenting .panel,body.presenting .card,body.presenting .tools,body.present
 .present .nav .dots i.on{background:var(--ink)}
 /* photo viewer */
 .lb{position:fixed;inset:0;z-index:40;background:rgb(0 0 0 / .9);display:grid;grid-template-rows:minmax(0,1fr) auto;color:#fff}
-.lb figure{margin:0;display:grid;place-items:center;padding:56px 64px 12px;min-height:0}
-.lb img{max-width:100%;max-height:100%;object-fit:contain;display:block;border-radius:2px}
+/* the large picture: the whole of it fits the window; it zooms (buttons, the wheel, a pinch, a double tap) and moves by dragging (app.js lbLayout) */
+.lb figure{margin:0;position:relative;overflow:hidden;padding:56px 64px 12px;min-height:0;touch-action:none;user-select:none;-webkit-user-select:none}
+.lb img{position:absolute;left:0;top:0;max-width:none;max-height:none;transform-origin:0 0;display:block;border-radius:2px;-webkit-user-drag:none;cursor:zoom-in;visibility:hidden}
+.lb img.on{visibility:visible}
+.lb figure.zoomed img{cursor:grab;border-radius:0}
+.lb figure.drag img{cursor:grabbing}
+.lb .zm{position:absolute;top:12px;inset-inline-start:12px;display:flex;gap:6px}
+.lb .zm button{position:static;display:grid;place-items:center}
+.lb .zm button:disabled{opacity:.38;cursor:default}
+.lb .zm button:disabled:hover{background:rgb(0 0 0 / .35)}
 .lb .cap{padding:10px 20px 18px;text-align:center;font-size:14px;line-height:1.5}
 .lb .cap small{display:block;color:#bdbdbd;font:500 12px var(--mono);margin-top:2px}
 .lb button{position:absolute;border:1px solid rgb(255 255 255 / .6);background:rgb(0 0 0 / .35);color:#fff;border-radius:2px;width:44px;height:44px;cursor:pointer;font-size:22px;line-height:1}
@@ -1171,8 +1179,9 @@ body.final .stamp .frow{margin-top:2px}
   <div class="pano-ft"><div class="pano-mapb" id="panoMapB" hidden><svg id="panoMap" viewBox="0 0 100 110" aria-hidden="true"></svg></div><div class="pano-bt"><button type="button" id="panoPics" hidden></button><button type="button" id="panoGyro" aria-pressed="false" hidden></button><button type="button" class="z" id="panoOut" aria-label="Zoom out">−</button><button type="button" class="z" id="panoIn" aria-label="Zoom in">+</button></div></div>
 </div>
 <div class="lb" id="lb" hidden role="dialog" aria-modal="true">
-  <figure><img id="lbImg" alt=""></figure>
+  <figure id="lbStage"><img id="lbImg" alt="" draggable="false"></figure>
   <div class="cap" id="lbCap"></div>
+  <div class="zm" id="lbZoom"><button type="button" id="lbOut" aria-label="Zoom out">−</button><button type="button" id="lbFit" aria-label="Whole picture"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 7.5V3h4.5M12.5 3H17v4.5M17 12.5V17h-4.5M7.5 17H3v-4.5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button><button type="button" id="lbIn" aria-label="Zoom in">+</button></div>
   <button type="button" class="x" id="lbX" aria-label="Close">×</button>
   <button type="button" class="pv" id="lbPrev" aria-label="Previous">‹</button>
   <button type="button" class="nx2" id="lbNext" aria-label="Next">›</button>

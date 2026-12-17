@@ -2382,14 +2382,107 @@ function openList(list, i) {
 }
 const openPhotos = (k, i) => openList(photosOf(k), i);
 function showPhoto() {
-  const p = LB.list[LB.i];
-  $('#lbImg').src = p.file; $('#lbImg').alt = p.render ? renderName(p) : photoCap(p);
+  const p = LB.list[LB.i], img = $('#lbImg');
+  if (img.getAttribute('src') !== p.file) { img.classList.remove('on'); img.src = p.file; } else lbLayout(true); // a new picture shows once it has loaded, whole (lbLayout)
+  img.alt = p.render ? renderName(p) : photoCap(p);
   $('#lbCap').innerHTML = p.render
     ? `${esc(renderName(p))}<small>${esc(L('From the design, not a photo', 'من التصميم، وليست صورة من الموقع'))} · ${LB.i + 1}/${LB.list.length}</small>`
     : `${esc(photoCap(p))}<small>${esc(msName(MSK[p.milestone]))} · ${esc(fmtD(p.t, true))} · ${LB.i + 1}/${LB.list.length}${p.edited ? ` · ${esc(L('edited for presentation', 'مُعدّلة للعرض'))}` : ''}</small>`;
   $('#lbPrev').hidden = $('#lbNext').hidden = LB.list.length < 2;
 }
-function closePhotos() { LB = null; $('#lb').hidden = true; $('#lbImg').removeAttribute('src'); if (backPic) { backPic = false; history.back(); } }
+function closePhotos() { LB = null; LZ.z = 1; LZ.ptrs.clear(); LZ.pinch = LZ.pan = LZ.tap = null; $('#lb').hidden = true; $('#lbStage').classList.remove('zoomed', 'drag'); $('#lbImg').classList.remove('on'); $('#lbImg').removeAttribute('src'); if (backPic) { backPic = false; history.back(); } }
+// The large picture (Nabhani, 17 Dec 2026: "it does not show the full images, just part of it ... also i want to zoom in
+// and out"): it opens whole, fitted to the space between the buttons; the + and - buttons, the mouse wheel, a pinch or a
+// double tap zoom it (on a computer a click zooms in there, another click shows it whole again); once it is larger than
+// the space, a drag moves it. lbLayout fits it, lbZoom zooms about a point, lbClamp keeps it on the screen.
+const LZ = { z: 1, x: 0, y: 0, fit: 1, w: 0, h: 0, ptrs: new Map(), pinch: null, pan: null, moved: false, tap: null, noClick: false };
+const lbMax = () => Math.max(2, Math.min(6, 2.5 / Math.max(LZ.fit, 0.05))); // up to 2.5 picture pixels a screen pixel, and at least twice the whole picture
+function lbBox() { // the stage, and the space inside its padding where the whole picture fits
+  const f = $('#lbStage'), cs = getComputedStyle(f), W = f.clientWidth, H = f.clientHeight;
+  const l = parseFloat(cs.paddingLeft) || 0, r = parseFloat(cs.paddingRight) || 0, t = parseFloat(cs.paddingTop) || 0, b = parseFloat(cs.paddingBottom) || 0;
+  return { W, H, l, t, w: Math.max(1, W - l - r), h: Math.max(1, H - t - b) };
+}
+const lbAt = e => { const r = $('#lbStage').getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const lbHit = p => { const s = LZ.fit * LZ.z; return p[0] >= LZ.x && p[0] <= LZ.x + LZ.w * s && p[1] >= LZ.y && p[1] <= LZ.y + LZ.h * s; };
+function lbClamp(B) { // smaller than the space: centred in it; larger: no empty band on a side it could fill
+  const s = LZ.fit * LZ.z, dw = LZ.w * s, dh = LZ.h * s;
+  LZ.x = dw <= B.w ? B.l + (B.w - dw) / 2 : clamp(LZ.x, Math.min(0, B.W - dw), Math.max(0, B.W - dw));
+  LZ.y = dh <= B.h ? B.t + (B.h - dh) / 2 : clamp(LZ.y, Math.min(0, B.H - dh), Math.max(0, B.H - dh));
+}
+function lbApply() {
+  const img = $('#lbImg'), s = LZ.fit * LZ.z;
+  img.style.width = `${LZ.w * s}px`; img.style.height = `${LZ.h * s}px`; img.style.transform = `translate(${LZ.x}px,${LZ.y}px)`;
+  $('#lbStage').classList.toggle('zoomed', LZ.z > 1.001);
+  $('#lbOut').disabled = $('#lbFit').disabled = LZ.z <= 1.001; $('#lbIn').disabled = LZ.z >= lbMax() - 0.001;
+}
+function lbLayout(reset) { // a new picture (reset) or a new window size: the whole picture fits; a zoomed one keeps its zoom
+  const img = $('#lbImg'); if (!LB || !img.naturalWidth) return;
+  const B = lbBox(); LZ.w = img.naturalWidth; LZ.h = img.naturalHeight; LZ.fit = Math.min(B.w / LZ.w, B.h / LZ.h);
+  LZ.z = reset ? 1 : clamp(LZ.z, 1, lbMax());
+  lbClamp(B); lbApply(); img.classList.add('on');
+}
+function lbZoom(z, px, py) { // to zoom z (1: the whole picture), keeping the point (px, py) of the stage where it is (default: the middle)
+  if (!LB || !LZ.w) return;
+  const B = lbBox(); if (px == null) { px = B.l + B.w / 2; py = B.t + B.h / 2; }
+  const z1 = clamp(z, 1, lbMax()), k = z1 / LZ.z;
+  LZ.x = px - (px - LZ.x) * k; LZ.y = py - (py - LZ.y) * k; LZ.z = z1; lbClamp(B); lbApply();
+}
+function setupLightbox() {
+  const st = $('#lbStage'), img = $('#lbImg');
+  img.addEventListener('load', () => lbLayout(true));
+  st.addEventListener('wheel', e => {
+    if (!LB) return; e.preventDefault();
+    const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1), p = lbAt(e);
+    lbZoom(LZ.z * Math.exp(-clamp(d, -240, 240) * 0.0022), p[0], p[1]);
+  }, { passive: false });
+  st.addEventListener('pointerdown', e => {
+    if (!LB || e.button > 0) return;
+    LZ.noClick = false; try { st.setPointerCapture(e.pointerId); } catch (_) { /* no capture */ }
+    LZ.ptrs.set(e.pointerId, lbAt(e)); LZ.moved = false;
+    if (LZ.ptrs.size === 2) { const [a, b] = [...LZ.ptrs.values()]; LZ.pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], z: LZ.z, x: LZ.x, y: LZ.y }; LZ.pan = null; }
+    else if (LZ.ptrs.size === 1) LZ.pan = { p: lbAt(e), x: LZ.x, y: LZ.y, type: e.pointerType };
+  });
+  st.addEventListener('pointermove', e => {
+    if (!LZ.ptrs.has(e.pointerId)) return;
+    const p = lbAt(e); LZ.ptrs.set(e.pointerId, p);
+    if (LZ.pinch && LZ.ptrs.size >= 2) { // two fingers: zoom about the point between them, and follow it
+      const [a, b] = [...LZ.ptrs.values()], P = LZ.pinch, d = Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const z = clamp(P.z * d / P.d, 1, lbMax()), k = z / P.z;
+      LZ.z = z; LZ.x = m[0] - (P.m[0] - P.x) * k; LZ.y = m[1] - (P.m[1] - P.y) * k; lbClamp(lbBox()); lbApply(); LZ.moved = true; return;
+    }
+    const P = LZ.pan; if (!P) return;
+    const dx = p[0] - P.p[0], dy = p[1] - P.p[1];
+    if (!LZ.moved && Math.hypot(dx, dy) > 6) LZ.moved = true;
+    if (LZ.moved && LZ.z > 1.001) { LZ.x = P.x + dx; LZ.y = P.y + dy; lbClamp(lbBox()); lbApply(); st.classList.add('drag'); }
+  });
+  const up = e => {
+    if (!LZ.ptrs.has(e.pointerId)) return;
+    const p = lbAt(e); LZ.ptrs.delete(e.pointerId); st.classList.remove('drag');
+    if (LZ.pinch) { // the end of a pinch: a finger left on the picture moves it on
+      if (LZ.ptrs.size < 2) { LZ.pinch = null; LZ.noClick = true; const q = [...LZ.ptrs.values()][0]; LZ.pan = q ? { p: q, x: LZ.x, y: LZ.y, type: 'touch' } : null; LZ.moved = true; }
+      return;
+    }
+    const P = LZ.pan; LZ.pan = null;
+    if (!P || e.type === 'pointercancel' || !LB) return;
+    const dx = p[0] - P.p[0], dy = p[1] - P.p[1];
+    if (LZ.moved) { // a drag is not a click (the click on the space round the picture closes it)
+      LZ.noClick = true;
+      if (LZ.z <= 1.001 && P.type !== 'mouse') { // the whole picture on a phone: a swipe turns the pictures, a swipe down closes them
+        if (Math.abs(dx) > 44 && Math.abs(dx) > 1.5 * Math.abs(dy)) $((dx < 0) !== AR() ? '#lbNext' : '#lbPrev').click();
+        else if (dy > 90 && dy > 2 * Math.abs(dx)) closePhotos();
+      }
+      return;
+    }
+    if (!lbHit(p)) return;
+    if (P.type === 'mouse') { LZ.noClick = true; if (LZ.z > 1.001) lbZoom(1); else lbZoom(2.5, p[0], p[1]); return; }
+    const now = performance.now(), T = LZ.tap; // a double tap zooms in there, or shows the whole picture again
+    if (T && now - T.t < 320 && Math.hypot(p[0] - T.p[0], p[1] - T.p[1]) < 32) { LZ.tap = null; LZ.noClick = true; if (LZ.z > 1.001) lbZoom(1); else lbZoom(2.5, p[0], p[1]); }
+    else LZ.tap = { t: now, p };
+  };
+  st.addEventListener('pointerup', up); st.addEventListener('pointercancel', up);
+  $('#lbIn').onclick = () => lbZoom(LZ.z * 1.6); $('#lbOut').onclick = () => lbZoom(LZ.z / 1.6); $('#lbFit').onclick = () => lbZoom(1);
+  addEventListener('resize', () => { if (LB) lbLayout(false); });
+}
 
 /* ---------- a room all around: the design's 360° pictures ---------- */
 // A room's 360° picture from the design (renders.json: panos; private, the same way as the other pictures): the visitor
@@ -2709,7 +2802,7 @@ function applyLang() {
   $('#bLang').textContent = AR() ? 'English' : 'العربية'; $('#bLang').lang = AR() ? 'en' : 'ar';
   renderPresentBtn();
   $('#c').setAttribute('aria-label', L('3D model of the building and its site', 'نموذج ثلاثي الأبعاد للمبنى وموقعه'));
-  for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#panoX', 'Close the 360° view', 'إغلاق عرض 360°'], ['#panoIn', 'Zoom in', 'تكبير'], ['#panoOut', 'Zoom out', 'تصغير'], ['#tlR', 'Date', 'التاريخ'], ['#fR', 'From today to finished', 'من اليوم إلى الاكتمال']]) $(id).setAttribute('aria-label', L(en, ar));
+  for (const [id, en, ar] of [['#pPrev', 'Back', 'السابق'], ['#pNext', 'Next', 'التالي'], ['#lbX', 'Close', 'إغلاق'], ['#lbPrev', 'Previous', 'السابق'], ['#lbNext', 'Next', 'التالي'], ['#lbIn', 'Zoom in', 'تكبير'], ['#lbOut', 'Zoom out', 'تصغير'], ['#lbFit', 'Whole picture', 'الصورة كاملة'], ['#panoX', 'Close the 360° view', 'إغلاق عرض 360°'], ['#panoIn', 'Zoom in', 'تكبير'], ['#panoOut', 'Zoom out', 'تصغير'], ['#tlR', 'Date', 'التاريخ'], ['#fR', 'From today to finished', 'من اليوم إلى الاكتمال']]) $(id).setAttribute('aria-label', L(en, ar));
   if (FIN) renderFinalPlay();
   $('#bTheme').textContent = THEME === 'dark' ? L('Light', 'فاتح') : L('Dark', 'داكن');
   $('#bTheme2').textContent = THEME === 'dark' ? L('Switch to light', 'التحويل إلى الفاتح') : L('Switch to dark', 'التحويل إلى الداكن');
@@ -2776,23 +2869,19 @@ function bind() {
   $('#fR').addEventListener('input', e => { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); setReveal(+e.target.value / 1000); });
   $('#fPlay').onclick = () => { if (revealAnim) { cancelAnimationFrame(revealAnim); revealAnim = null; renderFinalPlay(); return; } animateReveal(S.reveal >= 0.999 ? 0 : S.reveal, 1, 4200 * (1 - (S.reveal >= 0.999 ? 0 : S.reveal))); };
   setupPano();
-  $('#lbX').onclick = closePhotos; $('#lb').addEventListener('click', e => { if (e.target.id === 'lb' || e.target.tagName === 'FIGURE') closePhotos(); });
+  $('#lbX').onclick = closePhotos; setupLightbox();
+  $('#lb').addEventListener('click', e => { // a click on the space round the whole picture closes it
+    if (LZ.noClick) { LZ.noClick = false; return; }
+    if (e.target.id === 'lb' || (e.target.closest('#lbStage') && LZ.z <= 1.001 && !lbHit(lbAt(e)))) closePhotos();
+  });
   $('#lbPrev').onclick = () => { LB.i = (LB.i - 1 + LB.list.length) % LB.list.length; showPhoto(); };
   $('#lbNext').onclick = () => { LB.i = (LB.i + 1) % LB.list.length; showPhoto(); };
   $('#inSkip').onclick = () => INTRO?.end();
-  let swipe = null; // on a phone the pictures turn with a swipe; a swipe down closes them
-  $('#lb').addEventListener('touchstart', e => { swipe = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
-  $('#lb').addEventListener('touchend', e => {
-    if (!swipe || !LB) return;
-    const dx = e.changedTouches[0].clientX - swipe.x, dy = e.changedTouches[0].clientY - swipe.y; swipe = null;
-    if (Math.abs(dx) > 44 && Math.abs(dx) > 1.5 * Math.abs(dy)) $((dx < 0) !== AR() ? '#lbNext' : '#lbPrev').click();
-    else if (dy > 90 && dy > 2 * Math.abs(dx)) closePhotos();
-  }, { passive: true });
   new IntersectionObserver(() => villaReveal(), { threshold: [0.5] }).observe($('#villaStage'));
   document.addEventListener('keydown', e => {
     if (INTRO) { if (e.key === 'Escape') INTRO.end(); return; }
     if (PICREP) { if (e.key === 'Escape') closePicReport(); return; }
-    if (LB) { if (e.key === 'Escape') closePhotos(); else if (e.key === 'ArrowLeft') $(AR() ? '#lbNext' : '#lbPrev').click(); else if (e.key === 'ArrowRight') $(AR() ? '#lbPrev' : '#lbNext').click(); return; }
+    if (LB) { if (e.key === 'Escape') closePhotos(); else if (e.key === '+' || e.key === '=') lbZoom(LZ.z * 1.6); else if (e.key === '-' || e.key === '_') lbZoom(LZ.z / 1.6); else if (e.key === '0') lbZoom(1); else if (e.key === 'ArrowLeft') $(AR() ? '#lbNext' : '#lbPrev').click(); else if (e.key === 'ArrowRight') $(AR() ? '#lbPrev' : '#lbNext').click(); return; }
     if (PV) { panoKey(e); return; }
     if (S.present >= 0) {
       if (e.key === 'Escape') exitPresent();
