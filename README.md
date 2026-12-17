@@ -4,7 +4,12 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
-## v17, 16 Dec 2026: the virtual warehouse
+## v18, 17 Dec 2026: two warehouses, the site warehouse and the virtual warehouse
+
+- **Virtual warehouse** (new, under **More views**): the steel the building takes, from the 3D rebar shop drawing model `25008-AHB-ZZZ-XXX-SD-STR-00` (IFC STR-02, 11 Nov 2026: 39,770 bars, 122.4 t net), against the plan dashboard. Every bar is drawn in 3D in the colour of its element: **fixed** by the plan (green), to fix in the **next 3 weeks** (blue), or **later** (grey). The side panel gives the steel by diameter (building, fixed, next 3 weeks, later) against the orders (delivered and still to come), the diameters the orders do not cover, and the work items that need steel in the next 3 weeks. Tap a diameter to see only its bars; tap an element for its steel, its steel fixing activity and its bars by partition and shape. It reads `rebar.json` (the sets, linked to the elements of `model.json`) and `rebar.bin` (the bars' centre lines, loaded when the view first opens). Without `rebar.json` the view stays hidden and the site warehouse works as in v17.
+- An element's steel counts as fixed as the plan's steel fixing activity for its work item sweeps across it, the same way the concrete fills in; where a work item has no steel fixing activity, its pour is used. Weights are the bar bending schedules' net weights: cutting waste comes on top.
+- **Site warehouse** (v17's **Warehouse**, renamed): the store on site. For steel, what the plan has fixed (from the rebar model) has left the yard until a stock count says otherwise, so the yard shows the steel that should be there: blue bundles are the yard's steel that the next 3 weeks need, a red outline is what the next 3 weeks need that is not in the yard yet. A table gives each diameter in the yard, the next 3 weeks, what is still to come and what is left after 3 weeks. Drainage pipes and fittings and the earthing materials (delivered with no purchase order in the register) are on a pipe rack, in bins on shelves and on pallets beside the steel yard. The side panel lists the 23 delivery notes, with the handwritten ones to confirm.
+
 
 - **Warehouse**, under **More views**, shows everything ordered for the site as stacks in a 3D site store beside the building: the steel in rows by diameter (bundles of 2 t), the waterstop rolls on pallets, the electrical materials on shelves in a 20 ft container, and the signboard. It reads `warehouse.json`, made from the Excel register (see **Virtual warehouse** below). Without that file the view stays hidden.
 - **What the stacks show.** Solid: delivered (not counted on site yet). Dashed outline: still to come on the order. Faint: ordered, with no delivery note yet. Red: damaged. Used material leaves the store. On 16 Dec 2026 the store holds the 6 purchase orders (18 items, 22 lines) and procurement's remaining quantity of steel; the delivery notes come later from the site team.
@@ -192,9 +197,11 @@ date,sleeve,status,by,note
 - Lines starting with `#` are ignored. Mistakes are listed under the sleeves list and in Problems.
 - The 9 rectangular openings in the model are not included yet.
 
-## Virtual warehouse
+## Site warehouse and virtual warehouse
 
-**Warehouse**, under **More views**, reads `warehouse.json`. The master is the Excel register `Virtual warehouse register.xlsx` in Nabhani's project folder (Desktop\4D\Virtual warehouse): sheets **Items** (one code per material), **Purchase orders** (one line per PO line), **Movements** (one line per delivery, use, damage, return, stock count or procurement balance) and **Stock** (worked out, do not type in it). After the register changes, `build_warehouse.py` (in the Tools folder beside it) makes `warehouse.json` again; `--no-prices` leaves out rates, amounts and suppliers, which is how the file here is made. A stock count every two weeks is enough to show what was used: what was delivered and is neither on site nor damaged counts as used. Procurement's remaining quantity counts as at the start of its date.
+**Site warehouse**, under **More views**, reads `warehouse.json`. The master is the Excel register `Virtual warehouse register.xlsx` in Nabhani's project folder (Desktop\4D\Virtual warehouse): sheets **Items** (one code per material), **Purchase orders** (one line per PO line), **Movements** (one line per delivery, use, damage, return, stock count or procurement balance) and **Stock** (worked out, do not type in it). After the register changes, `build_warehouse.py` (in the Tools folder beside it) makes `warehouse.json` again; `--no-prices` leaves out rates, amounts and suppliers, which is how the file here is made. A stock count every two weeks is enough to show what was used: what was delivered and is neither on site nor damaged counts as used. Procurement's remaining quantity counts as at the start of its date. Since v18 the steel used is what the plan has fixed (from `rebar.json`) until a stock count, and the delivery notes are listed from the register's **Delivery notes** sheet.
+
+**Virtual warehouse**, under **More views**, reads `rebar.json` and `rebar.bin`, made by `build_rebar.py` (in the same Tools folder) from an export of the rebar shop drawing model in Revit. Export again only when a new issue of the shop drawings comes.
 
 ## Coordination (structure and MEP)
 
@@ -243,6 +250,7 @@ The MEP comes from the Revit models through `mep.json`, made by a script run in 
 | `sleeves.json` | The round MEP sleeves read from the structural model: tag, size, pour and position |
 | `sleeves.csv` | The site register of sleeves provided, pending or not needed |
 | `mep.json` | The MEP models for the Coordination tab: centre lines, sizes and systems of pipes, fittings and fixtures, read from Revit |
-| `warehouse.json` | The virtual warehouse (since v17): items, purchase order lines and movements from the Excel register, without prices or suppliers |
+| `warehouse.json` | The site warehouse (since v17): items, purchase order lines, movements and delivery notes from the Excel register, without prices or suppliers |
+| `rebar.json`, `rebar.bin` | The virtual warehouse (since v18): every rebar set of the shop drawing model with its element, diameter, number, weight, partition and shape; and the bars' centre lines |
 | `v8/`, `v9/`, `v10/` | Copies of versions 8 (29 Nov 2026), 9 and 10.1 (2 Dec 2026), kept as they were |
 | `v11/`, `v12/`, `v13/`, `v15/` | Copies of versions 11 (3 Dec 2026), 12, 13.2 (8 Dec 2026) and 15 (9 Dec 2026), each with its own data, kept as they were |
