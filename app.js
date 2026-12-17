@@ -4537,6 +4537,7 @@ function whBody() {
   const plan = steel.filter(f => f.plan).sort((a, b) => diaOf(a.it) - diaOf(b.it)), W3 = windows().three, t2 = q => whNum(q, 't');
   const dns = WH.dns || [], conf = d => /confirm/i.test(`${d.read || ''} ${d.note || ''}`), nConf = dns.filter(conf).length;
   const tiles = plan.length ? `<div class="whfig">
+    ${WH.prices && total ? `${fig(L('Purchase orders', 'أوامر الشراء'), mono(nPo), `${mono(fmtSAR(total, true))} ${L('excl. VAT', 'بدون الضريبة')}`)}${fig(L('Steel ordered', 'الحديد المطلوب'), `${mono(whNum(sum(steel, f => f.ordered), 't'))} ${L('t', 'طن')}`, `${mono(whNum(sum(steel, f => f.toCome || 0), 't'))} ${L('t still to come', 'طن متبقٍ للتوريد')}`)}` : ''}
     ${fig(L('Steel in the yard', 'الحديد في الساحة'), `≈${mono(t2(sum(plan, f => f.inStore)))} ${L('t', 'طن')}`, `${mono(t2(sum(plan, f => f.delivered)))} ${L('t delivered', 'طن مستلم')} · ${mono(t2(sum(plan, f => f.used)))} ${L('t fixed by the plan', 'طن مركّب حسب الخطة')}`)}
     ${fig(L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), `${mono(t2(sum(plan, f => f.next)))} ${L('t', 'طن')}`, sum(plan, f => f.need) > 0.005 ? `${mono(t2(sum(plan, f => f.need)))} ${L('t not in the yard yet', 'طن ليست في الساحة بعد')}` : esc(L('the yard covers it', 'الساحة تكفيها')))}
     ${fig(L('Delivery notes', 'إشعارات التسليم'), mono(dns.length || notes), esc(nConf ? L(`${nConf} to confirm`, `${nConf} للتأكيد`) : L('in the register', 'في السجل')))}
