@@ -30,7 +30,7 @@
   --ghost:light-dark(#aeb3b8,#5a636b);--focus:#2f6fdc;--before:light-dark(#c4c9cd,#525b63);
   --wk1:light-dark(#1757ac,#84b9f3);--wk2:#2f7fe0;--wk3:light-dark(#6aabf1,#1757ac);
   --concrete:light-dark(#c9c7c1,#9b9993);
-  --wh-site:#9b5532;--wh-dlv:light-dark(#dcbba8,#6a4330);--wh-due:var(--ink);--wh-used:light-dark(#6e6e6e,#8f8f8f)}
+  --wh-site:#9b5532;--wh-dlv:light-dark(#dcbba8,#6a4330);--wh-due:var(--ink);--wh-used:light-dark(#6e6e6e,#8f8f8f);--rlater:light-dark(#a3a9ae,#59626a)}
 :root[data-theme=light]{color-scheme:light}
 :root[lang=ar]{--mono:"JetBrains Mono","IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -683,7 +683,7 @@ pre.csv{text-align:left}
   #print img.sheet{width:100%;border:0;border-radius:0;display:block}
   #print.how h1{font-size:16pt}
 }
-/* Warehouse (v17) */
+/* Site warehouse (v17; v18 adds the steel against the plan) */
 #whTags{position:absolute;inset:0;pointer-events:none;z-index:2;overflow:hidden}
 #whTags button{position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;align-items:flex-start;max-width:190px;padding:3px 7px 4px;border:1px solid var(--line);border-radius:2px;background:color-mix(in srgb,var(--raise) 92%,transparent);color:var(--ink);font:500 11.5px/1.25 var(--sans);text-align:start;cursor:pointer;white-space:nowrap;backdrop-filter:blur(4px);box-shadow:0 2px 8px rgb(0 0 0 / .14)}
 #whTags button::after{content:'';position:absolute;left:var(--lx,50%);top:100%;width:1px;height:var(--lead,6px);background:var(--mute);pointer-events:none}
@@ -691,6 +691,7 @@ pre.csv{text-align:left}
 #whTags button b{font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 #whTags button small{font:400 10.5px/1.25 var(--mono);color:var(--mute);overflow:hidden;text-overflow:ellipsis;max-width:100%}
 #whTags button.grp{border-color:var(--edge);max-width:300px}
+#whTags button small.nd{color:var(--late);font-weight:600}
 #whTags button.grp b{text-transform:uppercase;letter-spacing:.06em;font-size:10.5px}
 #whTags button:hover{border-color:var(--ink)}
 #whTags button[aria-pressed=true]{border-color:var(--focus);box-shadow:0 0 0 1px var(--focus),0 2px 8px rgb(0 0 0 / .14)}
@@ -740,6 +741,27 @@ ul.whmv .k{display:block;color:var(--mute);font-size:11.5px}
 .stamp .k i.whunk{background:color-mix(in srgb,var(--wh-site) 18%,transparent)!important;box-shadow:none;border:1.5px dashed var(--ghost);box-sizing:border-box}
 .legend .sw.whdue{background:transparent!important;border:1.5px dashed var(--ink);box-sizing:border-box}
 .legend .sw.whunk{background:color-mix(in srgb,var(--wh-site) 18%,transparent)!important;border:1.5px dashed var(--ghost);box-sizing:border-box}
+.whbar i.res,.whkey i.res{background:var(--next)}
+.whbar i.need{box-shadow:inset 0 0 0 1.5px var(--late);background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--late) 22%,transparent) 0 4px,var(--chip) 4px 7px)}
+.whkey i.need{border:1.5px dashed var(--late);background:color-mix(in srgb,var(--late) 18%,transparent)}
+.stamp .k i.whneed{background:color-mix(in srgb,var(--late) 18%,transparent)!important;box-shadow:none;border:1.5px dashed var(--late);box-sizing:border-box}
+.legend .sw.whneed{background:color-mix(in srgb,var(--late) 18%,transparent)!important;border:1.5px dashed var(--late);box-sizing:border-box}
+/* Virtual warehouse (v18) */
+.rbdia{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.rbdia button{font:500 12.5px var(--sans);padding:5px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:2px;cursor:pointer}
+.rbdia button:hover{border-color:var(--edge)}
+.rbdia button[aria-pressed=true]{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.rbdia button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+table.rbt{width:100%}
+table.rbt td.bad,table.rbm td.bad{color:var(--late);font-weight:700}
+table.rbt td.tight{color:var(--rebar);font-weight:700}
+table.rbt tr.on td{background:var(--chip)}
+table.rbt tr.dd td{font-weight:600}
+table.rbm{width:100%}
+table.rbm .id{display:block;font-size:11px;color:var(--mute)}
+button.lk{all:unset;cursor:pointer;font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--edge)}
+button.lk:hover{text-decoration-color:var(--ink)}
+button.lk:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .legend .sw.whdlv{background:repeating-linear-gradient(135deg,var(--wh-site) 0 2px,color-mix(in srgb,var(--wh-site) 30%,transparent) 2px 4px)!important}
 #whSec .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 @media (max-width:760px){
@@ -868,7 +890,8 @@ ul.whmv .k{display:block;color:var(--mute);font-size:11.5px}
       </div>
       <div class="menu" id="moreMenu" role="menu" aria-label="More views" data-ar-aria-label="عروض أخرى" hidden>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="cost"><b data-ar="التكلفة (5D)">Cost (5D)</b><small data-ar="المكتسب والمخطط، الأسابيع الثلاثة القادمة، كل دور">Earned and planned, next 3 weeks, by floor</small></button>
-        <button type="button" role="menuitemradio" aria-checked="false" data-view="store" hidden><b data-ar="المستودع">Warehouse</b><small data-ar="المواد المطلوبة والمستلمة والمستخدمة والمتبقية">Materials ordered, delivered, used and left</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="store" hidden><b data-ar="مستودع الموقع">Site warehouse</b><small data-ar="المواد المستلمة والمستخدمة والمتبقية في الموقع، مقابل الأسابيع الثلاثة القادمة">Materials delivered, used and left on site, against the next 3 weeks</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="virtual" hidden><b data-ar="المستودع الافتراضي">Virtual warehouse</b><small data-ar="حديد المبنى من نموذج الحديد ثلاثي الأبعاد: مركّب، والأسابيع الثلاثة القادمة، ولاحقاً">Steel in the building from the 3D rebar model: fixed, next 3 weeks, later</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="done"><b data-ar="الأسبوع الماضي">Last week</b><small data-ar="ما نُفّذ منذ تحديث البرنامج السابق">What was done since the previous programme update</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="sleeves"><b data-ar="جلب MEP">MEP sleeves</b><small data-ar="الجلب المطلوب تركيبها قبل كل صبة">Sleeves to fix before each pour</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="pva"><b data-ar="المخطط والفعلي">Plan vs actual</b><small data-ar="ما هو خلف الخطة">What is behind the plan</small></button>
@@ -881,7 +904,7 @@ ul.whmv .k{display:block;color:var(--mute);font-size:11.5px}
     <canvas id="c" aria-label="3D structural model" data-ar-aria-label="النموذج الإنشائي ثلاثي الأبعاد"></canvas>
     <div id="tags" aria-hidden="true"></div>
     <div id="callouts" hidden></div>
-    <div id="whTags" aria-label="Warehouse labels" data-ar-aria-label="تسميات المستودع"></div>
+    <div id="whTags" aria-label="Site warehouse labels" data-ar-aria-label="تسميات مستودع الموقع"></div>
     <div class="stamp" id="stamp"></div>
     <div class="floors" id="floors" role="group" aria-label="Floors" data-ar-aria-label="الأدوار"></div>
     <div class="toast" id="toast" role="status"></div>
