@@ -3750,8 +3750,8 @@ function readHash() { // returns the camera to restore, if any
    Nabhani, 17 Dec 2026, with the first delivery notes and the 3D rebar shop drawings: "make 2 warehouses - a virtual
    warehouse and a site warehouse - to see what has been used and what will be used in the upcoming work", by the plan.
    rebar.json (Virtual warehouse\Tools\build_rebar.py) holds every rebar set of the shop drawing model
-   25008-AHB-ZZZ-XXX-SD-STR-00 in columns, each linked to the element of this model that hosts it; rebar.bin holds the
-   bars' centre lines and is read only when the Virtual warehouse first opens. An element's steel is fixed as the steel
+   25008-AHB-ZZZ-XXX-SD-STR-00 in columns, each linked to the element of this model that hosts it; rebar-bars.json holds
+   the bars' centre lines (base64, like mep.json) and is read only when the Virtual warehouse first opens. An element's steel is fixed as the steel
    fixing activity of its work item sweeps across it (the bands the concrete uses), so the plan gives the steel of each
    diameter in the building, what the next 3 weeks need and what comes later. Weights are the bar bending schedules'
    net weights: no cutting waste. With no rebar.json beside the page the Virtual warehouse is not offered and the Site
@@ -3767,7 +3767,7 @@ async function loadRebar() {
     return j && j.sets && Array.isArray(j.sets.el) && j.sets.el.length && j.bin && j.byDia ? j : null;
   } catch (e) { return null; }
 }
-function prepRebar() { // each element's sets and steel by diameter, its work item, and where each set's bars start in rebar.bin
+function prepRebar() { // each element's sets and steel by diameter, its work item, and where each set's bars start among the bars
   const C = RB.sets, n = C.el.length;
   RB.setsOf = new Map(); RB.kgOf = new Map(); RB.bar0 = new Uint32Array(n + 1); RB.itemOf = new Map();
   for (let i = 0; i < n; i++) {
@@ -3839,15 +3839,18 @@ function loadRebarBin() {
   if (RBG) return Promise.resolve(RBG);
   if (!rbLoad) {
     S.rbErr = null; S.rbPct = 0; let last = 0;
-    rbLoad = fetchBinProgress('./' + RB.bin.file, RB.bin.bytes, f => { S.rbPct = f; const now = performance.now(); if (virtOn() && now - last > 150) { last = now; renderStamp(); } })
-      .then(buf => { RBG = buildRebarLines(buf); S.rbPct = null; return RBG; })
+    const onp = f => { S.rbPct = f; const now = performance.now(); if (virtOn() && now - last > 150) { last = now; renderStamp(); } };
+    const url = './' + RB.bin.file, get = /\.json$/i.test(url) // the bars as base64 in JSON (as mep.json), or as a plain binary file
+      ? fetchJsonProgress(url, RB.bin.bytes, onp).then(j => { const s = atob(j.bin), u8 = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u8[i] = s.charCodeAt(i); return u8.buffer; })
+      : fetchBinProgress(url, RB.bin.bytes, onp);
+    rbLoad = get.then(buf => { RBG = buildRebarLines(buf); S.rbPct = null; return RBG; })
       .catch(err => { console.error(err); rbLoad = null; S.rbPct = null; S.rbErr = err.message || String(err); throw err; });
   }
   return rbLoad;
 }
 function buildRebarLines(buf) { // Revit (x, y, z) in mm from the model's origin -> the 3D view (x, z, -y), centred like the structure
   const P = RB.bin.points, B = RB.bin.bars;
-  if (buf.byteLength < P * 6 + B) throw new Error(L('rebar.bin is incomplete', 'ملف rebar.bin غير مكتمل'));
+  if (buf.byteLength < P * 6 + B) throw new Error(L('The bars file is incomplete', 'ملف الأسياخ غير مكتمل'));
   const q = new Uint16Array(buf, 0, P * 3), np = new Uint8Array(buf, P * 6, B);
   const [ox, oy, oz] = RB.origin, U = RB.unit || 0.001, pos = new Float32Array(P * 3);
   for (let i = 0; i < P; i++) { pos[3 * i] = ox + q[3 * i] * U - M.cx; pos[3 * i + 1] = oz + q[3 * i + 2] * U; pos[3 * i + 2] = -(oy + q[3 * i + 1] * U) - M.cz; }
