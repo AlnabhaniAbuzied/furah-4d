@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v18'; // v18 (17 Dec 2026): the Virtual warehouse (steel of the 3D rebar model by the plan) and the Site warehouse (v17's Warehouse, with the steel used by the plan, drainage and earthing)
+const VERSION = 'v19'; // v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -99,6 +99,7 @@ const NOUNS = {
   po: ['purchase order', 'purchase orders', 'أمر شراء واحد', 'أمرا شراء', 'أمري شراء', 'أوامر شراء', 'أمر شراء', 'أمر شراء'],
   dn: ['delivery note', 'delivery notes', 'إشعار تسليم واحد', 'إشعارا تسليم', 'إشعاري تسليم', 'إشعارات تسليم', 'إشعار تسليم', 'إشعار تسليم'],
   set: ['set', 'sets', 'مجموعة واحدة', 'مجموعتان', 'مجموعتين', 'مجموعات', 'مجموعة', 'مجموعة'],
+  wir: ['WIR', 'WIRs', 'طلب فحص واحد', 'طلبا فحص', 'طلبي فحص', 'طلبات فحص', 'طلب فحص', 'طلب فحص'],
 };
 const PR_AR = new Intl.PluralRules('ar');
 function cnt(n, k, after) { // after: the Arabic dual comes after a preposition or as an object ("قبل يومين")
@@ -334,6 +335,7 @@ const S = {
   sel: -1, legendFilter: null, t: null, playing: false, weekFocus: true, delayFocus: false, changeFocus: false, sleeveFocus: false, svSoon: false, selSleeve: -1, pins: null, pinMap: null,
   ptab: 'sum',
   mepOff: new Set(), strSee: false, cSlvOff: false, cSlvN: 0, mepSel: -1, mepCol: null, mepSys: null, mepPct: null, mepErr: null, // coordination
+  rtOff: new Set(), whOff: new Set(), // v19: Rebar tracking layers (s, c) and states switched off; Site warehouse layers switched off
 };
 let DATA = null;      // programme data, see prepData
 let SITE = [];        // site updates from the file
@@ -2199,7 +2201,7 @@ function setupPicking(canvas) {
     if (three.sleeves?.visible || coordSlvOn()) { const i = pickSleeve(e.clientX - r.left, e.clientY - r.top, r.width, r.height); if (i >= 0) { selectSleeve(i); return; } }
     ray.setFromCamera(ndc, three.camera);
     if (storeOn() && whYard) { // the store first, then what the chosen item goes into
-      const wh = ray.intersectObjects(whYard.pick.children, false)[0], end = three.g.groups.length ? three.g.groups[0].count / 3 : 0;
+      const wh = ray.intersectObjects(whYard.pick.children.filter(p => p.userData.on !== false), false)[0], end = three.g.groups.length ? three.g.groups[0].count / 3 : 0; // only the layers switched on
       const sh = ray.intersectObject(three.mesh, false).find(x => x.faceIndex < end);
       if (wh && (!sh || wh.distance <= sh.distance)) { whSelect(wh.object.userData.k); return; }
       select(sh ? three.triOwner[sh.faceIndex] : -1); return;
@@ -2624,6 +2626,7 @@ function showProblem(id) {
 // The colour key on the model: the colours on screen now, each one a button that shows only those elements.
 function stampKey() {
   if (storeOn()) return whStampKey();
+  if (virtOn() && !S.hl) return rtStampKey();
   if (coordOn() && !S.hl) return coordStampKey();
   if (S.hl) return S.hl.legend.map(([c, l]) => `<span><i style="background:var(${c})"></i>${esc(l)}</span>`).join('') + `<span><i class="ghost"></i>${esc(T_ELSE())}</span>`;
   const c = S.counts || {};
@@ -2670,11 +2673,16 @@ function renderStamp() {
   else if (coordOn() && coordFloorText()) t += `<small>${esc(coordFloorText())}</small>`;
   else if (floorText() && !S.hl && !storeOn()) t += `<small>${esc(floorText())}</small>`;
   const k = stampKey();
-  $('#stamp').innerHTML = t + (k ? `<span class="k${S.legendFilter || coordOn() ? ' on' : ''}" role="group" aria-label="${L('Colour key', 'مفتاح الألوان')}">${k}</span>` : '');
+  $('#stamp').innerHTML = t + (k ? `<span class="k${S.legendFilter || coordOn() || virtOn() || storeOn() ? ' on' : ''}" role="group" aria-label="${L('Colour key', 'مفتاح الألوان')}">${k}</span>` : '');
   const ke = $('#stamp .k'); if (ke) { const more = () => ke.classList.toggle('more', ke.scrollWidth - Math.abs(ke.scrollLeft) - ke.clientWidth > 4); more(); ke.onscroll = more; } // phones: the key scrolls sideways
 }
 function toggleLegend(k) {
   if (k.startsWith('mc:')) { const c = +k.slice(3); S.mepCol = S.mepCol === c ? null : c; S.mepSys = null; paint(); renderCoordSec(); saveHash(); return; }
+  if (k.startsWith('rt:') || k.startsWith('wh:')) { // v19: a layer or state of Rebar tracking or the Site warehouse, switched on or off as in Coordination
+    const set = k.startsWith('rt:') ? S.rtOff : S.whOff, v = k.slice(3);
+    if (set.has(v)) set.delete(v); else set.add(v);
+    paint(); saveHash(); return;
+  }
   S.legendFilter = S.legendFilter === k ? null : k; S.focus = null; S.focusAct = null; S.focusItem = null; paint(); renderModeBody();
 }
 function renderLegend() {
@@ -2687,19 +2695,27 @@ function renderLegend() {
     renderStamp(); return;
   }
   if (coordOn()) { renderCoordLegend(); renderStamp(); return; }
-  if (virtOn()) {
-    $('#legTitle').textContent = L('Virtual warehouse colours', 'ألوان المستودع الافتراضي');
-    $('#legNote').textContent = S.legendFilter ? L('tap again to show all', 'اضغط مرة أخرى لإظهار الكل') : L('tap a colour to show only those', 'اضغط على لون لإظهار عناصره فقط');
-    $('#legend').innerHTML = rbLegendDefs().map(d => `<li role="button" tabindex="0" data-k="${d.k}" aria-pressed="${S.legendFilter === d.k}"><span class="sw" style="background:var(${d.c})"></span><span>${esc(d.label)}</span></li>`).join('');
-    $('#legHint').textContent = L("Each line is one bar of the 3D rebar shop drawing model, in the colour of its element: fixed by the plan, to fix in the next 3 weeks, or later. The concrete is see-through, tinted the same way. An element's steel counts as fixed as the plan's steel fixing sweeps across its work item; which bars are fixed on site may differ.",
-      'كل خط سيخ واحد من نموذج حديد التسليح ثلاثي الأبعاد (مخططات التنفيذ)، بلون عنصره: مركّب حسب الخطة، أو للتركيب في الأسابيع الثلاثة القادمة، أو لاحقاً. الخرسانة شفافة وملوّنة بالطريقة نفسها. يُحتسب حديد العنصر مركّباً كلما تقدّم نشاط تركيب الحديد في بنده حسب الخطة؛ وقد تختلف الأسياخ المركّبة فعلاً في الموقع.');
+  if (virtOn()) { // v19: the layers and the states, each a switch
+    const all = rtAmt('all');
+    $('#legTitle').textContent = L('Rebar tracking', 'تتبع حديد التسليح');
+    $('#legNote').textContent = L('tap to switch on or off', 'اضغط للإظهار أو الإخفاء');
+    $('#legend').innerHTML = `<li class="lgrp" aria-disabled="true">${L('Layers', 'الطبقات')}</li>`
+      + `<li role="button" tabindex="0" data-k="rt:s" aria-pressed="${rtOn('s')}"><span class="sw rtbar"></span><span>${L('Rebar: the bars of the 3D rebar shop drawing model', 'الحديد: أسياخ نموذج حديد التسليح ثلاثي الأبعاد')}</span><span class="n">${esc(whNum(all.t, 't'))} ${L('t', 'طن')}</span></li>`
+      + (all.m3 != null ? `<li role="button" tabindex="0" data-k="rt:c" aria-pressed="${rtOn('c')}"><span class="sw rtcon"></span><span>${L('Concrete: the structural model', 'الخرسانة: النموذج الإنشائي')}</span><span class="n">${esc(fmtM3(all.m3))}</span></li>` : '')
+      + `<li class="lgrp" aria-disabled="true">${L('States', 'الحالات')}</li>`
+      + rbLegendDefs().map(d => `<li role="button" tabindex="0" data-k="rt:${d.k}" aria-pressed="${rtOn(d.k)}"><span class="sw" style="background:var(${d.c})"></span><span>${esc(d.label)}</span></li>`).join('');
+    $('#legHint').textContent = L("Each line is one bar of the 3D rebar shop drawing model, in the state of its steel; with the bars on, the concrete is see-through and tinted by the state of its pour, and with the bars off it is solid. Used steel is approved by a work inspection request (WIR) in the register, or fixed by the plan with no approved WIR on file. An element counts as used as the plan's steel fixing and pours sweep across its work item; which elements are done on site may differ.",
+      'كل خط سيخ واحد من نموذج حديد التسليح ثلاثي الأبعاد، بحالة حديده؛ ومع إظهار الأسياخ تكون الخرسانة شفافة وملوّنة بحالة صبّها، ومع إخفائها تكون مصمتة. الحديد المستخدم معتمد بطلب فحص أعمال (WIR) في السجل، أو مركّب حسب الخطة ولا يوجد طلب فحص معتمد له. يُحتسب العنصر مستخدماً كلما تقدّم تركيب الحديد والصب في بنده حسب الخطة؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع.');
     renderStamp(); return;
   }
-  if (storeOn()) {
-    $('#legTitle').textContent = L('Site warehouse colours', 'ألوان مستودع الموقع'); $('#legNote').textContent = '';
-    $('#legend').innerHTML = whLegendDefs().map(d => `<li aria-disabled="true">${d.c === 'ghost' ? `<span class="sw ghost ${d.k}"></span>` : `<span class="sw ${d.k}" style="background:var(${d.c})"></span>`}<span>${esc(d.label)}</span></li>`).join('');
+  if (storeOn()) { // v19: each layer a switch, with the colours it holds under it
+    $('#legTitle').textContent = L('Site warehouse', 'مستودع الموقع'); $('#legNote').textContent = L('tap a layer to switch it on or off', 'اضغط على طبقة لإظهارها أو إخفائها');
+    const defs = whLegendDefs(), sw = d => d.c === 'ghost' ? `<span class="sw ghost ${d.k}"></span>` : `<span class="sw ${d.k}" style="background:var(${d.c})"></span>`;
+    $('#legend').innerHTML = whLayDefs().map(l => `<li role="button" tabindex="0" data-k="wh:${l.l}" aria-pressed="${!S.whOff.has(l.l)}"><span class="sw ${l.cls}"></span><span><b>${esc(l.name)}</b></span>${l.t != null ? `<span class="n">${l.l === 'site' ? '≈' : ''}${esc(whNum(l.t, 't'))} ${L('t', 'طن')}</span>` : ''}</li>`
+      + defs.filter(d => d.lay === l.l && (l.l !== 'used' || RB)).map(d => `<li class="sub" aria-disabled="true">${sw(d)}<span>${esc(d.label)}</span></li>`).join('')).join('')
+      + defs.filter(d => !d.lay).map(d => `<li aria-disabled="true">${sw(d)}<span>${esc(d.label)}</span></li>`).join('');
     $('#legHint').textContent = L('Each bundle, roll, pipe, bin or carton in the store is one unit, drawn in its state. Used units have left the store. The colour of the steel stands for every item.', 'كل حزمة أو لفة أو ماسورة أو صندوق أو كرتونة في المستودع وحدة واحدة، مرسومة بحالتها. الوحدات المستخدمة خرجت من المستودع. لون الحديد يمثّل كل الأصناف.')
-      + (RB ? ' ' + L('Steel: what the plan has fixed, from the 3D rebar model, has left the yard; blue bundles are the yard\'s steel the next 3 weeks need, red outlines what they need that is not in the yard yet.', 'الحديد: ما ركّبته الخطة، من نموذج الحديد ثلاثي الأبعاد، خرج من الساحة؛ الحزم الزرقاء حديد الساحة الذي تحتاجه الأسابيع الثلاثة القادمة، والإطارات الحمراء ما تحتاجه وليس في الساحة بعد.') : '');
+      + (RB ? ' ' + L('Steel: what is used (approved by a WIR, or fixed by the plan) has left the yard; blue bundles are the steel on site the next 3 weeks need, red outlines what they need that is still to come, and purple outlines the steel still to order.', 'الحديد: المستخدم (المعتمد بطلب فحص، أو المركّب حسب الخطة) خرج من الساحة؛ الحزم الزرقاء حديد في الموقع تحتاجه الأسابيع الثلاثة القادمة، والإطارات الحمراء ما تحتاجه وما زال متبقياً للتوريد، والبنفسجية الحديد المطلوب طلبه.') : '');
     renderStamp(); return;
   }
   const defs = legendDefs();
@@ -3192,7 +3208,7 @@ function curView() {
   return 'site';
 }
 const viewName = v => ({ site: L('Site now', 'الموقع الآن'), next: L('Next week', 'الأسبوع القادم'), three: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), done: L('Last week', 'الأسبوع الماضي'),
-  sleeves: L('MEP sleeves', 'جلب MEP'), pva: L('Plan vs actual', 'المخطط والفعلي'), time: L('4D timeline', 'الخط الزمني 4D'), coord: L('Coordination', 'التنسيق'), cost: L('Cost (5D)', 'التكلفة (5D)'), store: L('Site warehouse', 'مستودع الموقع'), virtual: L('Virtual warehouse', 'المستودع الافتراضي') }[v]);
+  sleeves: L('MEP sleeves', 'جلب MEP'), pva: L('Plan vs actual', 'المخطط والفعلي'), time: L('4D timeline', 'الخط الزمني 4D'), coord: L('Coordination', 'التنسيق'), cost: L('Cost (5D)', 'التكلفة (5D)'), store: L('Site warehouse', 'مستودع الموقع'), virtual: L('Rebar tracking', 'تتبع حديد التسليح') }[v]);
 function setView(v) {
   closeMore();
   const wasStore = storeOn(); if (v === 'store' && !WH) v = 'three'; if (v === 'virtual' && !RB) v = 'three';
@@ -3338,7 +3354,7 @@ function viewTitle() {
   if (S.mode === 'pva') return `${L('Plan vs actual at', 'المخطط مقابل الفعلي في')} ${fmtD(DATA.dataDate, true)}`;
   if (S.mode === 'time') return `${L('4D timeline', 'الخط الزمني 4D')}: ${fmtDW(S.t)}`;
   if (storeOn()) return `${L('Site warehouse', 'مستودع الموقع')}: ${fmtD(parseIso(WH.updated), true)}`;
-  if (virtOn()) return `${L('Virtual warehouse: steel in the building', 'المستودع الافتراضي: حديد المبنى')} · ${L('plan of', 'خطة')} ${fmtD(DATA.dataDate, true)}${S.rbDia ? ` · ${S.rbDia} mm` : ''}`;
+  if (virtOn()) return `${L('Rebar tracking: steel and concrete', 'تتبع حديد التسليح: الحديد والخرسانة')} · ${L('plan of', 'خطة')} ${fmtD(DATA.dataDate, true)}${S.rbDia ? ` · ${S.rbDia} mm` : ''}`;
   if (coordOn()) return `${L('Coordination: structure and MEP', 'التنسيق: الإنشائي و MEP')}${S.floor !== 'ALL' ? ` · ${pLong(PKG[S.floor])}` : ''}`;
   return `${L('Site status at', 'حالة الموقع في')} ${fmtD(DATA.asOf, true)}`;
 }
@@ -3387,8 +3403,9 @@ function sheetList() { // the list beside the picture: what this view is about
     const items = shownPins().map(o => ({ n: o.n, g: o.group, name: itemLabel(o.w), text: calloutText(o) }));
     return { head: weekOn() ? `${curWin().title} · ${fmtRange(curWin().from, curWin().to, true)}` : sleeveOn() ? `Sleeves to provide · ${fmtD(localToday(), true)}` : delayOn() ? `Top delays · data date ${fmtD(DATA.dataDate, true)}` : `Done since ${fmtD(PREV.dataDate, true)}`, items, pins: true };
   }
-  if (virtOn()) return { head: `Steel by diameter · plan of ${fmtD(DATA.dataDate, true)}`, items: (rbLedger() || []).map(r => ({ c: S.rbDia === r.d ? '--next' : '--built', name: `${r.d} mm bars`, text: `${whNum(r.need, 't')} t in the building · ${whNum(r.fixed, 't')} t fixed · ${whNum(r.next, 't')} t next 3 weeks · ${whNum(r.later, 't')} t later${r.f ? ` · ${whNum(r.delivered, 't')} t delivered, ${whNum(r.toCome, 't')} t to come` : ''}` })) };
-  if (storeOn()) return { head: `Items in the site warehouse · register ${fmtD(parseIso(WH.updated), true)}`, items: [...WHF.values()].map(f => ({ rgb: whHex(f.it), name: `${whShort(f.it)} (${f.it.k})`, text: `${whQ(f.ordered, f.it)} ordered · ${whStatus(f)}` })) };
+  if (virtOn()) { const K = ccFigures()?.tot; return { head: `Steel and concrete · plan of ${fmtD(DATA.dataDate, true)}`, items: [...(rbLedger() || []).map(r => ({ c: S.rbDia === r.d ? '--next' : '--built', name: `${r.d} mm bars`, text: `${whNum(r.need, 't')} t · used ${whNum(r.used, 't')} (WIR ${whNum(r.ok, 't')}) · next 3 weeks ${whNum(r.next, 't')} · later ${whNum(r.later, 't')}${r.f && r.ord > 0.005 ? ` · to order ${whNum(r.ord, 't')}` : ''}` })),
+    ...(K ? [{ c: '--concrete', name: 'Concrete', text: `${fmtM3(K.need)} · cast ${fmtM3(K.used)} (WIR ${fmtM3(K.ok)}) · next 3 weeks ${fmtM3(K.next)} · later ${fmtM3(K.later)}` }] : [])] }; }
+  if (storeOn()) return { head: `Items in the site warehouse · register ${fmtD(parseIso(WH.updated), true)}`, items: [...WHF.values()].map(f => ({ rgb: whHex(f.it), name: `${whShort(f.it)} (${f.it.k})`, text: f.plan ? `${whStatus(f)} · ${whQ(f.used, f.it)} used · ${whQ(f.ordered, f.it)} ordered` : `${f.orders.length ? `${whQ(f.ordered, f.it)} ordered` : `${whQ(f.delivered, f.it)} delivered`} · ${whStatus(f)}` })) };
   if (coordOn()) return { head: `MEP models · saved ${mepDates()}`, items: MEP ? MEP.discs.map((d, i) => ({ rgb: rgbCss(MEP.discCols[i][0] || d.col), name: `${d.name} (${d.k})`, text: `${S.mepOff.has(d.k) ? 'Hidden in this view' : `${MEP.shown[i] || 0} elements shown`} · ${d.file}` })) : [] };
   if (S.mode === 'status') return { head: `Concrete cast by floor · ${fmtD(DATA.asOf, true)}`, items: floorProgress().rows.map(r => ({ c: '--built', name: r.p.long, text: `${Math.round(r.cast / r.tot * 100)}% cast (${fmtM3(r.cast)} of ${fmtM3(r.tot)}); plan ${Math.round(r.plan / r.tot * 100)}% at ${fmtD(DATA.dataDate)}` })) };
   if (S.mode === 'pva') return { head: `Top delays · data date ${fmtD(DATA.dataDate, true)}`, items: delayItems().map(o => ({ g: o.group, name: itemLabel(o.w), text: calloutText(o) })) };
@@ -3438,11 +3455,11 @@ function drawSheet(lg1, lg2) {
   const cx0 = pic.x + pic.w + 4 * m, cw = X1 - cx0; let y = pic.y;
   const headRow = (text, right) => { g.fillStyle = '#000'; g.fillRect(cx0, y, cw, 6.2 * m); g.font = F(2.2, 400); const rw = right ? g.measureText(right).width + 6 * m : 4 * m; g.fillStyle = '#fff'; g.font = F(2.5, 700); g.textAlign = 'left'; g.fillText(fitText(g, text.toUpperCase(), cw - rw), cx0 + 2 * m, y + 4.3 * m); if (right) { g.textAlign = 'right'; g.font = F(2.2, 400); g.fillText(right, cx0 + cw - 2 * m, y + 4.3 * m); } y += 6.2 * m; };
   const rule = () => { g.fillStyle = '#d6d6d6'; g.fillRect(cx0, y, cw, 0.2 * m); };
-  headRow('Colours', S.hl ? '' : sleeveOn() ? 'count' : storeOn() ? 'packs' : 'elements');
+  headRow('Colours', S.hl ? '' : sleeveOn() || storeOn() ? 'count' : 'elements');
   const hlc = S.hl ? computeChecks().find(x => x.id === S.focusCheck) : null;
   const defs = S.hl ? [...(hlc ? hlc.legend : S.hl.legend).map(([c, l]) => ({ label: l, col: css(c) })), { label: T_ELSE(), col: null }]
     : coordOn() ? [{ label: 'Structure (concrete)', col: css('--concrete') }, ...(coordSlvOn() ? [{ label: `Sleeves (${S.cSlvN})`, col: '#' + new THREE.Color(CSLV_COL()).getHexString() }] : []), ...(MEP ? MEP.legend.filter(x => !S.mepOff.has(MEP.discs[x.d].k)).slice(0, 14).map(x => ({ label: `${MEP.discs[x.d].k}: ${x.label}`, col: rgbCss(MEP.cols[x.k]), n: x.n })) : [])]
-    : legendDefs().filter(d => (S.counts?.[d.k] || 0) > 0).map(d => ({ label: d.label, col: d.c === 'ghost' ? null : r.cols[d.k], n: S.counts[d.k] }));
+    : legendDefs().filter(d => (S.counts?.[d.k] || 0) > 0).map(d => ({ label: virtOn() ? [d.s, rtQty(d.k)].filter(Boolean).join(' · ') : d.label, col: d.c === 'ghost' ? null : r.cols[d.k], n: S.counts[d.k] }));
   for (const d of defs) {
     g.font = F(2.45); const lines = wrapText(g, d.label, cw - 20 * m, 2); const rh = (2.2 + lines.length * 3.3) * m;
     if (d.col) { g.fillStyle = d.col; g.fillRect(cx0 + 2 * m, y + 1.6 * m, 3.6 * m, 3.6 * m); }
@@ -3700,7 +3717,7 @@ function openSiteForm(key) {
 /* ---------- Link to this view: the view is kept in the address after # ---------- */
 function viewHash() {
   const p = new URLSearchParams();
-  const v = curView(); if (v !== 'three') p.set('view', v);
+  const v = curView(); if (v !== 'three') p.set('view', v === 'virtual' ? 'rebar' : v); // v19: Rebar tracking (the Virtual warehouse) links as rebar
   if (S.floor !== 'ALL') p.set('floor', S.floor);
   if (S.only) p.set('only', '1');
   if (delayOn()) p.set('focus', 'delays');
@@ -3713,6 +3730,8 @@ function viewHash() {
   if (storeOn() && S.whSel) p.set('wi', S.whSel);
   if (storeOn() && S.whLink) p.set('wl', '1');
   if (virtOn() && S.rbDia) p.set('d', String(S.rbDia));
+  if (virtOn() && S.rtOff.size) p.set('ro', [...S.rtOff].join('.'));
+  if (storeOn() && S.whOff.size) p.set('wo', [...S.whOff].join('.'));
   if (S.sel >= 0) p.set('el', String(M.els[S.sel].id));
   if (AR()) p.set('lang', 'ar');
   if (three) { const c = three.camera.position, t = three.controls.target; p.set('cam', [c.x, c.y, c.z, t.x, t.y, t.z].map(x => x.toFixed(1)).join(',')); }
@@ -3728,11 +3747,14 @@ function readHash() { // returns the camera to restore, if any
   let p; try { p = new URLSearchParams(location.hash.replace(/^#/, '')); } catch (e) { return null; }
   // v11 names the view (Next 3 weeks when none); links made before named a mode and a focus
   const fo = p.get('focus'), old = { week: p.get('week') === 'three' ? 'three' : 'next', done: 'done', sleeves: 'sleeves', delays: 'pva' }[fo];
-  let v = ['site', 'next', 'three', 'done', 'sleeves', 'pva', 'time', 'coord', 'cost', 'store', 'virtual'].includes(p.get('view')) ? p.get('view') : old || 'three';
+  const pv = p.get('view') === 'rebar' ? 'virtual' : p.get('view'); // v19: Rebar tracking links as rebar; v18 links name it virtual
+  let v = ['site', 'next', 'three', 'done', 'sleeves', 'pva', 'time', 'coord', 'cost', 'store', 'virtual'].includes(pv) ? pv : old || 'three';
   if (v === 'store' && !WH) v = 'three';
   if (v === 'virtual' && !RB) v = 'three';
   S.mode = ['pva', 'time', 'coord', 'cost', 'store', 'virtual'].includes(v) ? v : 'status';
   const dd = +p.get('d'); S.rbDia = v === 'virtual' && RB?.dias.includes(dd) ? dd : null;
+  S.rtOff = new Set((p.get('ro') || '').split('.').filter(k => ['s', 'c', ...RT_STATES].includes(k)));
+  S.whOff = new Set((p.get('wo') || '').split('.').filter(k => WH_LAYS.includes(k)));
   const wi = p.get('wi'); if (v === 'store' && wi && (wi.startsWith('g:') || WHF?.get(wi))) { S.whSel = wi; if (p.get('wl') === '1' && !wi.startsWith('g:')) S.whLink = wi; }
   S.weekFocus = v === 'next' || v === 'three'; S.win = v === 'next' ? 'next' : 'three';
   S.delayFocus = fo === 'delays' && S.mode === 'pva'; S.changeFocus = v === 'done'; S.sleeveFocus = v === 'sleeves'; S.svSoon = S.sleeveFocus && p.get('soon') === '1';
@@ -3746,7 +3768,7 @@ function readHash() { // returns the camera to restore, if any
   return cam.length === 6 && cam.every(isFinite) ? cam : null;
 }
 
-/* ---------- The steel of the 3D rebar model: the Virtual warehouse (v18, 17 Dec 2026) ----------
+/* ---------- The steel of the 3D rebar model: the Virtual warehouse (v18, 17 Dec 2026), Rebar tracking since v19 ----------
    Nabhani, 17 Dec 2026, with the first delivery notes and the 3D rebar shop drawings: "make 2 warehouses - a virtual
    warehouse and a site warehouse - to see what has been used and what will be used in the upcoming work", by the plan.
    rebar.json (Virtual warehouse\Tools\build_rebar.py) holds every rebar set of the shop drawing model
@@ -3782,42 +3804,108 @@ function prepRebar() { // each element's sets and steel by diameter, its work it
 }
 const rbAct = w => { const xs = linked(w); return xs.find(a => a.stage === 'rebar') || xs.find(a => a.stage === 'cast') || null; }; // the steel fixing, or the pour where there is none
 const rbFrac = (p, b) => { const b0 = b ? b[0] : 0, b1 = b ? b[1] : 1; return p >= 0.995 || p >= b1 - 1e-9 ? 1 : p <= b0 + 1e-9 ? 0 : (p - b0) / Math.max(1e-9, b1 - b0); };
-// The steel of each element, diameter and work item, in kilograms: in the model, fixed by the plan's data date, to fix in
-// the next 3 weeks (to the end of the look-ahead window, with work already overdue), and later.
+/* v19, Rebar tracking (Nabhani, 17 Dec 2026): "we will change this function to rebar tracking where we can see the rebar
+   used the concrete used and the upcoming quantity needed based on the revit models as well as the plan". The view keeps
+   the key 'virtual' (links write #view=rebar). Steel is used when a work inspection request (WIR) in the register approved
+   its activity, or when the plan has it fixed with no approved WIR on file; the two are kept apart. Concrete is used as
+   the plan's pours sweep across each work item, the same shares as the Site now figures. */
+const RT_STATES = ['uok', 'uno', 'next', 'later'];
+let WIRX = null, CCF = null;
+function wirIdx() { // the WIRs in the register (warehouse.json): for each plan activity (short id), the WIRs on it
+  const ws = WH?.wirs || [];
+  if (WIRX?.ws === ws) return WIRX;
+  const by = new Map(), add = (s, o) => { let xs = by.get(s); if (!xs) by.set(s, xs = []); xs.push(o); };
+  for (const w of ws) {
+    const ok = w.res === 'A' || w.res === 'B';
+    for (const s of w.acts || []) add(s, { w, ok, parts: w.parts?.length ? w.parts : null });
+    for (const s of w.notActs || []) add(s, { w, ok: false, parts: null });
+  }
+  return (WIRX = { ws, by });
+}
+const wirOfAct = a => a ? wirIdx().by.get(a.short) || null : null;
+function rbSetWir(xs, i) { // the WIR that approved this rebar set (its activity, and its shop drawing partition where the WIR names some), else one that did not
+  if (!xs) return null;
+  const pt = RB.parts[RB.sets.pt[i]] || '', fit = xs.filter(x => !x.parts || x.parts.some(p => pt.startsWith(p)));
+  return fit.find(x => x.ok) || fit[0] || null;
+}
+const rtPhase = (u, n) => u >= 0.999 ? 'u' : n > 1e-6 ? 'next' : u >= 0.5 ? 'u' : 'later'; // used, next 3 weeks or later, from the used and next shares
+// The steel of each element, diameter and work item, in kilograms: used (approved by a WIR, or fixed by the plan of the
+// data date), to fix in the next 3 weeks (to the end of the look-ahead window, with work already overdue), and later.
+// Each set takes its element's state; a used set is approved or not by its own WIR.
 function rbFigures() {
   if (!RB?.itemOf || !DATA) return null;
-  const W = windows().three, key = `${DATA.dataDate}|${W.to}|${sum([...DATA.acts.values()], a => +a.act || 0)}`;
+  const W = windows().three, key = `${DATA.dataDate}|${W.to}|${sum([...DATA.acts.values()], a => +a.act || 0)}|${(WH?.wirs || []).length}`;
   if (RBF?.key === key) return RBF;
-  const els = new Map(), dia = {}, items = new Map(), tot = { need: 0, fixed: 0, next: 0 };
-  const acc = (o, kg, f0, f3) => { o.need += kg; o.fixed += kg * f0; o.next += kg * (f3 - f0); };
+  const C = RB.sets, z = () => ({ need: 0, used: 0, ok: 0, next: 0, later: 0 }), els = new Map(), dia = {}, items = new Map(), tot = z();
+  const setSt = new Uint8Array(C.el.length), setW = new Map(), wk = new Map(), noW = new Map(); // set state: 1 used and approved, 2 used, 3 next, 4 later
+  const add = (o, x) => { o.need += x.need; o.used += x.used; o.ok += x.ok; o.next += x.next; };
   for (const [n, m] of RB.kgOf) {
-    const [w, j] = RB.itemOf.get(n) || [], a = w ? rbAct(w) : null, b = w?.band?.[j];
+    const [w, j] = RB.itemOf.get(n) || [], a = w ? rbAct(w) : null, b = w?.band?.[j], xs = wirOfAct(a), sets = RB.setsOf.get(n) || [];
     const f0 = a ? rbFrac((+a.act || 0) / 100, b) : 0, f3 = a ? Math.max(f0, rbFrac(Math.max(+a.act || 0, plannedAt(a, W.to + DAY)) / 100, b)) : 0;
-    const st = f0 >= 0.999 ? 'rfix' : f3 > f0 + 1e-6 ? 'rnext' : f0 >= 0.5 ? 'rfix' : 'rlater';
-    let kg = 0;
-    for (const d in m) { kg += m[d]; acc(dia[d] || (dia[d] = { need: 0, fixed: 0, next: 0 }), m[d], f0, f3); }
-    acc(tot, kg, f0, f3);
-    els.set(n, { n, w, a, f0, f3, st, kg, m });
+    const okD = {};
+    for (const i of sets) { const x = rbSetWir(xs, i); if (!x) continue; setW.set(i, x); if (x.ok) okD[C.d[i]] = (okD[C.d[i]] || 0) + C.kg[i]; }
+    const r = { n, w, a, f0, f3, m, xs, ...z(), byNext: {} };
+    for (const d in m) {
+      const ok = Math.min(m[d], okD[d] || 0), used = Math.max(m[d] * f0, ok), next = Math.max(0, m[d] * f3 - used), x = { need: m[d], used, ok, next };
+      add(r, x); add(dia[d] || (dia[d] = z()), x); if (next > 0) r.byNext[d] = next;
+    }
+    const ph = rtPhase(r.need > 0 ? r.used / r.need : 0, r.need > 0 ? r.next / r.need : 0);
+    r.st = ph === 'u' ? (r.ok >= 0.5 * r.used ? 'uok' : 'uno') : ph;
+    for (const i of sets) {
+      const x = setW.get(i);
+      setSt[i] = ph === 'u' ? (x?.ok ? 1 : 2) : ph === 'next' ? 3 : 4;
+      if (ph === 'u' && x?.ok) { const o = wk.get(x.w) || { kg: 0, items: new Set() }; o.kg += C.kg[i]; if (w) o.items.add(w.key); wk.set(x.w, o); }
+    }
+    const no = r.used - r.ok;
+    if (no > 0.5 && a) { const o = noW.get(a.id) || { a, kg: 0, w: (xs || []).find(x => !x.ok)?.w || null, items: new Set() }; o.kg += no; if (w) o.items.add(w.key); noW.set(a.id, o); }
+    add(tot, r); els.set(n, r);
     if (w) {
-      let it = items.get(w.key); if (!it) items.set(w.key, it = { w, a, need: 0, fixed: 0, next: 0, byDia: {} });
-      acc(it, kg, f0, f3); if (f3 > f0) for (const d in m) it.byDia[d] = (it.byDia[d] || 0) + m[d] * (f3 - f0);
+      let it = items.get(w.key); if (!it) items.set(w.key, it = { w, a, ...z(), byDia: {} });
+      add(it, r); for (const d in r.byNext) it.byDia[d] = (it.byDia[d] || 0) + r.byNext[d];
     }
   }
-  for (const o of [tot, ...Object.values(dia), ...items.values()]) o.later = Math.max(0, o.need - o.fixed - o.next);
-  return (RBF = { key, els, dia, items, tot, W });
+  for (const o of [tot, ...Object.values(dia), ...items.values(), ...els.values()]) { o.later = Math.max(0, o.need - o.used - o.next); o.fixed = o.used; }
+  return (RBF = { key, els, dia, items, tot, W, setSt, setW, wk, noW });
+}
+// Concrete in m³, as the Site now figures: each work item's pours (their % at the data date) sweep across its elements;
+// next 3 weeks to the end of the look-ahead window. Used concrete counts as approved where its element's steel was
+// approved by a WIR (or its work item's steel fixing, where the rebar model has no bars in the element).
+function ccFigures() {
+  const F = rbFigures(); if (!F) return null;
+  if (CCF?.key === F.key) return CCF;
+  const W = F.W, z = () => ({ need: 0, used: 0, ok: 0, next: 0, later: 0 }), els = new Map(), pkg = {}, items = new Map(), tot = z();
+  const v3 = a => Math.max(+a.act || 0, plannedAt(a, W.to + DAY));
+  for (const w of Object.values(WORK)) {
+    if (!w.els.length || !(w.m3 > 0)) continue;
+    const c0 = castFrac(w, a => a.act), c3 = Math.max(c0, castFrac(w, v3)), wok = !!wirOfAct(rbAct(w))?.some(x => x.ok && !x.parts);
+    const xs = [];
+    w.els.forEach((n, j) => {
+      const m3 = M.els[n].m3; if (!(m3 > 0)) return;
+      const b = w.band?.[j], f0 = rbFrac(c0, b), f3 = Math.max(f0, rbFrac(c3, b)), r = F.els.get(n), ph = rtPhase(f0, f3 - f0);
+      const ok = r && r.used > 0 ? r.ok >= 0.5 * r.used : wok;
+      const o = { n, w, m3, f0, f3, ok, st: ph === 'u' ? (ok ? 'uok' : 'uno') : ph }; els.set(n, o); xs.push(o);
+    });
+    // the work item's totals as the Site now figures (its volume times its pours' share); the approved part by element
+    const u = sum(xs, o => o.m3 * o.f0), uOk = sum(xs, o => o.ok ? o.m3 * o.f0 : 0), it = { w, ...z() };
+    it.need = w.m3; it.used = w.m3 * c0; it.next = w.m3 * (c3 - c0); it.ok = u > 1e-9 ? it.used * uOk / u : 0;
+    items.set(w.key, it);
+    for (const T of [tot, pkg[w.pkg] || (pkg[w.pkg] = z())]) { T.need += it.need; T.used += it.used; T.ok += it.ok; T.next += it.next; }
+  }
+  for (const o of [tot, ...Object.values(pkg), ...items.values()]) o.later = Math.max(0, o.need - o.used - o.next);
+  return (CCF = { key: F.key, els, pkg, items, tot, W });
 }
 const rbT = kg => whNum(kg / 1000, 't'); // tonnes, as the register writes them
-function rbDia(d) { const x = rbFigures()?.dia[d]; return x ? { need: x.need / 1000, fixed: x.fixed / 1000, next: x.next / 1000, later: x.later / 1000 } : null; }
-// Steel by diameter, the building against the orders, in tonnes. The yard is what was delivered less what the plan has
-// fixed and what was damaged (or the last count); it can go below zero when the plan has more fixed than was delivered.
+function rbDia(d) { const x = rbFigures()?.dia[d]; return x ? { need: x.need / 1000, used: x.used / 1000, fixed: x.used / 1000, ok: x.ok / 1000, next: x.next / 1000, later: x.later / 1000 } : null; }
+// Steel by diameter, the building against the orders, in tonnes. The yard is what was delivered less what is used and
+// what was damaged (or the last count); it can go below zero when more is used than was delivered.
 function rbLedger() {
   const F = rbFigures(); if (!F) return null;
   const st = WHF ? [...WHF.values()].filter(f => f.it.shape === 'rebar' && f.it.unit === 't') : [];
   return RB.dias.map(d => {
-    const x = F.dia[d] || { need: 0, fixed: 0, next: 0, later: 0 }, f = st.find(q => diaOf(q.it) === d) || null;
-    const r = { d, f, need: x.need / 1000, fixed: x.fixed / 1000, next: x.next / 1000, later: x.later / 1000 };
+    const x = F.dia[d] || { need: 0, used: 0, ok: 0, next: 0, later: 0 }, f = st.find(q => diaOf(q.it) === d) || null;
+    const r = { d, f, need: x.need / 1000, used: x.used / 1000, fixed: x.used / 1000, ok: x.ok / 1000, next: x.next / 1000, later: x.later / 1000 };
     if (f) {
-      Object.assign(r, { ordered: f.ordered, delivered: f.delivered, toCome: f.toCome || 0, damaged: f.damaged, yard: f.yard });
+      Object.assign(r, { ordered: f.ordered, delivered: f.delivered, toCome: f.toCome || 0, damaged: f.damaged, yard: f.yard, ord: f.ord || 0 });
       r.after = r.yard - r.next; r.end = r.yard + r.toCome - r.next - r.later;
     }
     return r;
@@ -3872,21 +3960,23 @@ function rbPushSet(arr, p, i) { // the bars of set i as line segments, point to 
   for (let b = RB.bar0[i]; b < RB.bar0[i + 1]; b++) for (let v = p0[b]; v < p0[b + 1] - 1; v++) { arr[p++] = v; arr[p++] = v + 1; }
   return p;
 }
-const rbShown = (r, d) => { // is this set's element shown: floor, waterproofing, a chosen work item, the diameter and the colour key
+const RT_SET = ['', 'uok', 'uno', 'next', 'later']; // rbFigures().setSt: the state of each rebar set
+const rtOn = k => !S.rtOff.has(k); // Rebar tracking: a layer (s the bars, c the concrete) or a state switched on
+const rbShown = (r, d, st) => { // is this set shown: floor, waterproofing, a chosen work item, the diameter, the bars layer and the set's state
   const w = r.w;
   if (w && (S.focus ? !S.focus.has(w.key) : !floorVisible(w.pkg) || (w.wp && !S.wp))) return false;
-  return (!S.rbDia || d === S.rbDia) && (!S.legendFilter || S.legendFilter === r.st);
+  return (!S.rbDia || d === S.rbDia) && rtOn('s') && rtOn(st);
 };
 function paintRebar() {
   if (!RBG) return;
   const on = virtOn(); RBG.lines.visible = on;
   if (!on) { RBG.sel.visible = false; three.need = true; return; }
   const F = rbFigures(), C = RB.sets, col = RBG.col.array, idx = RBG.idx.array, p0 = RBG.p0, defs = new Map(rbLegendDefs().map(d => [d.k, d])), rgb = {};
-  for (const d of defs.values()) { const c = colorFor(d.k, defs); rgb[d.k] = [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)]; }
+  for (const k of RT_STATES) { const c = colorFor(k, defs); rgb[k] = [Math.round(c.r * 255), Math.round(c.g * 255), Math.round(c.b * 255)]; }
   let p = 0, shown = 0;
   for (let i = 0; i < C.el.length; i++) {
-    const r = F.els.get(C.el[i]); if (!r || !rbShown(r, C.d[i])) continue;
-    const c = rgb[r.st];
+    const r = F.els.get(C.el[i]), st = RT_SET[F.setSt[i]]; if (!r || !st || !rbShown(r, C.d[i], st)) continue;
+    const c = rgb[st];
     for (let v = p0[RB.bar0[i]]; v < p0[RB.bar0[i + 1]]; v++) { col[3 * v] = c[0]; col[3 * v + 1] = c[1]; col[3 * v + 2] = c[2]; }
     p = rbPushSet(idx, p, i); shown += C.kg[i];
   }
@@ -3895,112 +3985,185 @@ function paintRebar() {
 }
 function rbPaintSel() { // the chosen element's bars, on top of everything
   if (!RBG) return;
-  const sets = virtOn() && S.sel >= 0 ? RB.setsOf.get(S.sel) || [] : [];
+  const sets = virtOn() && rtOn('s') && S.sel >= 0 ? RB.setsOf.get(S.sel) || [] : [];
   let n = 0; for (const i of sets) for (let b = RB.bar0[i]; b < RB.bar0[i + 1]; b++) n += 2 * Math.max(0, RBG.p0[b + 1] - RBG.p0[b] - 1);
   const a = new Uint32Array(n); let p = 0; for (const i of sets) p = rbPushSet(a, p, i);
   RBG.sg.setIndex(new THREE.BufferAttribute(a, 1)); RBG.sel.visible = n > 0;
   three.need = true;
 }
-// The Virtual warehouse on the model: the concrete see-through, tinted by its steel's state, and every bar in its colour.
+// Rebar tracking on the model: every bar in the state of its steel, the concrete in the state of its pour. With the bars
+// on, the concrete is see-through and tinted; with the bars off it is solid. A state switched off is left plain.
 function paintVirtual() {
-  const F = rbFigures(), ghost = [], counts = {}, { colors } = three, defs = new Map(rbLegendDefs().map(d => [d.k, d])), cGhost = colorFor('hl--ghost');
+  const F = rbFigures(), CC = ccFigures(), solid = [], ghost = [], counts = {}, { colors } = three, defs = new Map(rbLegendDefs().map(d => [d.k, d])), cGhost = colorFor('hl--ghost');
+  const sOn = rtOn('s'), cOn = rtOn('c');
   S.elKey = new Map();
   for (const w of Object.values(WORK)) {
     if (!w.els.length) continue;
-    const asked = S.focus && S.focus.has(w.key);
+    const asked = !!S.focus?.has(w.key);
     if (w.wp && !S.wp && !asked) continue;
     if (!floorVisible(w.pkg) && !asked) continue;
     for (const n of w.els) {
-      const r = F?.els.get(n), col = r ? colorFor(r.st, defs) : cGhost, e = M.els[n];
-      if (r) { S.elKey.set(n, r.st); counts[r.st] = (counts[r.st] || 0) + 1; }
+      const r = F?.els.get(n), c = CC?.els.get(n), e = M.els[n], mine = !S.focus || asked;
+      let col = cGhost, sol = false;
+      if (c || r) S.elKey.set(n, c ? c.st : r.st);
+      if (cOn && c && rtOn(c.st) && mine) { col = colorFor(c.st, defs); sol = !sOn; counts[c.st] = (counts[c.st] || 0) + 1; }
+      else if (!cOn && sOn && r && rtOn(r.st) && mine) counts[r.st] = (counts[r.st] || 0) + 1;
       for (let v = e.vo; v < e.vo + e.vn; v++) { colors[3 * v] = col.r; colors[3 * v + 1] = col.g; colors[3 * v + 2] = col.b; }
-      ghost.push(n);
+      (sol ? solid : ghost).push(n);
     }
   }
   three.ghostMat.opacity = three.dark ? 0.09 : 0.11;
   setStrClip(null); if (three.csleeves) three.csleeves.visible = false;
-  drawStr([], ghost);
+  drawStr(solid, ghost);
   S.pins = null; S.pinMap = null; paintSleeves({}, new Map());
   S.counts = counts;
   paintRebar();
   renderLegend(); paintSelection(); paintMep();
-  if (!RBG && !S.rbErr) loadRebarBin().then(() => { if (virtOn()) { paintRebar(); renderStamp(); } }).catch(() => { if (virtOn()) renderStamp(); });
+  if (sOn && !RBG && !S.rbErr) loadRebarBin().then(() => { if (virtOn()) { paintRebar(); renderStamp(); } }).catch(() => { if (virtOn()) renderStamp(); });
 }
+// The steel (t) and the concrete (m³) of one state of Rebar tracking ('all' for the whole building), for the layers on
+function rtAmt(k) {
+  const F = rbFigures(), C = ccFigures(); if (!F) return null;
+  const v = o => !o ? 0 : k === 'uok' ? o.ok : k === 'uno' ? Math.max(0, o.used - o.ok) : k === 'next' ? o.next : k === 'later' ? o.later : k === 'used' ? o.used : o.need;
+  return { t: v((S.rbDia && F.dia[S.rbDia]) || F.tot) / 1000, m3: C ? v(C.tot) : null };
+}
+function rtQty(k, both, short) {
+  const x = rtAmt(k); if (!x) return '';
+  const xs = [];
+  if (both || rtOn('s')) xs.push(`${short ? tShort(x.t) : whNum(x.t, 't')} ${L('t', 'طن')}`);
+  if ((both || rtOn('c')) && x.m3 != null) xs.push(short ? m3Short(x.m3) : fmtM3(x.m3));
+  return xs.join(' · ');
+}
+// the figures on a switch: tonnes to one decimal, cubic metres whole (one decimal under 10)
+const tShort = v => (Math.abs(v) < 0.05 ? 0 : v).toLocaleString('en-GB', { minimumFractionDigits: Math.abs(v) < 0.05 ? 0 : 1, maximumFractionDigits: 1 });
+const m3Short = v => (v >= 10 ? Math.round(v) : Math.round(v * 10) / 10).toLocaleString('en-GB') + L(' m³', ' م³');
 function rbLegendDefs() {
-  const F = rbFigures(), W = F?.W || windows().three, T = F ? (S.rbDia && F.dia[S.rbDia]) || F.tot : null, t = k => T ? ` · ${rbT(T[k])} ${L('t', 'طن')}` : '';
+  const W = rbFigures()?.W || windows().three, q = k => { const x = rtQty(k); return x ? ` · ${x}` : ''; };
   return [
-    { k: 'rfix', label: L(`Fixed: in the building by the plan of ${fmtD(DATA.dataDate)}${t('fixed')}`, `مركّب: في المبنى حسب خطة ${fmtD(DATA.dataDate)}${t('fixed')}`), s: L(`Fixed${t('fixed')}`, `مركّب${t('fixed')}`), c: '--built' },
-    { k: 'rnext', label: L(`Next 3 weeks: to fix by ${fmtD(W.to)}${t('next')}`, `الأسابيع الثلاثة القادمة: للتركيب حتى ${fmtD(W.to)}${t('next')}`), s: L(`Next 3 weeks${t('next')}`, `الأسابيع الثلاثة القادمة${t('next')}`), c: '--next' },
-    { k: 'rlater', label: L(`Later: after ${fmtD(W.to)}${t('later')}`, `لاحقاً: بعد ${fmtD(W.to)}${t('later')}`), s: L(`Later${t('later')}`, `لاحقاً${t('later')}`), c: '--rlater' },
+    { k: 'uok', label: L(`Used, approved by a WIR: steel fixed and approved by a work inspection request, and the concrete cast over it${q('uok')}`, `مستخدم ومعتمد بطلب فحص (WIR): حديد مركّب ومعتمد بطلب فحص أعمال، والخرسانة المصبوبة عليه${q('uok')}`), s: L('Used · WIR approved', 'مستخدم · WIR معتمد'), c: '--built' },
+    { k: 'uno', label: L(`Used, no approved WIR: fixed or cast by the plan of ${fmtD(DATA.dataDate)}, with no approved WIR on file${q('uno')}`, `مستخدم بلا WIR معتمد: مركّب أو مصبوب حسب خطة ${fmtD(DATA.dataDate)}، ولا يوجد طلب فحص معتمد في السجل${q('uno')}`), s: L('Used · no approved WIR', 'مستخدم · بلا WIR معتمد'), c: '--rt-no' },
+    { k: 'next', label: L(`Next 3 weeks: to fix or cast by ${fmtD(W.to)}${q('next')}`, `الأسابيع الثلاثة القادمة: للتركيب أو الصب حتى ${fmtD(W.to)}${q('next')}`), s: L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), c: '--next' },
+    { k: 'later', label: L(`Later: after ${fmtD(W.to)}${q('later')}`, `لاحقاً: بعد ${fmtD(W.to)}${q('later')}`), s: L('Later', 'لاحقاً'), c: '--rlater' },
   ];
 }
+// The key over the model, as in Coordination: the two layers, then the four states, each a switch with its quantities
+function rtStampKey() {
+  const F = rbFigures(), C = ccFigures(); if (!F) return '';
+  const all = rtAmt('all'), tip = (k, what) => `${what} ${rtOn(k) ? L('Tap to hide.', 'اضغط للإخفاء.') : L('Tap to show.', 'اضغط للإظهار.')}`;
+  const lay = (k, cls, name, n, what) => `<button type="button" data-k="rt:${k}" aria-pressed="${rtOn(k)}" title="${esc(tip(k, what))}"><i class="${cls}"></i>${esc(name)}<span class="kn">${esc(n)}</span></button>`;
+  return lay('s', 'rtbar', L('Rebar', 'الحديد'), `${tShort(all.t)} ${L('t', 'طن')}`, L(`The bars of the 3D rebar shop drawing model${S.rbDia ? `, ${S.rbDia} mm only` : ''}.`, `أسياخ نموذج حديد التسليح ثلاثي الأبعاد${S.rbDia ? `، ${S.rbDia} مم فقط` : ''}.`))
+    + (C ? lay('c', 'rtcon', L('Concrete', 'الخرسانة'), m3Short(all.m3), L('The concrete of the structural model.', 'خرسانة النموذج الإنشائي.')) : '')
+    + '<span class="sep" aria-hidden="true"></span>'
+    + rbLegendDefs().map(d => { const n = rtQty(d.k, false, true); return `<button type="button" data-k="rt:${d.k}" aria-pressed="${rtOn(d.k)}" title="${esc(tip(d.k, d.label + '.'))}"><i style="background:var(${d.c})"></i>${esc(d.s)}${n ? `<span class="kn">${esc(n)}</span>` : ''}</button>`; }).join('');
+}
 function rbStampHead(head) {
-  const F = rbFigures(), T = (S.rbDia && F.dia[S.rbDia]) || F.tot, pc = Math.round(T.fixed / Math.max(1, T.need) * 100);
-  const load = S.rbPct != null ? L(`Loading the bars… ${Math.round(S.rbPct * 100)}%`, `جارٍ تحميل الأسياخ… ${Math.round(S.rbPct * 100)}%`) : S.rbErr ? L('The bars could not be loaded: the figures still stand. Try Refresh.', 'تعذّر تحميل الأسياخ: الأرقام صحيحة. جرّب التحديث.') : '';
-  const fil = S.rbDia ? L(`Only the ${S.rbDia} mm bars. Next 3 weeks: ${rbT(T.next)} t to ${fmtD(F.W.to)}. Tap All in the panel to see every bar.`, `أسياخ ${S.rbDia} مم فقط. الأسابيع الثلاثة القادمة: ${rbT(T.next)} طن حتى ${fmtD(F.W.to)}. اضغط «الكل» في اللوحة لعرض كل الأسياخ.`) : '';
-  return `${head(L(`Virtual warehouse · ${S.rbDia ? `${S.rbDia} mm bars` : 'steel in the building'}`, `المستودع الافتراضي · ${S.rbDia ? `أسياخ ${S.rbDia} مم` : 'حديد المبنى'}`), `${L('Fixed', 'مركّب')} <span class="mono">${esc(rbT(T.fixed))}</span> ${L('of', 'من')} <span class="mono">${esc(rbT(T.need))}</span> ${L('t', 'طن')} (${pc}%)`)}<small>${esc(load || fil || L(`3D rebar model against the plan of ${fmtD(DATA.dataDate)}. Next 3 weeks: ${rbT(T.next)} t to ${fmtD(F.W.to)}. Tap an element for its bars.`, `نموذج الحديد ثلاثي الأبعاد مقابل خطة ${fmtD(DATA.dataDate)}. الأسابيع الثلاثة القادمة: ${rbT(T.next)} طن حتى ${fmtD(F.W.to)}. اضغط على عنصر لعرض أسياخه.`))}</small>`;
+  const F = rbFigures(), C = ccFigures(), T = (S.rbDia && F.dia[S.rbDia]) || F.tot, K = C?.tot, pc = o => Math.round(o.used / Math.max(1e-9, o.need) * 100), mono = x => `<span class="mono">${esc(x)}</span>`;
+  const load = rtOn('s') && S.rbPct != null ? L(`Loading the bars… ${Math.round(S.rbPct * 100)}%`, `جارٍ تحميل الأسياخ… ${Math.round(S.rbPct * 100)}%`) : rtOn('s') && S.rbErr ? L('The bars could not be loaded: the figures still stand. Try Refresh.', 'تعذّر تحميل الأسياخ: الأرقام صحيحة. جرّب التحديث.') : '';
+  const fil = S.rbDia ? L(`Only the ${S.rbDia} mm bars: ${rbT(T.next)} t to fix by ${fmtD(F.W.to)}. Tap All in the panel to see every bar.`, `أسياخ ${S.rbDia} مم فقط: ${rbT(T.next)} طن للتركيب حتى ${fmtD(F.W.to)}. اضغط «الكل» في اللوحة لعرض كل الأسياخ.`) : '';
+  const b = `${L('Used', 'المستخدم')} ${mono(rbT(T.used))} ${L('of', 'من')} ${mono(rbT(T.need))} ${L('t', 'طن')} (${pc(T)}%)${K && !S.rbDia ? ` · ${mono(fmtM3(K.used))} ${L('of', 'من')} ${mono(fmtM3(K.need))}` : ''}`;
+  return `${head(L(`Rebar tracking · ${S.rbDia ? `${S.rbDia} mm bars` : 'steel and concrete'}`, `تتبع حديد التسليح · ${S.rbDia ? `أسياخ ${S.rbDia} مم` : 'الحديد والخرسانة'}`), b)}<small>${esc(load || fil || L(`The Revit models against the plan of ${fmtD(DATA.dataDate)} and the WIRs. Next 3 weeks: ${rbT(T.next)} t of steel${K ? ` and ${fmtM3(K.next)} of concrete` : ''} by ${fmtD(F.W.to)}. Switch the layers and states below; tap an element for its bars.`,
+    `نماذج Revit مقابل خطة ${fmtD(DATA.dataDate)} وطلبات الفحص. الأسابيع الثلاثة القادمة: ${rbT(T.next)} طن حديد${K ? ` و${fmtM3(K.next)} خرسانة` : ''} حتى ${fmtD(F.W.to)}. شغّل الطبقات والحالات أدناه أو أطفئها؛ واضغط على عنصر لعرض أسياخه.`))}</small>`;
 }
 
-/* ---------- The Virtual warehouse in the side panel ---------- */
+/* ---------- Rebar tracking in the side panel ---------- */
 const rbDiaChips = (cls = '') => `<div class="rbdia${cls}" role="group" aria-label="${L('Bar diameter', 'قطر السيخ')}"><button type="button" data-rbdia="0" aria-pressed="${!S.rbDia}">${L('All', 'الكل')}</button>${RB.dias.map(d => `<button type="button" data-rbdia="${d}" aria-pressed="${S.rbDia === d}"><span class="mono">${d}</span> ${L('mm', 'مم')}</button>`).join('')}</div>`;
+// A WIR's result, as the consultant's codes: A approved, B approved with comments, C revise and resubmit, D rejected
+const wirRes = r => ({ A: L('approved', 'معتمد'), B: L('approved with comments', 'معتمد مع ملاحظات'), C: L('revise and resubmit', 'يُعدّل ويُعاد تقديمه'), D: L('rejected', 'مرفوض'), R: L('for record', 'للعلم') }[r] || r);
+const wirTag = (w, no) => no ? `<span class="wres d" title="${esc(L(`${w.res} overall, but not approved for this steel`, `${w.res} إجمالاً، لكنه غير معتمد لهذا الحديد`))}">✕</span>` : `<span class="wres ${esc(String(w.res).toLowerCase())}" title="${esc(`${w.res}: ${wirRes(w.res)}`)}">${esc(w.res)}</span>`;
+const wirWhat = w => L(w.what, w.whatAr || w.what);
+const castDay = w => { const c = linked(w).filter(a => a.stage === 'cast' && a.start != null); return c.length ? Math.min(...c.map(pourDay)) : null; }; // the plan's first pour of a work item
+function wirEarly(w0, keys) { // the work items the plan pours before the WIR that approved their steel
+  const d0 = parseIso(w0.date);
+  return d0 == null ? [] : [...keys].map(k => ({ w: WORK[k], t: castDay(WORK[k]) })).filter(o => o.t != null && o.t < d0).sort((a, b) => a.t - b.t);
+}
 function rbBody() {
-  const F = rbFigures(); if (!F) return `<p class="sum">${L('The rebar model could not be read with the plan.', 'تعذّرت قراءة نموذج الحديد مع الخطة.')}</p>`;
-  const T = F.tot, W = F.W, mono = x => `<span class="mono">${esc(x)}</span>`, t = kg => `${mono(rbT(kg))} ${L('t', 'طن')}`;
-  const fig = (k, v, s) => `<div><span class="kl">${k}</span><b>${v}</b>${s ? `<span class="k">${s}</span>` : ''}</div>`, pc = x => Math.round(x / Math.max(1, T.need) * 100) + '%';
+  const F = rbFigures(), CC = ccFigures(); if (!F) return `<p class="sum">${L('The rebar model could not be read with the plan.', 'تعذّرت قراءة نموذج الحديد مع الخطة.')}</p>`;
+  const T = F.tot, K = CC?.tot, W = F.W, mono = x => `<span class="mono">${esc(x)}</span>`, t = kg => `${mono(rbT(kg))} ${L('t', 'طن')}`;
+  const fig = (k, v, s) => `<div><span class="kl">${k}</span><b>${v}</b>${s ? `<span class="k">${s}</span>` : ''}</div>`, pc = o => Math.round(o.used / Math.max(1e-9, o.need) * 100) + '%';
   const tiles = `<div class="whfig">
-    ${fig(L('Steel in the building', 'حديد المبنى'), t(T.need), esc(L(`${(+RB.count.bars).toLocaleString('en-GB')} bars in the 3D rebar model`, `${(+RB.count.bars).toLocaleString('en-GB')} سيخ في نموذج الحديد ثلاثي الأبعاد`)))}
-    ${fig(L('Fixed', 'مركّب'), t(T.fixed), esc(L(`${pc(T.fixed)}, by the plan of ${fmtD(DATA.dataDate)}`, `${pc(T.fixed)}، حسب خطة ${fmtD(DATA.dataDate)}`)))}
-    ${fig(L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), t(T.next), esc(L(`to fix by ${fmtD(W.to)}`, `للتركيب حتى ${fmtD(W.to)}`)))}
-    ${fig(L('Later', 'لاحقاً'), t(T.later), esc(L(`after ${fmtD(W.to)}`, `بعد ${fmtD(W.to)}`)))}
+    ${fig(L('Rebar used', 'الحديد المستخدم'), t(T.used), esc(L(`${pc(T)} of ${rbT(T.need)} t: ${rbT(T.ok)} t approved by WIRs, ${rbT(T.used - T.ok)} t with no approved WIR`, `${pc(T)} من ${rbT(T.need)} طن: ${rbT(T.ok)} طن معتمد بطلبات فحص، و${rbT(T.used - T.ok)} طن بلا طلب فحص معتمد`)))}
+    ${K ? fig(L('Concrete used', 'الخرسانة المستخدمة'), mono(fmtM3(K.used)), esc(L(`${pc(K)} of ${fmtM3(K.need)}, cast by the plan of ${fmtD(DATA.dataDate)}`, `${pc(K)} من ${fmtM3(K.need)}، مصبوبة حسب خطة ${fmtD(DATA.dataDate)}`))) : ''}
+    ${fig(L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), t(T.next), esc(L(`steel to fix by ${fmtD(W.to)}${K ? `; ${fmtM3(K.next)} of concrete to cast` : ''}`, `حديد للتركيب حتى ${fmtD(W.to)}${K ? `؛ و${fmtM3(K.next)} خرسانة للصب` : ''}`)))}
+    ${fig(L('Later', 'لاحقاً'), t(T.later), esc(L(`steel after ${fmtD(W.to)}${K ? `; ${fmtM3(K.later)} of concrete` : ''}`, `حديد بعد ${fmtD(W.to)}${K ? `؛ و${fmtM3(K.later)} خرسانة` : ''}`)))}
   </div>`;
   const led = rbLedger(), hasWh = led.some(r => r.f), n2 = x => whNum(x, 't'), on = d => S.rbDia === d ? ' class="on"' : '';
-  const cell = (x, bad) => `<td class="r mono${bad ? ' bad' : ''}"><bdi dir="ltr">${esc(x)}</bdi></td>`;
-  const tot = k => sum(led, r => r[k] || 0);
-  const t1 = `<table class="acts rbt"><thead><tr><th>${L('Bar', 'السيخ')}</th><th class="r">${L('Building', 'المبنى')}</th><th class="r">${L('Fixed', 'مركّب')}</th><th class="r">${L('Next 3 wks', '3 أسابيع')}</th><th class="r">${L('Later', 'لاحقاً')}</th>${hasWh ? `<th class="r">${L('Orders', 'الطلبات')}</th>` : ''}</tr></thead><tbody>
-    ${led.map(r => { const cover = r.f ? r.delivered + r.toCome - r.need : null; return `<tr${on(r.d)}><td><button type="button" class="lk" data-rbdia="${r.d}">${r.d} ${L('mm', 'مم')}</button></td>${cell(n2(r.need))}${cell(n2(r.fixed))}${cell(n2(r.next))}${cell(n2(r.later))}${hasWh ? cell(cover == null ? '—' : (cover >= 0 ? '+' : '−') + n2(Math.abs(cover)), cover != null && cover < -0.05) : ''}</tr>`; }).join('')}
-    <tr class="dd"><td>${L('All', 'الكل')}</td>${cell(n2(T.need / 1000))}${cell(n2(T.fixed / 1000))}${cell(n2(T.next / 1000))}${cell(n2(T.later / 1000))}${hasWh ? (() => { const c = tot('delivered') + tot('toCome') - sum(led.filter(r => r.f), r => r.need); return cell((c >= 0 ? '+' : '−') + n2(Math.abs(c)), c < -0.05); })() : ''}</tr></tbody></table>
-    <p class="hint" style="margin:6px 0 10px">${L(`Tonnes. ${hasWh ? 'Orders: delivered and still to come on the purchase orders, less all the steel the building takes; red is short. ' : ''}Tap a diameter to see only its bars.`, `بالطن. ${hasWh ? 'الطلبات: المستلم والمتبقي للتوريد على أوامر الشراء، ناقص كل حديد المبنى؛ الأحمر نقص. ' : ''}اضغط على قطر لعرض أسياخه فقط.`)}</p>`;
+  const cell = (x, bad, tip) => `<td class="r mono${bad ? ' bad' : ''}"${tip ? ` title="${esc(tip)}"` : ''}><bdi dir="ltr">${esc(x)}</bdi></td>`;
+  const tot = k => sum(led, r => r[k] || 0), noTip = r => r.used - r.ok > 0.005 ? L(`${n2(r.ok)} t approved by WIRs, ${n2(r.used - r.ok)} t with no approved WIR`, `${n2(r.ok)} طن معتمد، و${n2(r.used - r.ok)} طن بلا طلب فحص معتمد`) : '';
+  const t1 = `<table class="acts rbt"><thead><tr><th>${L('Bar', 'السيخ')}</th><th class="r">${L('Building', 'المبنى')}</th><th class="r">${L('Used', 'المستخدم')}</th><th class="r">${L('Next 3 wks', '3 أسابيع')}</th><th class="r">${L('Later', 'لاحقاً')}</th>${hasWh ? `<th class="r">${L('Orders', 'الطلبات')}</th>` : ''}</tr></thead><tbody>
+    ${led.map(r => { const cover = r.f ? r.delivered + r.toCome - r.need : null; return `<tr${on(r.d)}><td><button type="button" class="lk" data-rbdia="${r.d}">${r.d} ${L('mm', 'مم')}</button></td>${cell(n2(r.need))}${cell(n2(r.used) + (r.used - r.ok > 0.005 ? '*' : ''), false, noTip(r))}${cell(n2(r.next))}${cell(n2(r.later))}${hasWh ? cell(cover == null ? '—' : (cover >= 0 ? '+' : '−') + n2(Math.abs(cover)), cover != null && cover < -0.05) : ''}</tr>`; }).join('')}
+    <tr class="dd"><td>${L('All', 'الكل')}</td>${cell(n2(T.need / 1000))}${cell(n2(T.used / 1000) + '*', false, noTip({ used: T.used / 1000, ok: T.ok / 1000 }))}${cell(n2(T.next / 1000))}${cell(n2(T.later / 1000))}${hasWh ? (() => { const c = tot('delivered') + tot('toCome') - sum(led.filter(r => r.f), r => r.need); return cell((c >= 0 ? '+' : '−') + n2(Math.abs(c)), c < -0.05); })() : ''}</tr></tbody></table>
+    <p class="hint" style="margin:6px 0 10px">${L(`Tonnes. Used: approved by WIRs, or fixed by the plan; * part of it has no approved WIR (below). ${hasWh ? 'Orders: delivered and still to come on the purchase orders, less all the steel the building takes; red is short. ' : ''}Tap a diameter to see only its bars.`, `بالطن. المستخدم: المعتمد بطلبات الفحص، أو المركّب حسب الخطة؛ * جزء منه بلا طلب فحص معتمد (أدناه). ${hasWh ? 'الطلبات: المستلم والمتبقي للتوريد على أوامر الشراء، ناقص كل حديد المبنى؛ الأحمر نقص. ' : ''}اضغط على قطر لعرض أسياخه فقط.`)}</p>`;
   const short = led.filter(r => r.f && r.end < -0.05), tight = led.filter(r => r.f && r.after < -0.05);
   const notes = [
     ...short.map(r => L(`<b>${r.d} mm:</b> the building takes ${n2(r.need)} t; ${n2(r.delivered)} t is delivered and ${n2(r.toCome)} t still to come, so the orders are <b>${n2(-r.end)} t short</b>.`, `<b>${r.d} مم:</b> يحتاج المبنى ${n2(r.need)} طن؛ المستلم ${n2(r.delivered)} طن والمتبقي للتوريد ${n2(r.toCome)} طن، فالطلبات <b>تنقص ${n2(-r.end)} طن</b>.`)),
-    ...tight.filter(r => !short.includes(r)).map(r => L(`<b>${r.d} mm:</b> the next 3 weeks need ${n2(r.next)} t and the yard should have ${n2(Math.max(0, r.yard))} t: ${n2(-r.after)} t of the ${n2(r.toCome)} t still to come is needed by ${esc(fmtD(W.to))}.`, `<b>${r.d} مم:</b> تحتاج الأسابيع الثلاثة القادمة ${n2(r.next)} طن ويُفترض أن في الساحة ${n2(Math.max(0, r.yard))} طن: يلزم ${n2(-r.after)} طن من ${n2(r.toCome)} طن المتبقية للتوريد قبل ${esc(fmtD(W.to))}.`)),
+    ...tight.filter(r => !short.includes(r)).map(r => L(`<b>${r.d} mm:</b> the next 3 weeks need ${n2(r.next)} t and the site should have ${n2(Math.max(0, r.yard))} t: ${n2(-r.after)} t of the ${n2(r.toCome)} t still to come is needed by ${esc(fmtD(W.to))}.`, `<b>${r.d} مم:</b> تحتاج الأسابيع الثلاثة القادمة ${n2(r.next)} طن ويُفترض أن في الموقع ${n2(Math.max(0, r.yard))} طن: يلزم ${n2(-r.after)} طن من ${n2(r.toCome)} طن المتبقية للتوريد قبل ${esc(fmtD(W.to))}.`)),
   ];
-  const list = [...F.items.values()].filter(o => o.next >= 1).sort((a, b) => (a.a?.start ?? 0) - (b.a?.start ?? 0) || b.next - a.next);
-  const row = o => { const a = o.a, ds = Object.entries(o.byDia).filter(([, kg]) => kg >= 1).sort((x, y) => y[1] - x[1]);
-    return `<li><button type="button" data-item="${esc(o.w.key)}" aria-pressed="${S.focusItem === o.w.key}"><span class="dot" style="background:var(--next)"></span><span class="t">${esc(itemLabel(o.w))}<span class="k">${a ? `${esc(a.short)} ${esc(sLabel(a.stage))}, ${esc(fmtRange(a.start, a.finish))}` : ''}${ds.length ? ` · ${ds.map(([d, kg]) => `${d} ${L('mm', 'مم')} ${rbT(kg)}`).join(L(', ', '، '))}` : ''}</span></span><span class="v"><span class="mono">${esc(rbT(o.next))}</span><span class="k">${L('t', 'طن')}</span></span></button></li>`; };
-  const mv = (RB.moved || []).length, mvKg = sum(RB.moved || [], m => +m.kg || 0);
-  return `<p class="sum">${L(`The steel the building takes, from the 3D rebar shop drawing model, against the plan of ${esc(fmtD(DATA.dataDate))}: what is fixed, what the next 3 weeks fix and what comes later. Tap an element for its bars, or a work item below.`,
-      `الحديد الذي يحتاجه المبنى، من نموذج حديد التسليح ثلاثي الأبعاد (مخططات التنفيذ)، مقابل خطة ${esc(fmtD(DATA.dataDate))}: ما رُكّب، وما يُركّب في الأسابيع الثلاثة القادمة، وما يأتي لاحقاً. اضغط على عنصر لعرض أسياخه، أو على بند أدناه.`)}</p>
+  // concrete by floor, the same shares as the Site now figures
+  const m = v => whNum(Math.round(v), 'm3');
+  const t2 = CC ? `<h3 class="hh">${L('Concrete by floor', 'الخرسانة حسب الدور')}</h3>
+    <table class="acts rbt"><thead><tr><th>${L('Floor', 'الدور')}</th><th class="r">${L('Building', 'المبنى')}</th><th class="r">${L('Used', 'المستخدم')}</th><th class="r">${L('Next 3 wks', '3 أسابيع')}</th><th class="r">${L('Later', 'لاحقاً')}</th></tr></thead><tbody>
+    ${PKGS.filter(p => CC.pkg[p.k]?.need > 0).map(p => { const o = CC.pkg[p.k]; return `<tr><td>${esc(pLong(p))}</td>${cell(m(o.need))}${cell(m(o.used) + (o.used - o.ok > 0.5 ? '*' : ''))}${cell(m(o.next))}${cell(m(o.later))}</tr>`; }).join('')}
+    <tr class="dd"><td>${L('All', 'الكل')}</td>${cell(m(K.need))}${cell(m(K.used))}${cell(m(K.next))}${cell(m(K.later))}</tr></tbody></table>
+    <p class="hint" style="margin:6px 0 10px">${L(`m³, from the structural model. Used: cast by the plan of ${esc(fmtD(DATA.dataDate))} (${esc(fmtM3(K.ok))} over steel approved by a WIR; * part of it over steel with no approved WIR).`, `م³، من النموذج الإنشائي. المستخدم: المصبوب حسب خطة ${esc(fmtD(DATA.dataDate))} (${esc(fmtM3(K.ok))} فوق حديد معتمد بطلب فحص؛ * جزء منه فوق حديد بلا طلب فحص معتمد).`)}</p>` : '';
+  // the WIRs: steel used with no approved WIR first (open), then the WIRs that approved steel
+  const noW = [...F.noW.values()].sort((a, b) => b.kg - a.kg), noKg = sum(noW, o => o.kg);
+  const noList = noW.length ? `<details class="cfl whg" data-whg="nowir"${WH_OPEN.has('nowir') ? ' open' : ''}><summary><span class="t">${L('Used, no approved WIR', 'مستخدم بلا طلب فحص معتمد')}</span><span class="v mono">${esc(rbT(noKg))} ${L('t', 'طن')}</span><span class="k">${esc(L('fixed by the plan with no approved WIR on file: check the WIR, or the plan', 'مركّب حسب الخطة ولا يوجد طلب فحص معتمد في السجل: راجع طلب الفحص أو الخطة'))}</span></summary>
+    <ul class="list whitems">${noW.map(o => { const k = [...o.items][0], c = CC ? sum([...o.items], x => CC.items.get(x)?.used || 0) : 0;
+      return `<li><button type="button" data-item="${esc(k)}" aria-pressed="${S.focusItem === k}"><span class="dot" style="background:var(--rt-no)"></span><span class="t">${esc(o.a.short)} ${esc(aName(o.a))}<span class="k">${esc(o.w ? L(`not approved by ${o.w.no} (${fmtD(parseIso(o.w.date))})${o.w.exc ? `: ${o.w.exc}` : ''}`, `غير معتمد في ${o.w.no} (${fmtD(parseIso(o.w.date))})${o.w.excAr || o.w.exc ? `: ${o.w.excAr || o.w.exc}` : ''}`) : L('no WIR on file', 'لا يوجد طلب فحص في السجل'))}${c > 0.05 ? ` · ${esc(L(`${fmtM3(c)} cast over it`, `${fmtM3(c)} مصبوبة عليه`))}` : ''}</span></span><span class="v"><span class="mono">${esc(rbT(o.kg))}</span><span class="k">${L('t', 'طن')}</span></span></button></li>`; }).join('')}</ul></details>` : '';
+  const ws = (WH?.wirs || []).filter(w => w.acts?.length || w.notActs?.length);
+  const wList = ws.length ? `<details class="cfl whg" data-whg="rbwirs"${WH_OPEN.has('rbwirs') ? ' open' : ''}><summary><span class="t">${L('WIRs for the steel', 'طلبات فحص الحديد')}</span><span class="v mono">${ws.length}</span><span class="k">${esc(L(`${rbT(T.ok)} t approved; tap a line for its work`, `${rbT(T.ok)} طن معتمد؛ اضغط على سطر لعرض أعماله`))}</span></summary>
+    <ul class="whmv">${[...ws].reverse().map(w0 => { const o = F.wk.get(w0), early = o ? wirEarly(w0, o.items) : [], k = o ? [...o.items][0] : null;
+      return `<li><span class="d mono">${esc(fmtD(parseIso(w0.date)))}</span><span class="w">${wirTag(w0)} <bdi>${esc(w0.no)}</bdi> · ${k ? `<button type="button" class="lk" data-item="${esc(k)}">${esc(wirWhat(w0))}</button>` : esc(wirWhat(w0))}${o ? ` · <b class="mono">${esc(rbT(o.kg))}</b> ${L('t', 'طن')}` : ''}<span class="k">${esc([w0.exc ? L(w0.exc, w0.excAr || w0.exc) : '', early.length ? L(`The plan has ${early.map(x => `${wName(x.w)} cast on ${fmtD(x.t)}`).join(', ')}: before this WIR.`, `الخطة تُظهر صب ${early.map(x => `${wName(x.w)} في ${fmtD(x.t)}`).join('، ')}: قبل طلب الفحص هذا.`) : ''].filter(Boolean).join(' '))}</span></span></li>`; }).join('')}</ul></details>` : '';
+  // the next 3 weeks: steel to fix and concrete to cast, by work item
+  const keys = uniq([...[...F.items.values()].filter(o => o.next >= 1).map(o => o.w.key), ...(CC ? [...CC.items.values()].filter(o => o.next >= 0.05).map(o => o.w.key) : [])]);
+  const t0 = o => Math.min(o.s?.next >= 1 ? o.s.a?.start ?? Infinity : Infinity, o.c?.next >= 0.05 ? castDay(o.w) ?? Infinity : Infinity);
+  const list = keys.map(k => ({ w: WORK[k], s: F.items.get(k), c: CC?.items.get(k) })).sort((a, b) => t0(a) - t0(b) || (b.s?.next || 0) - (a.s?.next || 0));
+  const row = o => { const a = o.s?.next >= 1 ? o.s.a : null, cd = o.c?.next >= 0.05 ? castDay(o.w) : null, ds = a ? Object.entries(o.s.byDia).filter(([, kg]) => kg >= 1).sort((x, y) => y[1] - x[1]) : [];
+    const bits = [a ? `${a.short} ${sLabel(a.stage)}, ${fmtRange(a.start, a.finish)}` : '', cd != null && cd >= DATA.dataDate ? L(`cast ${fmtD(cd)}`, `الصب ${fmtD(cd)}`) : cd != null ? L('cast overdue', 'الصب متأخر') : '', ds.length ? ds.map(([d, kg]) => `${d} ${L('mm', 'مم')} ${rbT(kg)}`).join(L(', ', '، ')) : ''].filter(Boolean);
+    return `<li><button type="button" data-item="${esc(o.w.key)}" aria-pressed="${S.focusItem === o.w.key}"><span class="dot" style="background:var(--next)"></span><span class="t">${esc(itemLabel(o.w))}<span class="k">${esc(bits.join(' · '))}</span></span><span class="v"><span class="mono">${esc(a ? rbT(o.s.next) : '—')}</span><span class="k">${L('t', 'طن')}${o.c?.next >= 0.05 ? ` · ${esc(fmtM3(o.c.next))}` : ''}</span></span></button></li>`; };
+  const mv = (RB.moved || []).length, mvKg = sum(RB.moved || [], x => +x.kg || 0), nW = (WH?.wirs || []).length;
+  return `<p class="sum">${L(`The steel and the concrete of the building, from the Revit models (the 3D rebar shop drawing model and the structural model), against the plan of ${esc(fmtD(DATA.dataDate))} and the WIRs: what is used, what the next 3 weeks need and what comes later. Switch the layers and states on the key over the model, as in Coordination. Tap an element for its bars and WIR.`,
+      `الحديد والخرسانة في المبنى، من نماذج Revit (نموذج حديد التسليح ثلاثي الأبعاد والنموذج الإنشائي)، مقابل خطة ${esc(fmtD(DATA.dataDate))} وطلبات الفحص: ما استُخدم، وما تحتاجه الأسابيع الثلاثة القادمة، وما يأتي لاحقاً. شغّل الطبقات والحالات من المفتاح فوق النموذج أو أطفئها، كما في التنسيق. اضغط على عنصر لعرض أسياخه وطلب فحصه.`)}</p>
     ${tiles}${rbDiaChips()}
     <h3 class="hh">${L('Steel by diameter', 'الحديد حسب القطر')}</h3>${t1}
     ${notes.length ? `<div class="whnote warn">${notes.map(x => `<p style="margin:0 0 4px">${x}</p>`).join('')}</div>` : ''}
-    <h3 class="hh">${L(`Next 3 weeks: steel to fix by ${fmtD(W.to)}`, `الأسابيع الثلاثة القادمة: الحديد المطلوب تركيبه حتى ${fmtD(W.to)}`)}</h3>
-    ${list.length ? `<ul class="list whitems">${list.map(row).join('')}</ul>` : `<p class="hint">${L('No steel fixing in the next 3 weeks.', 'لا يوجد تركيب حديد في الأسابيع الثلاثة القادمة.')}</p>`}
-    <p class="hint" style="margin-top:10px">${L(`From the shop drawing model ${esc(RB.source)} (${esc(RB.issue || '')}). Weights are the bar bending schedules' net weights, so cutting waste comes on top. Each element's steel is fixed as the plan's steel fixing sweeps across its work item, like the concrete; which bars are fixed on site may differ.${mv ? ` ${mv} elements of the shop drawing model (${rbT(mvKg)} t) are not in this model and are shown on the nearest element.` : ''}`,
-      `من نموذج مخططات التنفيذ ${esc(RB.source)}. الأوزان هي الأوزان الصافية في جداول ثني الحديد، وهدر القص يُضاف عليها. يُحتسب حديد كل عنصر مركّباً كلما تقدّم نشاط تركيب الحديد في بنده، كما في الخرسانة؛ وقد تختلف الأسياخ المركّبة فعلاً في الموقع.${mv ? ` ${mv} عنصراً من نموذج التنفيذ (${rbT(mvKg)} طن) غير موجودة في هذا النموذج وتظهر على أقرب عنصر.` : ''}`)}</p>`;
+    ${t2}
+    <h3 class="hh">${L('WIRs', 'طلبات الفحص')}</h3>${noList}${wList}
+    <h3 class="hh">${L(`Next 3 weeks: steel to fix and concrete to cast by ${fmtD(W.to)}`, `الأسابيع الثلاثة القادمة: الحديد للتركيب والخرسانة للصب حتى ${fmtD(W.to)}`)}</h3>
+    ${list.length ? `<ul class="list whitems">${list.map(row).join('')}</ul>` : `<p class="hint">${L('No steel fixing or pours in the next 3 weeks.', 'لا يوجد تركيب حديد أو صب في الأسابيع الثلاثة القادمة.')}</p>`}
+    <p class="hint" style="margin-top:10px">${L(`Steel from the shop drawing model ${esc(RB.source)} (${esc(RB.issue || '')}); concrete from the structural model. Weights are the bar bending schedules' net weights, so cutting waste comes on top. Each element's steel and concrete are used as the plan's steel fixing and pours sweep across its work item; which elements are done on site may differ. WIRs: the register's WIR sheet (${nW}), each tied to the plan activities it approves.${mv ? ` ${mv} elements of the shop drawing model (${rbT(mvKg)} t) are not in this model and are shown on the nearest element.` : ''}`,
+      `الحديد من نموذج مخططات التنفيذ ${esc(RB.source)}، والخرسانة من النموذج الإنشائي. الأوزان هي الأوزان الصافية في جداول ثني الحديد، وهدر القص يُضاف عليها. يُحتسب حديد كل عنصر وخرسانته مستخدمين كلما تقدّم تركيب الحديد والصب في بنده حسب الخطة؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع. طلبات الفحص: ورقة WIR في السجل (${nW})، وكل طلب مربوط بأنشطة الخطة التي يعتمدها.${mv ? ` ${mv} عنصراً من نموذج التنفيذ (${rbT(mvKg)} طن) غير موجودة في هذا النموذج وتظهر على أقرب عنصر.` : ''}`)}</p>`;
 }
-// The card of an element in the Virtual warehouse: its steel by diameter and its bar marks.
+// The card of an element in Rebar tracking: its steel by diameter, its WIR, its concrete and its bar marks.
 function renderRbCard(card) {
-  const n = S.sel, e = M.els[n], w = WORK[e.w], F = rbFigures(), r = F?.els.get(n), C = RB.sets, sets = RB.setsOf.get(n) || [];
-  const stName = { rfix: L('Fixed, by the plan', 'مركّب، حسب الخطة'), rnext: L(`To fix in the next 3 weeks, by ${fmtD(F.W.to)}`, `للتركيب في الأسابيع الثلاثة القادمة، حتى ${fmtD(F.W.to)}`), rlater: L('Later', 'لاحقاً') };
-  const stC = { rfix: '--built', rnext: '--next', rlater: '--rlater' };
+  const n = S.sel, e = M.els[n], w = WORK[e.w], F = rbFigures(), r = F?.els.get(n), c = ccFigures()?.els.get(n), C = RB.sets, sets = RB.setsOf.get(n) || [];
+  const stName = { uok: L('Used, approved by a WIR', 'مستخدم، معتمد بطلب فحص'), uno: L('Used, with no approved WIR on file', 'مستخدم، بلا طلب فحص معتمد في السجل'), next: L(`To fix in the next 3 weeks, by ${fmtD(F.W.to)}`, `للتركيب في الأسابيع الثلاثة القادمة، حتى ${fmtD(F.W.to)}`), later: L('Later', 'لاحقاً') };
+  const stC = { uok: '--built', uno: '--rt-no', next: '--next', later: '--rlater' };
   const a = r?.a, kg = x => `${fmtNum(Math.round(x))} ${L('kg', 'كغ')}`;
   const byMark = new Map(), mks = uniq(sets.map(i => String(C.mk[i] ?? '')).filter(Boolean));
   for (const i of sets) { const k = `${C.pt[i]}|${C.d[i]}|${C.sh[i]}`; const o = byMark.get(k) || { d: C.d[i], sh: String(RB.shapes[C.sh[i]] || '').replace(/^SOFiSTiK_RebarShape_/, 'SOFiSTiK ').replace(/^Rebar Shape /, ''), pt: RB.parts[C.pt[i]] || '', n: 0, kg: 0 }; o.n += +C.n[i] || 0; o.kg += +C.kg[i] || 0; byMark.set(k, o); }
   const marks = [...byMark.values()].sort((x, y) => y.d - x.d || y.kg - x.kg);
   const dias = r ? Object.entries(r.m).map(([d, x]) => [+d, x]).sort((x, y) => x[0] - y[0]) : [];
-  const done = r ? Math.round(r.f0 * 100) : 0;
+  const done = r ? Math.round(r.used / Math.max(1e-9, r.need) * 100) : 0;
+  // the WIRs on this element's steel, and the plan's pour against them
+  const byW = new Map(); for (const i of sets) { const x = F.setW.get(i); if (!x) continue; const o = byW.get(x.w) || { x, kg: 0 }; o.kg += C.kg[i]; if (x.ok) o.x = x; byW.set(x.w, o); }
+  const cd = w ? castDay(w) : null, ca = w ? linked(w).find(q => q.stage === 'cast') : null;
+  const wl = [...byW.values()].map(({ x, kg: k }) => { const w0 = x.w, d0 = parseIso(w0.date);
+    return `<p class="note wirl">${wirTag(w0, !x.ok)} <b><bdi>${esc(w0.no)}</bdi></b> ${esc(L(`rev ${w0.rev}`, `مراجعة ${w0.rev}`))}, ${esc(fmtD(d0, true))}: ${esc(x.ok ? wirRes(w0.res) : L('not approved for this steel', 'غير معتمد لهذا الحديد'))} · ${esc(wirWhat(w0))}${x.ok ? ` · ${esc(kg(k))}` : ''}${w0.exc ? `<span class="k">${esc(L(w0.exc, w0.excAr || w0.exc))}</span>` : ''}${x.ok && cd != null && d0 != null && cd < d0 ? `<span class="k bad">${esc(L(`The plan has it cast on ${fmtD(cd)}, before this WIR.`, `الخطة تُظهر صبّه في ${fmtD(cd)}، قبل طلب الفحص هذا.`))}</span>` : ''}</p>`; }).join('');
+  const noWir = r && !byW.size && r.used > 0.5 ? `<p class="note wirl">${esc(L(`No WIR on file for this steel${a ? ` (${a.short})` : ''}: it counts as used by the plan.`, `لا يوجد طلب فحص في السجل لهذا الحديد${a ? ` (${a.short})` : ''}: يُحتسب مستخدماً حسب الخطة.`))}</p>` : '';
+  const cLine = c ? `<p class="k" style="margin:0 0 6px">${L('Concrete', 'الخرسانة')} <b class="mono">${esc(fmtM3(c.m3))}</b>: ${esc(c.f0 >= 0.999 ? L('cast by the plan', 'مصبوبة حسب الخطة') : c.f3 > c.f0 + 1e-6 ? L(`to cast by ${fmtD(F.W.to)}`, `للصب حتى ${fmtD(F.W.to)}`) : c.f0 > 0.001 ? L(`${Math.round(c.f0 * 100)}% cast`, `${Math.round(c.f0 * 100)}% مصبوبة`) : L('to cast later', 'تُصب لاحقاً'))}${ca ? ` · ${esc(ca.short)} ${esc(fmtRange(ca.start, ca.finish))}` : ''}</p>` : '';
   card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>
     <h3>${w ? `${esc(pLong(PKG[w.pkg]))} · ${esc(wName(w))}` : esc(e.c || '')}</h3>
     <div class="k"><bdi>${esc(e.t || '')}</bdi>${e.l ? ` · ${L('level', 'المنسوب')} ${esc(e.l)}` : ''}${mks.length === 1 ? ` · ${L('mark', 'العلامة')} <bdi>${esc(mks[0])}</bdi>` : ''}</div>
-    ${r ? `<div class="st"><i style="background:var(${stC[r.st]})"></i>${esc(stName[r.st])}${r.f0 > 0.001 && r.f0 < 0.999 ? ` <span class="k" style="font-weight:500">· ${done}% ${L('fixed', 'مركّب')}</span>` : ''}</div>` : ''}
-    ${r ? `<div class="cfig whc">${[[L('Steel', 'الحديد'), kg(r.kg), cnt(sets.length, 'set')], [L('Fixed', 'مركّب'), kg(r.kg * r.f0), `${done}%`], [L('Next 3 weeks', '3 أسابيع'), kg(r.kg * (r.f3 - r.f0)), '']].map(([k, v, s]) => `<div><span class="kl">${k}</span><b class="mono">${esc(v)}</b>${s ? `<span class="k">${esc(s)}</span>` : ''}</div>`).join('')}</div>
+    ${r ? `<div class="st"><i style="background:var(${stC[r.st]})"></i>${esc(stName[r.st])}${done > 0 && done < 100 ? ` <span class="k" style="font-weight:500">· ${done}% ${L('used', 'مستخدم')}</span>` : ''}</div>` : c ? `<div class="st"><i style="background:var(${stC[c.st]})"></i>${esc(L('No steel for this element in the 3D rebar model', 'لا يوجد حديد لهذا العنصر في نموذج الحديد ثلاثي الأبعاد'))}</div>` : ''}
+    ${r ? `<div class="cfig whc">${[[L('Steel', 'الحديد'), kg(r.need), cnt(sets.length, 'set')], [L('Used', 'المستخدم'), kg(r.used), r.used > 0.5 ? (r.ok >= r.used - 0.5 ? L('WIR approved', 'معتمد بطلب فحص') : r.ok > 0.5 ? L(`${kg(r.ok)} WIR approved`, `${kg(r.ok)} معتمد`) : L('no approved WIR', 'بلا طلب فحص معتمد')) : ''], [L('Next 3 weeks', '3 أسابيع'), kg(r.next), '']].map(([k, v, s]) => `<div><span class="kl">${k}</span><b class="mono">${esc(v)}</b>${s ? `<span class="k">${esc(s)}</span>` : ''}</div>`).join('')}</div>
       <p class="note">${dias.map(([d, x]) => `<span class="mono">${d}</span> ${L('mm', 'مم')} <b class="mono">${esc(kg(x))}</b>`).join(' · ')}</p>
+      ${wl || noWir}${cLine}
       ${a ? `<p class="k" style="margin:0 0 6px">${L('Steel fixing:', 'تركيب الحديد:')} ${esc(a.short)} ${esc(aName(a))}, ${esc(fmtRange(a.start, a.finish))}, ${L('actual', 'الفعلي')} ${esc(pct(a.act))}</p>` : `<p class="k">${L('No steel fixing activity in the plan for this element.', 'لا يوجد نشاط تركيب حديد في الخطة لهذا العنصر.')}</p>`}
       <h4>${L('Bars, by shop drawing partition and shape', 'الأسياخ حسب جزء المخطط والشكل')}</h4>
       <table class="acts rbm"><thead><tr><th>${L('Partition · shape', 'الجزء · الشكل')}</th><th class="r">${L('Bar', 'السيخ')}</th><th class="r">${L('No.', 'العدد')}</th><th class="r">${L('kg', 'كغ')}</th></tr></thead><tbody>${marks.slice(0, 40).map(o => `<tr><td><bdi>${esc(o.pt || '—')}</bdi><span class="id">${esc(o.sh ? L(`shape ${o.sh}`, `الشكل ${o.sh}`) : '')}</span></td><td class="r mono">${o.d}</td><td class="r mono">${esc((+o.n).toLocaleString('en-GB'))}</td><td class="r mono">${esc((Math.round(o.kg)).toLocaleString('en-GB'))}</td></tr>`).join('')}</tbody></table>
       ${marks.length > 40 ? `<p class="hint">${L(`and ${marks.length - 40} more lines`, `و${marks.length - 40} سطراً آخر`)}</p>` : ''}`
-    : `<p class="note">${L('No steel for this element in the 3D rebar model.', 'لا يوجد حديد لهذا العنصر في نموذج الحديد ثلاثي الأبعاد.')}</p>`}
+    : `${cLine}<p class="note">${L('No steel for this element in the 3D rebar model.', 'لا يوجد حديد لهذا العنصر في نموذج الحديد ثلاثي الأبعاد.')}</p>`}
     <div class="row">${w ? `<button type="button" data-isolate="${esc(w.key)}">${L('Show this work item', 'إظهار هذا البند')}</button>` : ''}${S.focus ? `<button type="button" data-clear>${L('Show everything', 'إظهار الكل')}</button>` : ''}</div>`;
   card.classList.add('on'); $('#stage').classList.add('carded');
 }
@@ -4023,13 +4186,19 @@ const whStateName = (k, short) => ({
   dlv: short ? L('Delivered', 'مستلم') : L('Delivered, not counted: in the store or built in', 'مستلم ولم يُجرد: في المستودع أو استُخدم'),
   dmg: L('Damaged', 'تالف'),
   due: short ? L('Still to come', 'متبقٍ للتوريد') : L('Still to come on the order', 'متبقٍ للتوريد على أمر الشراء'),
-  res: short ? L('For the next 3 weeks', 'للأسابيع الثلاثة القادمة') : L("In the yard: steel the next 3 weeks' work needs, by the plan", 'في الساحة: حديد تحتاجه أعمال الأسابيع الثلاثة القادمة حسب الخطة'),
-  need: short ? L(`Needed by ${fmtD(windows().three.to)}`, `مطلوب حتى ${fmtD(windows().three.to)}`) : L(`Needed by ${fmtD(windows().three.to)}, not in the yard yet`, `مطلوب حتى ${fmtD(windows().three.to)}، وليس في الساحة بعد`),
+  res: short ? L('For the next 3 weeks', 'للأسابيع الثلاثة القادمة') : L("On site: steel the next 3 weeks' work needs, by the plan", 'في الموقع: حديد تحتاجه أعمال الأسابيع الثلاثة القادمة حسب الخطة'),
+  need: short ? L(`Needed by ${fmtD(windows().three.to)}`, `مطلوب حتى ${fmtD(windows().three.to)}`) : L(`Still to come and needed by ${fmtD(windows().three.to)}: not on site yet`, `متبقٍ للتوريد ومطلوب حتى ${fmtD(windows().three.to)}: ليس في الموقع بعد`),
   unk: short ? L('No delivery note yet', 'بلا إشعار تسليم') : L('Ordered, no delivery note yet', 'مطلوب، ولا يوجد إشعار تسليم بعد'),
   used: L('Used', 'مستخدم'),
+  ord: short ? L('To order', 'للطلب') : L('To order: the rest of the building needs it, and it is neither on site nor on the orders', 'للطلب: يحتاجه باقي المبنى، وليس في الموقع ولا في أوامر الشراء'),
+  uok: short ? L('Used · WIR approved', 'مستخدم · WIR معتمد') : L('Used, in the building: steel approved by a WIR', 'مستخدم في المبنى: حديد معتمد بطلب فحص'),
+  uno: short ? L('Used · no approved WIR', 'مستخدم · بلا WIR معتمد') : L('Used, in the building: steel fixed by the plan with no approved WIR', 'مستخدم في المبنى: حديد مركّب حسب الخطة بلا طلب فحص معتمد'),
 }[k]);
 const WH_HEX = { rebar: '#9b5532', roll: '#d4b02a', strip: '#3d7fd6', pipe: '#8fa3b8', carton: '#c49a63', board: '#e4e0d4', dpipe: '#9aa3ab', rod: '#b8733f', coil: '#b8733f', bin: '#6f8291' };
-const WH_RED = '#d64545', WH_BLUE = '#2f6fdc';
+const WH_RED = '#d64545', WH_BLUE = '#2f6fdc', WH_PURPLE = '#7d3c98';
+// v19: the layers of the Site warehouse key, switched on and off as in Coordination, and the layer of each unit's state
+const WH_LAYS = ['site', 'used', 'due', 'ord'];
+const WH_LAY = { res: 'site', site: 'site', dlv: 'site', dmg: 'site', need: 'due', due: 'due', unk: 'due', ord: 'ord' };
 const WH_MEP = ['dpipe', 'bin', 'coil', 'rod']; // drainage and earthing (v18): a rack, shelves of bins and pallets beside the steel yard
 const whHex = it => it.shape === 'bin' ? (/orange/i.test(it.name) ? '#e07a2e' : /white/i.test(it.name) ? '#e9e9e4' : /gr[ae]y/i.test(it.name) ? '#9aa3ab' : WH_HEX.bin)
   : it.shape === 'coil' && /yellow/i.test(it.name) ? '#9bbf3b' : WH_HEX[it.shape] || WH_HEX.carton;
@@ -4085,24 +4254,28 @@ function whFigures() {
     }
     const usedRec = tot('used'), damaged = tot('damaged'), count = latest('count');
     const onSite = count ? Math.max(0, count.q + tot('delivered', count.t) - tot('returned', count.t) - tot('used', count.t) - tot('damaged', count.t)) : null;
-    // v18: for steel, what the plan has fixed (the 3D rebar model) has been used, until a stock count says otherwise
+    // v18: for steel, what the plan has fixed (the 3D rebar model) has been used, until a stock count says otherwise.
+    // v19: and what a WIR approved; usedOk is the part approved by a WIR, the rest the plan has fixed with no approved WIR.
     const plan = f.it.shape === 'rebar' && f.it.unit === 't' ? rbDia(diaOf(f.it)) : null;
-    const used = count ? Math.max(usedRec, delivered - damaged - onSite) : Math.max(usedRec, plan ? plan.fixed : 0);
+    const used = count ? Math.max(usedRec, delivered - damaged - onSite) : Math.max(usedRec, plan ? plan.used : 0);
     const notRec = bal || !f.orders.length ? 0 : Math.max(0, f.ordered - delivered);
-    const yard = count ? onSite : delivered - used - damaged; // below zero when the plan has more fixed than was delivered
-    const inStore = Math.max(0, yard), next = plan ? plan.next : 0;
-    Object.assign(f, { ms, delivered, src, toCome, bal, used, usedRec, damaged, count, onSite, notRec, inStore, plan, yard, next,
-      res: Math.min(inStore, next), need: Math.max(0, next - inStore), usedSrc: count ? 'count' : plan && plan.fixed > usedRec + 1e-9 ? 'plan' : 'rec',
+    const yard = count ? onSite : delivered - used - damaged; // below zero when more is used than was delivered
+    const inStore = Math.max(0, yard), next = plan ? plan.next : 0, later = plan ? plan.later : 0, need = Math.max(0, next - inStore), tc = toCome || 0;
+    Object.assign(f, { ms, delivered, src, toCome, bal, used, usedRec, damaged, count, onSite, notRec, inStore, plan, yard, next, later,
+      usedOk: plan ? Math.min(used, plan.ok) : 0, res: Math.min(inStore, next), need,
+      // v19, to order: the steel the rest of the building takes that is neither on site nor still to come on the orders
+      ord: plan ? Math.max(0, next + later - inStore - tc) : 0, ordNow: plan ? Math.max(0, need - tc) : 0,
+      usedSrc: count ? 'count' : plan && plan.used > usedRec + 1e-9 ? 'plan' : 'rec',
       nDraft: ms.filter(m => m.draft != null).length, nNotes: ms.filter(m => m.type === 'delivered' && m.draft == null).length });
   }
   return F;
 }
 // The units to draw, in order: steel the next 3 weeks need, counted on site, delivered and not counted, damaged, needed
-// by the end of the 3 weeks and not in the yard yet, still to come, no delivery note. Used units are not in the store
+// by the end of the 3 weeks (still to come), the rest still to come, no delivery note, and to order (v19). Used units are not in the store
 // any more. Largest remainder, so the units add up, with one unit at least for each state.
 function whUnits(f) {
-  const pack = +f.it.packQty > 0 ? +f.it.packQty : 1, res = f.res || 0, need = f.need || 0, toCome = f.toCome || 0;
-  const parts = [['res', res], ['site', f.count ? f.inStore - res : 0], ['dlv', f.count ? 0 : f.inStore - res], ['dmg', f.damaged], ['need', need], ['due', toCome - Math.min(toCome, need)], ['unk', f.notRec]].filter(p => p[1] > 1e-9);
+  const pack = +f.it.packQty > 0 ? +f.it.packQty : 1, res = f.res || 0, toCome = f.toCome || 0, need = Math.min(toCome, f.need || 0);
+  const parts = [['res', res], ['site', f.count ? f.inStore - res : 0], ['dlv', f.count ? 0 : f.inStore - res], ['dmg', f.damaged], ['need', need], ['due', toCome - need], ['unk', f.notRec], ['ord', f.ord || 0]].filter(p => p[1] > 1e-9);
   if (!parts.length) return [];
   const raw = parts.map(p => p[1] / pack), N = Math.max(parts.length, Math.ceil(sum(raw, x => x) - 1e-6));
   const n = raw.map(x => Math.floor(x + 1e-9)); let left = N - sum(n, x => x);
@@ -4114,8 +4287,9 @@ function whUnits(f) {
 const whCap = (f, units) => Math.max(Math.ceil(f.ordered / (+f.it.packQty > 0 ? +f.it.packQty : 1) - 1e-6), units.length, 1);
 function whStatus(f, short) { // one short line for a list, or shorter for a label on the store
   const it = f.it;
-  if (f.plan && !f.count) return f.yard < -0.005 ? L(`plan has ${whQ(-f.yard, it)} more fixed than delivered`, `المركّب حسب الخطة يزيد ${whQ(-f.yard, it)} عن المستلم`)
-    : L(`≈${whQ(f.inStore, it)} in the yard${f.need > 0.005 && !short ? ` · ${whQ(f.need, it)} more needed by ${fmtD(windows().three.to)}` : ''}`, `≈${whQ(f.inStore, it)} في الساحة${f.need > 0.005 && !short ? ` · يلزم ${whQ(f.need, it)} إضافية حتى ${fmtD(windows().three.to)}` : ''}`);
+  const ord = f.ord > 0.005 && !short ? L(` · ${whQ(f.ord, it)} to order`, ` · ${whQ(f.ord, it)} للطلب`) : '';
+  if (f.plan && !f.count) return (f.yard < -0.005 ? L(`${whQ(-f.yard, it)} more used than delivered`, `المستخدم يزيد ${whQ(-f.yard, it)} عن المستلم`)
+    : L(`≈${whQ(f.inStore, it)} on site${f.need > 0.005 && !short ? ` · ${whQ(f.need, it)} more needed by ${fmtD(windows().three.to)}` : ''}`, `≈${whQ(f.inStore, it)} في الموقع${f.need > 0.005 && !short ? ` · يلزم ${whQ(f.need, it)} إضافية حتى ${fmtD(windows().three.to)}` : ''}`)) + ord;
   if (!f.orders.length && !f.count) return f.delivered > 1e-9 ? L(`${whQ(f.delivered, it)} delivered`, `${whQ(f.delivered, it)} مستلم`) : L('nothing recorded yet', 'لم يُسجل شيء بعد');
   if (f.count) return L(`${whQ(f.onSite, it)} on site`, `${whQ(f.onSite, it)} في الموقع`);
   if (f.delivered > 1e-9 && f.toCome > 1e-9) return L(`${whQ(f.toCome, it)} still to come`, `${whQ(f.toCome, it)} متبقٍ للتوريد`);
@@ -4123,7 +4297,7 @@ function whStatus(f, short) { // one short line for a list, or shorter for a lab
   if (f.toCome > 1e-9) return L('still to come', 'متبقٍ للتوريد');
   return L('no delivery note yet', 'بلا إشعار تسليم بعد');
 }
-function whRefresh() { WHF = whFigures(); if (whYard) whYard.dirty = true; }
+function whRefresh() { RBF = null; CCF = null; WHF = whFigures(); if (whYard) whYard.dirty = true; }
 // Where an item goes in the building: steel and cast-in conduits in the reinforced concrete, waterstops in the joints
 // of the raft, the basement walls and the water tank.
 function whLinkKeys(it) {
@@ -4153,6 +4327,7 @@ function whLineMats() {
     due: new THREE.LineDashedMaterial({ color: 0x1b1d1f, dashSize: 0.14, gapSize: 0.09 }),
     need: new THREE.LineDashedMaterial({ color: 0xd64545, dashSize: 0.14, gapSize: 0.09 }),
     unk: new THREE.LineDashedMaterial({ color: 0x8a9096, dashSize: 0.08, gapSize: 0.1, transparent: true, opacity: 0.9 }),
+    ord: new THREE.LineDashedMaterial({ color: 0x7d3c98, dashSize: 0.14, gapSize: 0.09 }),
     edge: new THREE.LineBasicMaterial({ color: 0x1b1d1f, transparent: true, opacity: 0.3 }),
     paint: new THREE.LineBasicMaterial({ color: 0xe3b23c }),
     sel: new THREE.LineBasicMaterial({ color: 0x2f6fdc, depthTest: false, transparent: true }),
@@ -4162,7 +4337,7 @@ function whLineMats() {
 function whTheme() {
   if (!whYard) return;
   const dk = three.dark, ln = whLineMats();
-  ln.due.color.set(dk ? 0xe8ebed : 0x1b1d1f); ln.unk.color.set(dk ? 0x6f7880 : 0x9aa0a6);
+  ln.due.color.set(dk ? 0xe8ebed : 0x1b1d1f); ln.unk.color.set(dk ? 0x6f7880 : 0x9aa0a6); ln.ord.color.set(dk ? 0xc39bd3 : 0x7d3c98);
   ln.edge.color.set(dk ? 0xe8ebed : 0x1b1d1f); ln.edge.opacity = dk ? 0.18 : 0.3;
   ln.sel.color.set(dk ? 0x84b9f3 : 0x2f6fdc);
   whYard.pad.material.color.set(dk ? 0x232323 : 0xdedcd6);
@@ -4196,17 +4371,20 @@ function whBuildYard() {
   const grow = (k, x, y, z, geo) => { geo.computeBoundingBox(); const bb = geo.boundingBox.clone().translate(new THREE.Vector3(x, y, z)); const cur = boxes.get(k); boxes.set(k, cur ? cur.union(bb) : bb); };
   const put = (geo, mat, x, y, z, k, edges) => {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m);
-    if (edges) { const e = new THREE.LineSegments(whEdges(geo), ln.edge); e.position.set(x, y, z); g.add(e); }
+    if (edges) { const e = new THREE.LineSegments(whEdges(geo), ln.edge); e.position.set(x, y, z); g.add(e); m.userData.edge = e; }
     if (k) { const p = new THREE.Mesh(geo, mat); p.position.set(x, y, z); p.userData.k = k; pick.add(p); grow(k, x, y, z, geo); }
     return m;
   };
+  const units = [], lays = new Map(); // v19: each unit's objects and layer, to switch the layers on and off
   const unit = (k, st, geo, env, hex, x, y, z, edges) => { // one bundle, roll or carton in its state
-    if (st === 'due' || st === 'unk' || st === 'need') { // not in the store: an outline; with no delivery note, a faint fill as well (it may be on site); needed soon: red
-      if (st !== 'due') { const m = new THREE.Mesh(geo, whMat(st === 'need' ? WH_RED : hex, 'faint')); m.position.set(x, y, z); g.add(m); }
-      const l = new THREE.LineSegments(whEdges(env), ln[st]); l.position.set(x, y, z); l.computeLineDistances(); g.add(l);
+    const objs = [];
+    if (st === 'due' || st === 'unk' || st === 'need' || st === 'ord') { // not in the store: an outline; with no delivery note, a faint fill as well (it may be on site); needed soon: red; to order: purple
+      if (st !== 'due') { const m = new THREE.Mesh(geo, whMat(st === 'need' ? WH_RED : st === 'ord' ? WH_PURPLE : hex, 'faint')); m.position.set(x, y, z); g.add(m); objs.push(m); }
+      const l = new THREE.LineSegments(whEdges(env), ln[st]); l.position.set(x, y, z); l.computeLineDistances(); g.add(l); objs.push(l);
     }
-    else put(geo, whMat(st === 'dmg' ? WH_RED : st === 'res' ? WH_BLUE : hex, st === 'dlv' ? 'dlv' : 'site'), x, y, z, null, edges && st !== 'dlv');
+    else { const m = put(geo, whMat(st === 'dmg' ? WH_RED : st === 'res' ? WH_BLUE : hex, st === 'dlv' ? 'dlv' : 'site'), x, y, z, null, edges && st !== 'dlv'); objs.push(m); if (m.userData.edge) objs.push(m.userData.edge); }
     const p = new THREE.Mesh(env, whMat('#000000', 'site')); p.position.set(x, y, z); p.userData.k = k; pick.add(p); grow(k, x, y, z, env);
+    const lay = WH_LAY[st] || 'site'; units.push({ lay, objs, pick: p }); let ls = lays.get(k); if (!ls) lays.set(k, ls = new Set()); ls.add(lay);
   };
   const label = (k, x, y, z, pri, group) => anchors.push({ k, p: new THREE.Vector3(x, y, z), pri, group });
   const items = WH.items.filter(it => WHF.get(it.k)), wood = whMat('#8a6a45', 'site'), grp = new Map(); let cont = null;
@@ -4350,7 +4528,7 @@ function whBuildYard() {
   pick.updateMatrixWorld(true);
   three.scene.add(g);
   const box = new THREE.Box3(new THREE.Vector3(x0 - 0.2, y0, zA - 0.3), new THREE.Vector3(xEnd + 0.2, y0 + (inBox.length ? C.H : 1.5) + 0.3, zEnd + 0.3));
-  whYard = { g, pick, anchors, boxes, pad, sel, box, y0, inBox: inBox.map(it => it.k), grp, cont, dirty: false };
+  whYard = { g, pick, anchors, boxes, pad, sel, box, y0, inBox: inBox.map(it => it.k), grp, cont, units, lays, dirty: false };
   whTheme();
   whLabels();
 }
@@ -4379,12 +4557,13 @@ function whLabelText() {
   for (const a of whYard.anchors) {
     let t;
     if (a.k.startsWith('g:')) { const xs = whYard.grp.get(a.k) || []; t = `<b>${esc(whGroupTitle(a.k))}</b><small>${esc(L(`${xs.length} items`, cnt(xs.length, 'whitem')))}</small>`; }
-    else { const f = WHF.get(a.k); t = `<b>${esc(whShort(f.it))}</b><small>${esc(whStatus(f, true))}</small>${f.need > 0.005 ? `<small class="nd">${esc(L(`needs ${whQ(f.need, f.it)} more by ${fmtD(windows().three.to)}`, `مطلوب ${whQ(f.need, f.it)} حتى ${fmtD(windows().three.to)}`))}</small>` : ''}`; }
+    else { const f = WHF.get(a.k), off = S.whOff; t = `<b>${esc(whShort(f.it))}</b>${off.has('site') && f.plan ? '' : `<small>${esc(whStatus(f, true))}</small>`}${f.need > 0.005 && !off.has('due') ? `<small class="nd">${esc(L(`needs ${whQ(f.need, f.it)} more by ${fmtD(windows().three.to)}`, `مطلوب ${whQ(f.need, f.it)} حتى ${fmtD(windows().three.to)}`))}</small>` : ''}${f.ord > 0.005 && !off.has('ord') ? `<small class="od">${esc(L(`to order: ${whQ(f.ord, f.it)}`, `للطلب: ${whQ(f.ord, f.it)}`))}</small>` : ''}`; }
     if (t !== a.txt) { a.el.innerHTML = t; a.txt = t; a.w = 0; }
     a.el.setAttribute('aria-pressed', String(S.whSel === a.k));
   }
   three.need = true;
 }
+const whTagOn = a => { const ls = whYard?.lays.get(a.k); return a.k.startsWith('g:') || !ls || [...ls].some(l => !S.whOff.has(l)); }; // v19: a label shows while one of its item's layers is on
 function placeWhTags() {
   const box = $('#whTags'); if (!box) return;
   if (!storeOn() || !whYard) { if (box.style.display !== 'none') box.style.display = 'none'; return; }
@@ -4403,7 +4582,7 @@ function placeWhTags() {
   const tries = []; for (const below of [0, 1]) for (let k = 0; k < (below ? 2 : 3); k++) for (const sh of [0, 1, -1]) tries.push({ below, k, sh });
   for (const o of xs) {
     const { a, x, y } = o, near = a.pri > 0 || S.whSel === a.k || three.camera.position.distanceTo(a.p) < 9; // items in the container: named when close
-    const ok = near && o.z < 1 && x > 2 && x < W - 2 && y > 2 && y < H - 2;
+    const ok = near && whTagOn(a) && o.z < 1 && x > 2 && x < W - 2 && y > 2 && y < H - 2;
     let r = null, p = null;
     if (ok) for (const q of tries) {
       const lead = 6 + q.k * (a.h + 4), dx = q.sh * Math.max(0, a.w / 2 - 12), l = x - a.w / 2 + dx, t = q.below ? y + lead : y - a.h - lead;
@@ -4459,16 +4638,21 @@ function whToggleLink(k) {
 function paintStore() {
   if (!whYard || whYard.dirty) whBuildYard();
   whYard.g.visible = true;
+  for (const u of whYard.units) { const on = !S.whOff.has(u.lay); for (const o of u.objs) o.visible = on; u.pick.userData.on = on; } // v19: only the layers switched on
   const solid = [], ghost = [], { colors } = three, f = S.whLink ? WHF.get(S.whLink) : null, keys = f ? whLinkKeys(f.it) : null, counts = {};
-  const cDone = colorFor('hl--built'), cTodo = colorFor('hl--next'), cGhost = colorFor('hl--ghost');
+  const cDone = colorFor('hl--built'), cTodo = colorFor('hl--next'), cGhost = colorFor('hl--ghost'), cNo = colorFor('hl--rt-no');
+  const R = !keys && !S.whOff.has('used') && RB && [...WHF.values()].some(x => x.plan) ? rbFigures() : null; // v19, Used: the steel in the building, approved by a WIR or not
   for (const w of Object.values(WORK)) {
     if (!w.els.length || (w.wp && !S.wp)) continue;
     const on = !!keys?.has(w.key), sts = on ? elemStates(w, a => a.act) : null;
     w.els.forEach((n, j) => {
-      const done = on && sts?.[j]?.s === 'built', col = on ? (done ? cDone : cTodo) : cGhost, e = M.els[n];
+      let col = cGhost, sol = false, ck = null;
+      if (on) { const done = sts?.[j]?.s === 'built'; col = done ? cDone : cTodo; sol = true; ck = done ? 'whdone' : 'whtodo'; }
+      else if (R) { const r = R.els.get(n); if (r && (r.st === 'uok' || r.st === 'uno')) { col = r.st === 'uok' ? cDone : cNo; sol = true; ck = 'wh' + r.st; } }
+      const e = M.els[n];
       for (let v = e.vo; v < e.vo + e.vn; v++) { colors[3 * v] = col.r; colors[3 * v + 1] = col.g; colors[3 * v + 2] = col.b; }
-      (on ? solid : ghost).push(n);
-      if (on) { const ck = done ? 'whdone' : 'whtodo'; counts[ck] = (counts[ck] || 0) + 1; }
+      (sol ? solid : ghost).push(n);
+      if (ck) counts[ck] = (counts[ck] || 0) + 1;
     });
   }
   three.ghostMat.opacity = three.dark ? 0.1 : 0.12;
@@ -4476,51 +4660,63 @@ function paintStore() {
   drawStr(solid, ghost);
   S.elKey = new Map(); S.pins = null; S.pinMap = null;
   paintSleeves({}, new Map());
-  for (const x of WHF.values()) for (const st of whUnits(x)) counts['wh' + st] = (counts['wh' + st] || 0) + 1;
+  for (const x of WHF.values()) for (const st of whUnits(x)) if (!S.whOff.has(WH_LAY[st])) counts['wh' + st] = (counts['wh' + st] || 0) + 1;
   S.counts = counts;
   whTheme(); whPaintSel(); whLabelText();
   renderLegend(); paintSelection(); paintMep();
 }
-function whLegendDefs() { // swatches: the steel's colour for the states, the site colours for the building
+function whLegendDefs() { // swatches: the steel's colour for the states, the site colours for the building; lay: the layer each belongs to
   const link = S.whLink && WHF.get(S.whLink);
   return [
-    { k: 'whsite', label: whStateName('site'), s: whStateName('site', true), c: '--wh-site' },
-    { k: 'whdlv', label: whStateName('dlv'), s: whStateName('dlv', true), c: '--wh-dlv' },
-    { k: 'whres', label: whStateName('res'), s: whStateName('res', true), c: '--next' },
-    { k: 'whdmg', label: whStateName('dmg'), s: whStateName('dmg', true), c: '--late' },
-    { k: 'whneed', label: whStateName('need'), s: whStateName('need', true), c: '--late' },
-    { k: 'whdue', label: whStateName('due'), s: whStateName('due', true), c: '--wh-due' },
-    { k: 'whunk', label: whStateName('unk'), s: whStateName('unk', true), c: 'ghost' },
+    { k: 'whres', label: whStateName('res'), s: whStateName('res', true), c: '--next', lay: 'site' },
+    { k: 'whsite', label: whStateName('site'), s: whStateName('site', true), c: '--wh-site', lay: 'site' },
+    { k: 'whdlv', label: whStateName('dlv'), s: whStateName('dlv', true), c: '--wh-dlv', lay: 'site' },
+    { k: 'whdmg', label: whStateName('dmg'), s: whStateName('dmg', true), c: '--late', lay: 'site' },
+    { k: 'whuok', label: whStateName('uok'), s: whStateName('uok', true), c: '--built', lay: 'used' },
+    { k: 'whuno', label: whStateName('uno'), s: whStateName('uno', true), c: '--rt-no', lay: 'used' },
+    { k: 'whneed', label: whStateName('need'), s: whStateName('need', true), c: '--late', lay: 'due' },
+    { k: 'whdue', label: whStateName('due'), s: whStateName('due', true), c: '--wh-due', lay: 'due' },
+    { k: 'whunk', label: whStateName('unk'), s: whStateName('unk', true), c: 'ghost', lay: 'due' },
+    { k: 'whord', label: whStateName('ord'), s: whStateName('ord', true), c: '--wh-ord', lay: 'ord' },
     ...(link ? [{ k: 'whdone', label: L(`Built: ${whShort(link.it)} is in it`, `منفّذ: ${whShort(link.it)} مستخدم فيه`), s: L('Built: has it', 'منفّذ: مستخدم فيه'), c: '--built' },
       { k: 'whtodo', label: L(`Still to build: needs ${whShort(link.it)}`, `لم يُنفّذ بعد: يحتاج ${whShort(link.it)}`), s: L('Still to build: needs it', 'لم يُنفّذ: يحتاجه'), c: '--next' }] : []),
   ];
 }
-function whStampKey() {
-  const c = S.counts || {};
-  return whLegendDefs().filter(d => (c[d.k] || 0) > 0).map(d => `<span title="${esc(d.label)}"><i class="${d.k}${d.c === 'ghost' ? ' ghost' : ''}"${d.c !== 'ghost' ? ` style="background:var(${d.c})"` : ''}></i>${esc(d.s)}</span>`).join('');
+function whLayDefs() { // v19: the layers of the Site warehouse, with the steel in each (t)
+  const st = [...WHF.values()].filter(f => f.plan), on = !!st.length;
+  const t = l => on ? sum(st, f => l === 'site' ? f.inStore : l === 'used' ? f.used : l === 'due' ? f.toCome || 0 : f.ord || 0) : null;
+  return [
+    { l: 'site', cls: 'whlsite', name: L('On site now', 'في الموقع الآن'), t: t('site'), tip: L('What is on site now: delivered, less what is used and damaged. Blue: steel the next 3 weeks need; red: damaged.', 'الموجود في الموقع الآن: المستلم ناقص المستخدم والتالف. الأزرق: حديد تحتاجه الأسابيع الثلاثة القادمة؛ الأحمر: تالف.') },
+    ...(on && RB ? [{ l: 'used', cls: 'whlused', name: L('Used', 'مستخدم'), t: t('used'), tip: L('The steel used, in the building: green approved by a WIR, amber fixed by the plan with no approved WIR.', 'الحديد المستخدم في المبنى: الأخضر معتمد بطلب فحص، والكهرماني مركّب حسب الخطة بلا طلب فحص معتمد.') }] : []),
+    { l: 'due', cls: 'whldue', name: L('Still to come', 'متبقٍ للتوريد'), t: t('due'), tip: L('Still to come on the purchase orders (red: needed by the end of the next 3 weeks), and items with no delivery note yet.', 'المتبقي للتوريد على أوامر الشراء (الأحمر: مطلوب قبل نهاية الأسابيع الثلاثة القادمة)، والأصناف التي لا يوجد لها إشعار تسليم بعد.') },
+    ...(on ? [{ l: 'ord', cls: 'whlord', name: L('To order', 'للطلب'), t: t('ord'), tip: L('Steel the rest of the building takes that is neither on site nor still to come on the orders (net weights, no cutting waste).', 'حديد يحتاجه باقي المبنى وليس في الموقع ولا متبقياً على أوامر الشراء (أوزان صافية، دون هدر القص).') }] : []),
+  ];
+}
+function whStampKey() { // v19: the layers as switches, as in Coordination, each with its steel
+  return whLayDefs().map(d => { const on = !S.whOff.has(d.l); return `<button type="button" data-k="wh:${d.l}" aria-pressed="${on}" title="${esc(`${d.tip} ${on ? L('Tap to hide.', 'اضغط للإخفاء.') : L('Tap to show.', 'اضغط للإظهار.')}`)}"><i class="${d.cls}"></i>${esc(d.name)}${d.t != null ? `<span class="kn">${d.l === 'site' ? '≈' : ''}${esc(tShort(d.t))} ${L('t', 'طن')}</span>` : ''}</button>`; }).join('');
 }
 function whStampHead(head) {
-  const nPo = uniq(WH.orders.map(o => o.po)).length, link = S.whLink && WHF.get(S.whLink);
+  const link = S.whLink && WHF.get(S.whLink), nW = (WH.wirs || []).length;
   const notes = WH.dns?.length || sum([...WHF.values()], f => f.nNotes), counted = [...WHF.values()].filter(f => f.count).length;
-  const st = [...WHF.values()].filter(f => f.plan), yard = sum(st, f => f.inStore), next = sum(st, f => f.next), need = sum(st, f => f.need), t = q => whNum(q, 't');
-  return `${head(L('Site warehouse · the store on site', 'مستودع الموقع · المخزن في الموقع'), esc(L(`${WH.items.length} items · ${plural(notes, 'delivery note')}`, `${cnt(WH.items.length, 'whitem')} · ${cnt(notes, 'dn')}`)))}<small>${link
+  const st = [...WHF.values()].filter(f => f.plan), P = k => sum(st, f => f[k] || 0), t = q => whNum(q, 't');
+  return `${head(L('Site warehouse · the store on site', 'مستودع الموقع · المخزن في الموقع'), esc(L(`${WH.items.length} items · ${plural(notes, 'delivery note')}${nW ? ` · ${plural(nW, 'WIR')}` : ''}`, `${cnt(WH.items.length, 'whitem')} · ${cnt(notes, 'dn')}${nW ? ` · ${cnt(nW, 'wir')}` : ''}`)))}<small>${link
     ? esc(L(`Where ${whShort(link.it)} goes in the building: green is built, blue still needs it`, `أين يُستخدم ${whShort(link.it)} في المبنى: الأخضر منفّذ، والأزرق ما زال يحتاجه`))
-    : st.length ? esc(L(`Steel: ≈${t(yard)} t in the yard by the plan; the next 3 weeks need ${t(next)} t${need > 0.005 ? `, ${t(need)} t of it not in the yard yet` : ''}. ${counted ? `${plural(counted, 'item')} counted` : 'No stock count yet'}. Tap a stack for its details.`,
-      `الحديد: ≈${t(yard)} طن في الساحة حسب الخطة؛ تحتاج الأسابيع الثلاثة القادمة ${t(next)} طن${need > 0.005 ? `، منها ${t(need)} طن ليست في الساحة بعد` : ''}. ${counted ? `جُرد ${cnt(counted, 'whitem')}` : 'لا يوجد جرد بعد'}. اضغط على أي كومة لعرض تفاصيلها.`))
+    : st.length ? esc(L(`Steel: ≈${t(P('inStore'))} t on site now; ${t(P('used'))} t used (${t(P('usedOk'))} t approved by WIRs); ${t(P('toCome'))} t still to come; ${t(P('ord'))} t to order${P('ordNow') > 0.005 ? `, ${t(P('ordNow'))} t of it by ${fmtD(windows().three.to)}` : ''}. ${counted ? `${plural(counted, 'item')} counted` : 'No stock count yet'}. Switch the layers below; tap a stack for its details.`,
+      `الحديد: ≈${t(P('inStore'))} طن في الموقع الآن؛ ${t(P('used'))} طن مستخدم (${t(P('usedOk'))} طن معتمد بطلبات فحص)؛ ${t(P('toCome'))} طن متبقٍ للتوريد؛ ${t(P('ord'))} طن للطلب${P('ordNow') > 0.005 ? `، منها ${t(P('ordNow'))} طن حتى ${fmtD(windows().three.to)}` : ''}. ${counted ? `جُرد ${cnt(counted, 'whitem')}` : 'لا يوجد جرد بعد'}. شغّل الطبقات أدناه أو أطفئها؛ واضغط على أي كومة لعرض تفاصيلها.`))
     : esc(L(`Register of ${fmtD(parseIso(WH.updated), true)}. ${notes ? `${plural(notes, 'delivery note')}` : 'No delivery notes yet'}, ${counted ? `${plural(counted, 'item')} counted` : 'no stock count yet'}. Tap a stack for its details.`,
       `السجل بتاريخ ${fmtD(parseIso(WH.updated), true)}. ${notes ? cnt(notes, 'dn') : 'لا توجد إشعارات تسليم بعد'}، ${counted ? `جُرد ${cnt(counted, 'whitem')}` : 'ولا يوجد جرد بعد'}. اضغط على أي كومة لعرض تفاصيلها.`))}</small>`;
 }
 
 /* ---------- The warehouse in the side panel ---------- */
-const WH_OPEN = new Set(['steel']);
+const WH_OPEN = new Set(['steel', 'nowir']);
 function whBar(xs) { // a stacked bar: used, damaged, in the store, still to come, no delivery note
   const tot = sum(xs, x => x.v); if (tot <= 0) return '<span class="whbar" aria-hidden="true"></span>';
   return `<span class="whbar" aria-hidden="true">${xs.filter(x => x.v > 1e-9).map(x => `<i class="${x.k}" style="width:${(x.v / tot * 100).toFixed(2)}%${x.c ? `;--c:${x.c}` : ''}"></i>`).join('')}</span>`;
 }
-const WH_BAR_KEYS = ['used', 'dmg', 'res', 'store', 'need', 'due', 'unk'];
-function whBarParts(f) { // used, damaged, in the yard for the next 3 weeks, in the store, needed soon, still to come, no delivery note
-  const res = f.res || 0, need = f.need || 0, toCome = f.toCome || 0;
-  return [{ k: 'used', v: f.used }, { k: 'dmg', v: f.damaged }, { k: 'res', v: res }, { k: f.count ? 'site' : 'dlv', g: 'store', v: Math.max(0, f.inStore - res), c: whHex(f.it) }, { k: 'need', v: need }, { k: 'due', v: toCome - Math.min(toCome, need) }, { k: 'unk', v: f.notRec }];
+const WH_BAR_KEYS = ['used', 'dmg', 'res', 'store', 'need', 'due', 'unk', 'ord'];
+function whBarParts(f) { // used, damaged, on site for the next 3 weeks, in the store, needed soon, still to come, no delivery note, to order
+  const res = f.res || 0, toCome = f.toCome || 0, need = Math.min(toCome, f.need || 0);
+  return [{ k: 'used', v: f.used }, { k: 'dmg', v: f.damaged }, { k: 'res', v: res }, { k: f.count ? 'site' : 'dlv', g: 'store', v: Math.max(0, f.inStore - res), c: whHex(f.it) }, { k: 'need', v: need }, { k: 'due', v: toCome - need }, { k: 'unk', v: f.notRec }, { k: 'ord', v: f.ord || 0 }];
 }
 function whSteelNote() { // the steel against the model: how much of it should be in the concrete by now
   const st = [...WHF.values()].filter(f => f.it.link === 'concrete' && f.it.unit === 't');
@@ -4537,13 +4733,19 @@ function whBody() {
   const notes = sum(all, f => f.nNotes), counted = all.filter(f => f.count), drafts = WH_DRAFTS.length;
   const steel = all.filter(f => f.it.shape === 'rebar' && f.it.unit === 't');
   const fig = (k, v, s) => `<div><span class="kl">${k}</span><b>${v}</b>${s ? `<span class="k">${s}</span>` : ''}</div>`;
-  const plan = steel.filter(f => f.plan).sort((a, b) => diaOf(a.it) - diaOf(b.it)), W3 = windows().three, t2 = q => whNum(q, 't');
+  const plan = steel.filter(f => f.plan).sort((a, b) => diaOf(a.it) - diaOf(b.it)), W3 = windows().three, t2 = q => whNum(q, 't'), tt = q => `${mono(t2(q))} ${L('t', 'طن')}`;
   const dns = WH.dns || [], conf = d => /confirm/i.test(`${d.read || ''} ${d.note || ''}`), nConf = dns.filter(conf).length;
+  const wirs = WH.wirs || [], nBad = wirs.filter(w => w.res === 'C' || w.res === 'D').length, lastW = wirs.length ? Math.max(...wirs.map(w => parseIso(w.date) || 0)) : null;
+  const P = k => sum(plan, f => f[k] || 0), ordNow = P('ordNow');
   const tiles = plan.length ? `<div class="whfig">
-    ${WH.prices && total ? `${fig(L('Purchase orders', 'أوامر الشراء'), mono(nPo), `${mono(fmtSAR(total, true))} ${L('excl. VAT', 'بدون الضريبة')}`)}${fig(L('Steel ordered', 'الحديد المطلوب'), `${mono(whNum(sum(steel, f => f.ordered), 't'))} ${L('t', 'طن')}`, `${mono(whNum(sum(steel, f => f.toCome || 0), 't'))} ${L('t still to come', 'طن متبقٍ للتوريد')}`)}` : ''}
-    ${fig(L('Steel in the yard', 'الحديد في الساحة'), `≈${mono(t2(sum(plan, f => f.inStore)))} ${L('t', 'طن')}`, `${mono(t2(sum(plan, f => f.delivered)))} ${L('t delivered', 'طن مستلم')} · ${mono(t2(sum(plan, f => f.used)))} ${L('t fixed by the plan', 'طن مركّب حسب الخطة')}`)}
-    ${fig(L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), `${mono(t2(sum(plan, f => f.next)))} ${L('t', 'طن')}`, sum(plan, f => f.need) > 0.005 ? `${mono(t2(sum(plan, f => f.need)))} ${L('t not in the yard yet', 'طن ليست في الساحة بعد')}` : esc(L('the yard covers it', 'الساحة تكفيها')))}
+    ${WH.prices && total ? `${fig(L('Purchase orders', 'أوامر الشراء'), mono(nPo), `${mono(fmtSAR(total, true))} ${L('excl. VAT', 'بدون الضريبة')}`)}${fig(L('Steel ordered', 'الحديد المطلوب'), tt(sum(steel, f => f.ordered)), `${mono(t2(sum(steel, f => f.toCome || 0)))} ${L('t still to come', 'طن متبقٍ للتوريد')}`)}` : ''}
+    ${fig(L('Steel on site now', 'الحديد في الموقع الآن'), `≈${tt(P('inStore'))}`, esc(L(`${t2(P('delivered'))} t delivered, less ${t2(P('used'))} t used${P('damaged') > 0.005 ? ` and ${t2(P('damaged'))} t damaged` : ''}`, `${t2(P('delivered'))} طن مستلم، ناقص ${t2(P('used'))} طن مستخدم${P('damaged') > 0.005 ? ` و${t2(P('damaged'))} طن تالف` : ''}`)))}
+    ${fig(L('Steel used', 'الحديد المستخدم'), tt(P('used')), esc(L(`${t2(P('usedOk'))} t approved by WIRs, ${t2(P('used') - P('usedOk'))} t fixed by the plan with no approved WIR`, `${t2(P('usedOk'))} طن معتمد بطلبات فحص، و${t2(P('used') - P('usedOk'))} طن مركّب حسب الخطة بلا طلب فحص معتمد`)))}
+    ${fig(L('Still to come', 'المتبقي للتوريد'), tt(P('toCome')), esc(L('on the purchase orders, by procurement', 'على أوامر الشراء، حسب المشتريات')))}
+    ${fig(L('Steel to order', 'الحديد المطلوب طلبه'), tt(P('ord')), esc(ordNow > 0.005 ? L(`${t2(ordNow)} t of it needed by ${fmtD(W3.to)}`, `منها ${t2(ordNow)} طن مطلوبة حتى ${fmtD(W3.to)}`) : L('for the rest of the building; net weights', 'لباقي المبنى؛ أوزان صافية')))}
+    ${fig(L('Next 3 weeks', 'الأسابيع الثلاثة القادمة'), tt(P('next')), P('need') > 0.005 ? `${mono(t2(P('need')))} ${L('t not on site yet', 'طن ليست في الموقع بعد')}` : esc(L('the site covers it', 'الموقع يكفيها')))}
     ${fig(L('Delivery notes', 'إشعارات التسليم'), mono(dns.length || notes), esc(nConf ? L(`${nConf} to confirm`, `${nConf} للتأكيد`) : L('in the register', 'في السجل')))}
+    ${wirs.length ? fig(L('WIRs', 'طلبات الفحص'), mono(wirs.length), esc(L(`to ${fmtD(lastW)}${nBad ? `; ${nBad} not approved (C or D)` : ''}`, `حتى ${fmtD(lastW)}${nBad ? `؛ ${nBad} غير معتمدة (C أو D)` : ''}`))) : ''}
     ${fig(L('Stock count', 'الجرد'), counted.length ? mono(fmtD(Math.max(...counted.map(f => f.count.t)), true)) : esc(L('None yet', 'لا يوجد بعد')), esc(counted.length ? L(`${counted.length} of ${all.length} items`, `${counted.length} من ${all.length} صنفاً`) : L('first count needed', 'يلزم أول جرد')))}
   </div>` : `<div class="whfig">
     ${fig(L('Purchase orders', 'أوامر الشراء'), mono(nPo), WH.prices && total ? `${mono(fmtSAR(total, true))} ${L('excl. VAT', 'بدون الضريبة')}` : esc(L(`${WH.orders.length} lines`, cnt(WH.orders.length, 'line'))))}
@@ -4551,20 +4753,27 @@ function whBody() {
     ${fig(L('Delivery notes', 'إشعارات التسليم'), mono(notes), esc(notes ? L('in the register', 'في السجل') : L('waiting for the site team', 'بانتظار فريق الموقع')))}
     ${fig(L('Stock count', 'الجرد'), counted.length ? mono(fmtD(Math.max(...counted.map(f => f.count.t)), true)) : esc(L('None yet', 'لا يوجد بعد')), esc(counted.length ? L(`${counted.length} of ${all.length} items`, `${counted.length} من ${all.length} صنفاً`) : L('first count needed', 'يلزم أول جرد')))}
   </div>`;
-  const cell = (x, cls) => `<td class="r mono${cls ? ' ' + cls : ''}"><bdi dir="ltr">${esc(x)}</bdi></td>`, sg = (x, pre = '') => (x < -0.005 ? '−' : pre) + t2(Math.abs(x));
-  const steelTab = plan.length ? `<h3 class="hh">${L('Steel: the yard and the next 3 weeks', 'الحديد: الساحة والأسابيع الثلاثة القادمة')}</h3>
-    <table class="acts rbt"><thead><tr><th>${L('Bar', 'السيخ')}</th><th class="r">${L('In the yard', 'في الساحة')}</th><th class="r">${L('Next 3 wks', '3 أسابيع')}</th><th class="r">${L('To come', 'متبقٍ')}</th><th class="r">${L('After', 'بعدها')}</th></tr></thead><tbody>
-    ${plan.map(f => { const after = f.yard - f.next; return `<tr${S.whSel === f.it.k ? ' class="on"' : ''}><td><button type="button" class="lk" data-wh="${esc(f.it.k)}">${diaOf(f.it)} ${L('mm', 'مم')}</button></td>${cell(sg(f.yard, f.count ? '' : '≈'), f.yard < -0.005 ? 'bad' : '')}${cell(t2(f.next))}${cell(t2(f.toCome || 0))}${cell(sg(after), after + (f.toCome || 0) < -0.005 ? 'bad' : after < -0.005 ? 'tight' : '')}</tr>`; }).join('')}
-    <tr class="dd"><td>${L('All', 'الكل')}</td>${cell('≈' + t2(sum(plan, f => f.inStore)))}${cell(t2(sum(plan, f => f.next)))}${cell(t2(sum(plan, f => f.toCome || 0)))}${cell(sg(sum(plan, f => f.yard - f.next)))}</tr></tbody></table>
-    <p class="hint" style="margin:6px 0 10px">${L(`Tonnes. In the yard: delivered less what the plan has fixed (the 3D rebar model) and damaged, until a stock count. After: the yard less the next 3 weeks, at ${fmtD(W3.to)}; below zero, part of what is still to come is needed by then.`,
-      `بالطن. في الساحة: المستلم ناقص ما ركّبته الخطة (نموذج الحديد ثلاثي الأبعاد) والتالف، حتى الجرد. بعدها: الساحة ناقص الأسابيع الثلاثة القادمة، في ${fmtD(W3.to)}؛ وما دون الصفر يعني أن جزءاً من المتبقي للتوريد مطلوب قبل ذلك.`)}</p>
-    ${(() => { const xs = [...plan.filter(f => f.yard < -0.005).map(f => L(`<b>${diaOf(f.it)} mm:</b> the plan has ${t2(f.used)} t fixed but ${t2(f.delivered)} t is delivered: a delivery note may be missing, or other bars were used.`, `<b>${diaOf(f.it)} مم:</b> المركّب حسب الخطة ${t2(f.used)} طن والمستلم ${t2(f.delivered)} طن: قد يكون إشعار تسليم ناقصاً، أو استُخدمت أسياخ أخرى.`)),
-      ...plan.filter(f => f.yard >= -0.005 && f.need > 0.005).map(f => f.need > (f.toCome || 0) + 0.005 ? L(`<b>${diaOf(f.it)} mm:</b> the next 3 weeks need ${t2(f.need)} t more than the yard holds, and only ${t2(f.toCome || 0)} t is still to come on the orders.`, `<b>${diaOf(f.it)} مم:</b> تحتاج الأسابيع الثلاثة القادمة ${t2(f.need)} طن أكثر مما في الساحة، والمتبقي للتوريد ${t2(f.toCome || 0)} طن فقط.`)
-        : L(`<b>${diaOf(f.it)} mm:</b> ${t2(f.need)} t of the ${t2(f.toCome)} t still to come is needed by ${fmtD(W3.to)}.`, `<b>${diaOf(f.it)} مم:</b> يلزم ${t2(f.need)} طن من ${t2(f.toCome)} طن المتبقية للتوريد قبل ${fmtD(W3.to)}.`))];
+  const cell = (x, cls, tip) => `<td class="r mono${cls ? ' ' + cls : ''}"${tip ? ` title="${esc(tip)}"` : ''}><bdi dir="ltr">${esc(x)}</bdi></td>`, sg = (x, pre = '') => (x < -0.005 ? '−' : pre) + t2(Math.abs(x));
+  const noTip = f => f.used - f.usedOk > 0.005 ? L(`${t2(f.usedOk)} t approved by WIRs, ${t2(f.used - f.usedOk)} t with no approved WIR`, `${t2(f.usedOk)} طن معتمد، و${t2(f.used - f.usedOk)} طن بلا طلب فحص معتمد`) : L('all approved by WIRs', 'كله معتمد بطلبات فحص');
+  const steelTab = plan.length ? `<h3 class="hh">${L('Steel: on site, used, to come and to order', 'الحديد: في الموقع، المستخدم، المتبقي، وللطلب')}</h3>
+    <table class="acts rbt"><thead><tr><th>${L('Bar', 'السيخ')}</th><th class="r">${L('On site', 'في الموقع')}</th><th class="r">${L('Used', 'المستخدم')}</th><th class="r">${L('Next 3 wks', '3 أسابيع')}</th><th class="r">${L('To come', 'متبقٍ')}</th><th class="r">${L('To order', 'للطلب')}</th></tr></thead><tbody>
+    ${plan.map(f => `<tr${S.whSel === f.it.k ? ' class="on"' : ''}><td><button type="button" class="lk" data-wh="${esc(f.it.k)}">${diaOf(f.it)} ${L('mm', 'مم')}</button></td>${cell(sg(f.yard, f.count ? '' : '≈'), f.yard < -0.005 ? 'bad' : '')}${cell(t2(f.used) + (f.used - f.usedOk > 0.005 ? '*' : ''), '', noTip(f))}${cell(t2(f.next), f.need > 0.005 ? 'tight' : '')}${cell(t2(f.toCome || 0))}${cell(f.ord > 0.005 ? t2(f.ord) : '—', f.ordNow > 0.005 ? 'bad' : f.ord > 0.005 ? 'tight' : '', f.ord > 0.005 ? L(`${t2(f.ordNow)} t needed by ${fmtD(W3.to)}`, `${t2(f.ordNow)} طن مطلوبة حتى ${fmtD(W3.to)}`) : '')}</tr>`).join('')}
+    <tr class="dd"><td>${L('All', 'الكل')}</td>${cell('≈' + t2(P('inStore')))}${cell(t2(P('used')) + (P('used') - P('usedOk') > 0.005 ? '*' : ''))}${cell(t2(P('next')))}${cell(t2(P('toCome')))}${cell(P('ord') > 0.005 ? t2(P('ord')) : '—')}</tr></tbody></table>
+    <p class="hint" style="margin:6px 0 10px">${L(`Tonnes. On site: delivered (the delivery notes) less what is used and damaged, until a stock count. Used: approved by WIRs, or fixed by the plan (the 3D rebar model); * part of it has no approved WIR. To order: what the rest of the building takes, less what is on site and still to come (net weights, no cutting waste); red: needed by ${fmtD(W3.to)}.`,
+      `بالطن. في الموقع: المستلم (إشعارات التسليم) ناقص المستخدم والتالف، حتى الجرد. المستخدم: المعتمد بطلبات الفحص، أو المركّب حسب الخطة (نموذج الحديد ثلاثي الأبعاد)؛ * جزء منه بلا طلب فحص معتمد. للطلب: ما يحتاجه باقي المبنى، ناقص ما في الموقع والمتبقي للتوريد (أوزان صافية، دون هدر القص)؛ الأحمر: مطلوب حتى ${fmtD(W3.to)}.`)}</p>
+    ${(() => { const xs = [...plan.filter(f => f.yard < -0.005).map(f => L(`<b>${diaOf(f.it)} mm:</b> ${t2(f.used)} t is used but ${t2(f.delivered)} t is delivered: a delivery note may be missing, or other bars were used.`, `<b>${diaOf(f.it)} مم:</b> المستخدم ${t2(f.used)} طن والمستلم ${t2(f.delivered)} طن: قد يكون إشعار تسليم ناقصاً، أو استُخدمت أسياخ أخرى.`)),
+      ...plan.filter(f => f.ordNow > 0.005).map(f => L(`<b>${diaOf(f.it)} mm:</b> the next 3 weeks need ${t2(f.need)} t more than the site holds, and only ${t2(f.toCome || 0)} t is still to come: <b>order ${t2(f.ordNow)} t now</b>.`, `<b>${diaOf(f.it)} مم:</b> تحتاج الأسابيع الثلاثة القادمة ${t2(f.need)} طن أكثر مما في الموقع، والمتبقي للتوريد ${t2(f.toCome || 0)} طن فقط: <b>اطلب ${t2(f.ordNow)} طن الآن</b>.`)),
+      ...plan.filter(f => f.yard >= -0.005 && f.need > 0.005 && f.ordNow <= 0.005).map(f => L(`<b>${diaOf(f.it)} mm:</b> ${t2(f.need)} t of the ${t2(f.toCome)} t still to come is needed by ${fmtD(W3.to)}.`, `<b>${diaOf(f.it)} مم:</b> يلزم ${t2(f.need)} طن من ${t2(f.toCome)} طن المتبقية للتوريد قبل ${fmtD(W3.to)}.`)),
+      ...plan.filter(f => f.ord > 0.005 && f.ordNow <= 0.005).map(f => L(`<b>${diaOf(f.it)} mm:</b> after the orders, the rest of the building still needs <b>${t2(f.ord)} t</b>, after ${fmtD(W3.to)}.`, `<b>${diaOf(f.it)} مم:</b> بعد أوامر الشراء، يحتاج باقي المبنى <b>${t2(f.ord)} طن</b> أخرى، بعد ${fmtD(W3.to)}.`))];
       return xs.length ? `<div class="whnote warn">${xs.map(x => `<p style="margin:0 0 4px">${x}</p>`).join('')}</div>` : ''; })()}
-    ${RB ? `<div class="acts-row"><button class="btn" type="button" data-rbgo="0">${L('Open the Virtual warehouse: the steel in the building', 'افتح المستودع الافتراضي: حديد المبنى')}</button></div>` : ''}` : '';
+    ${RB ? `<div class="acts-row"><button class="btn" type="button" data-rbgo="0">${L('Open Rebar tracking: the steel and concrete in the building', 'افتح تتبع حديد التسليح: الحديد والخرسانة في المبنى')}</button></div>` : ''}` : '';
   const dnList = dns.length ? `<details class="cfl whg" data-whg="dns"${WH_OPEN.has('dns') ? ' open' : ''}><summary><span class="t">${L('Delivery notes', 'إشعارات التسليم')}</span><span class="v mono">${dns.length}</span><span class="k">${esc(nConf ? L(`${nConf} handwritten or partly handwritten: to confirm`, `${nConf} مكتوبة باليد كلياً أو جزئياً: للتأكيد`) : L('all printed', 'كلها مطبوعة'))}</span></summary>
     <ul class="whmv">${[...dns].sort((a, b) => String(b.date).localeCompare(String(a.date))).map(d => `<li><span class="d mono">${esc(fmtD(parseIso(d.date)))}</span><span class="w"><bdi>${esc(d.ref)}</bdi> · ${esc(d.what || '')}${conf(d) ? ` <span class="tag">${L('to confirm', 'للتأكيد')}</span>` : ''}<span class="k"><bdi>${esc(d.note || d.read || '')}</bdi></span></span></li>`).join('')}</ul></details>` : '';
+  // v19: the WIRs in the register, newest first; for steel, the tonnes each one approved
+  const R = RB ? rbFigures() : null;
+  const wirList = wirs.length ? `<details class="cfl whg" data-whg="wirs"${WH_OPEN.has('wirs') ? ' open' : ''}><summary><span class="t">${L('Work inspection requests (WIRs)', 'طلبات فحص الأعمال (WIR)')}</span><span class="v mono">${wirs.length}</span><span class="k">${esc(L(`A approved, B approved with comments, C revise and resubmit, D rejected${R ? `; ${t2(R.tot.ok / 1000)} t of steel approved` : ''}`, `A معتمد، B معتمد مع ملاحظات، C يُعدّل ويُعاد، D مرفوض${R ? `؛ ${t2(R.tot.ok / 1000)} طن حديد معتمد` : ''}`))}</span></summary>
+    <ul class="whmv">${[...wirs].reverse().map(w0 => { const o = R?.wk.get(w0);
+      return `<li><span class="d mono">${esc(fmtD(parseIso(w0.date)))}</span><span class="w">${wirTag(w0)} <bdi>${esc(w0.no)}</bdi> · ${esc(wirWhat(w0))}${o ? ` · <b class="mono">${esc(t2(o.kg / 1000))}</b> ${L('t', 'طن')}` : w0.grp ? ` · ${esc(whGroupName(w0.grp))}` : ''}<span class="k">${esc(L(w0.exc || w0.note || '', w0.excAr || w0.noteAr || w0.exc || w0.note || ''))}</span></span></li>`; }).join('')}</ul></details>` : '';
   const first = !notes && !counted.length ? `<p class="whnote">${L('So far the store shows the <b>purchase orders</b>. Steel deliveries come from procurement\'s remaining-quantity sheet; the other items wait for their delivery notes. Once the site team\'s delivery notes and a first stock count are in, the store shows what is on site, and a count every two weeks shows what was used.',
     'يعرض المستودع حتى الآن <b>أوامر الشراء</b>. كميات الحديد المستلمة من كشف الكميات المتبقية لدى المشتريات، وباقي الأصناف بانتظار إشعارات التسليم. بعد إدخال إشعارات التسليم من فريق الموقع وأول جرد، يعرض المستودع الموجود في الموقع، ويُظهر الجرد كل أسبوعين ما تم استخدامه.')}</p>` : '';
   const row = f => { const it = f.it, on = S.whSel === it.k;
@@ -4575,25 +4784,29 @@ function whBody() {
     const parts = WH_BAR_KEYS.map(k => ({ k: k === 'store' ? 'dlv' : k, v: sum(fs, f => { const ps = whBarParts(f), p = ps.find(x => (x.g || x.k) === k)?.v || 0; return oneUnit ? p : p / Math.max(sum(ps, x => x.v), 1e-9); }), c: k === 'store' ? whHex(it0) : null }));
     const noPo = fs.every(f => !f.orders.length), nDn = uniq(fs.flatMap(f => f.ms.filter(m => m.type === 'delivered' && m.draft == null).map(m => m.ref || m.date))).length;
     const val = oneUnit && !noPo ? whQ(sum(fs, f => f.ordered), it0) : L(`${fs.length} items`, cnt(fs.length, 'whitem'));
+    const gw = whWirsOf(gr.k);
     const sub = noPo ? L(`Delivered on ${plural(nDn, 'delivery note')}; no purchase order in the register`, `مستلم بموجب ${cnt(nDn, 'dn')}؛ ولا يوجد أمر شراء في السجل`)
       : oneUnit && it0.unit === 't' ? L(`${whNum(sum(fs, f => f.delivered), 't')} t delivered · ${whNum(sum(fs, f => f.toCome || 0), 't')} t still to come`, `${whNum(sum(fs, f => f.delivered), 't')} طن مستلم · ${whNum(sum(fs, f => f.toCome || 0), 't')} طن متبقٍ للتوريد`)
       : listJoin(uniq(fs.map(whStatus)));
     const amt = WH.prices ? sum(fs, f => f.amount) : 0;
-    return `<details class="cfl whg" data-whg="${esc(gr.k)}"${WH_OPEN.has(gr.k) || fs.some(f => f.it.k === S.whSel) ? ' open' : ''}><summary><span class="t">${esc(whGroupName(gr.k))}</span><span class="v mono">${esc(val)}</span>${whBar(parts)}<span class="k">${esc(sub)}${amt ? ` · ${mono(fmtSAR(amt, true))}` : ''}</span></summary>
-      <ul class="list whitems">${fs.map(row).join('')}</ul></details>`;
+    return `<details class="cfl whg" data-whg="${esc(gr.k)}"${WH_OPEN.has(gr.k) || fs.some(f => f.it.k === S.whSel) ? ' open' : ''}><summary><span class="t">${esc(whGroupName(gr.k))}</span><span class="v mono">${esc(val)}</span>${whBar(parts)}<span class="k">${esc(sub)}${gw.length ? ` · ${esc(L(`${plural(gw.length, 'WIR')}: installed and inspected`, `${cnt(gw.length, 'wir')}: رُكّبت وفُحصت`))}` : ''}${amt ? ` · ${mono(fmtSAR(amt, true))}` : ''}</span></summary>
+      ${gw.length ? whWirLines(gw) : ''}<ul class="list whitems">${fs.map(row).join('')}</ul></details>`;
   }).join('');
-  const key = `<p class="whkey"><span><i class="used"></i>${L('Used', 'مستخدم')}</span>${plan.length ? `<span><i class="res"></i>${L('For the next 3 weeks', 'للأسابيع الثلاثة القادمة')}</span><span><i class="need"></i>${esc(whStateName('need', true))}</span>` : ''}<span><i class="dlv"></i>${L('Delivered, not counted', 'مستلم ولم يُجرد')}</span><span><i class="site"></i>${L('On site (counted)', 'في الموقع (مجرود)')}</span><span><i class="dmg"></i>${L('Damaged', 'تالف')}</span><span><i class="due"></i>${L('Still to come', 'متبقٍ للتوريد')}</span><span><i class="unk"></i>${L('No delivery note yet', 'بلا إشعار تسليم')}</span></p>`;
-  return `<p class="sum">${L(`The store on site: ${plural(WH.items.length, 'item')} from ${plural(nPo, 'purchase order')} and ${plural(dns.length || notes, 'delivery note')}${plan.length ? ', with the steel the plan has fixed taken out of the yard, against the next 3 weeks' : ''}. Tap an item, or a stack in the store, for its orders, deliveries and where it goes in the building.`,
-      `المخزن في الموقع: ${cnt(WH.items.length, 'whitem')} من ${cnt(nPo, 'po', true)} و${cnt(dns.length || notes, 'dn')}${plan.length ? '، مع خصم الحديد الذي ركّبته الخطة من الساحة، مقابل الأسابيع الثلاثة القادمة' : ''}. اضغط على صنف، أو على كومة في المستودع، لعرض أوامر شرائه واستلامه وأين يُستخدم في المبنى.`)}</p>
+  const key = `<p class="whkey"><span><i class="used"></i>${L('Used', 'مستخدم')}</span>${plan.length ? `<span><i class="res"></i>${L('For the next 3 weeks', 'للأسابيع الثلاثة القادمة')}</span><span><i class="need"></i>${esc(whStateName('need', true))}</span>` : ''}<span><i class="dlv"></i>${L('Delivered, not counted', 'مستلم ولم يُجرد')}</span><span><i class="site"></i>${L('On site (counted)', 'في الموقع (مجرود)')}</span><span><i class="dmg"></i>${L('Damaged', 'تالف')}</span><span><i class="due"></i>${L('Still to come', 'متبقٍ للتوريد')}</span><span><i class="unk"></i>${L('No delivery note yet', 'بلا إشعار تسليم')}</span>${plan.length ? `<span><i class="ord"></i>${L('To order', 'للطلب')}</span>` : ''}</p>`;
+  return `<p class="sum">${L(`The store on site: ${plural(WH.items.length, 'item')} from ${plural(nPo, 'purchase order')}, ${plural(dns.length || notes, 'delivery note')}${wirs.length ? ` and ${plural(wirs.length, 'WIR')}` : ''}${plan.length ? '. On site now = delivered less used less damaged; used = the steel approved by WIRs and the steel the plan has fixed with no approved WIR; to order = what the rest of the building takes beyond what is on site and still to come' : ''}. Switch the layers on the key over the model, as in Coordination. Tap an item, or a stack, for its details.`,
+      `المخزن في الموقع: ${cnt(WH.items.length, 'whitem')} من ${cnt(nPo, 'po', true)} و${cnt(dns.length || notes, 'dn')}${wirs.length ? ` و${cnt(wirs.length, 'wir')}` : ''}${plan.length ? '. الموجود في الموقع = المستلم ناقص المستخدم والتالف؛ المستخدم = الحديد المعتمد بطلبات الفحص والحديد الذي ركّبته الخطة بلا طلب فحص معتمد؛ للطلب = ما يحتاجه باقي المبنى زيادة على ما في الموقع والمتبقي للتوريد' : ''}. شغّل الطبقات من المفتاح فوق النموذج أو أطفئها، كما في التنسيق. اضغط على صنف أو كومة لعرض تفاصيله.`)}</p>
     ${tiles}${first}
     <div class="acts-row"><button class="btn pri" type="button" data-wh-add>${L('Record a delivery, use or count', 'تسجيل استلام أو استخدام أو جرد')}</button><button class="btn" type="button" data-wh-copy>${L('Copy stock list', 'نسخ قائمة المخزون')}</button></div>
     ${drafts ? `<p class="whnote warn">${L(`${plural(drafts, 'line')} typed on this device, not in the register yet: see <a href="#whSec" data-wh-add>Record</a> below to send them.`, `${cnt(drafts, 'line')} مكتوبة على هذا الجهاز وليست في السجل بعد: انظر <a href="#whSec" data-wh-add>التسجيل</a> أدناه لإرسالها.`)}</p>` : ''}
     ${steelTab}
-    <h3 class="hh">${L('The store, by group', 'المستودع حسب المجموعة')}</h3>${key}${groups}${dnList}
+    <h3 class="hh">${L('The store, by group', 'المستودع حسب المجموعة')}</h3>${key}${groups}${dnList}${wirList}
     ${plan.length ? '' : whSteelNote()}
-    <p class="hint" style="margin-top:10px">${L('The Excel register in the 4D project folder (Virtual warehouse) is the master: purchase orders, delivery notes, use, damage and stock counts. Delivery notes go in its Delivery notes folder and are entered in the register; the 5D shows the register once it is refreshed. Lines recorded here stay on this device until they are in the register.',
-      'السجل (Excel) في مجلد مشروع 4D (Virtual warehouse) هو المرجع: أوامر الشراء وإشعارات التسليم والاستخدام والتالف والجرد. تُحفظ إشعارات التسليم في مجلد Delivery notes وتُدخل في السجل، ويعرض النموذج السجل بعد تحديثه. الأسطر المسجلة هنا تبقى على هذا الجهاز حتى تُدخل في السجل.')}</p>`;
+    <p class="hint" style="margin-top:10px">${L('The Excel register in the 4D project folder (Virtual warehouse) is the master: purchase orders, delivery notes, WIRs, use, damage and stock counts. Delivery notes go in its Delivery notes folder and are entered in the register; the 5D shows the register once it is refreshed. Lines recorded here stay on this device until they are in the register.',
+      'السجل (Excel) في مجلد مشروع 4D (Virtual warehouse) هو المرجع: أوامر الشراء وإشعارات التسليم وطلبات الفحص والاستخدام والتالف والجرد. تُحفظ إشعارات التسليم في مجلد Delivery notes وتُدخل في السجل، ويعرض النموذج السجل بعد تحديثه. الأسطر المسجلة هنا تبقى على هذا الجهاز حتى تُدخل في السجل.')}</p>`;
 }
+// v19: the WIRs of a store group (drainage, earthing, electrical): they carry no quantities, so what is left needs a count
+const whWirsOf = g => (WH.wirs || []).filter(w => w.grp === g);
+const whWirLines = ws => `<ul class="whmv whwir">${ws.map(w0 => `<li><span class="d mono">${esc(fmtD(parseIso(w0.date)))}</span><span class="w">${wirTag(w0)} <bdi>${esc(w0.no)}</bdi> · ${esc(wirWhat(w0))}<span class="k">${esc(L(`${wirRes(w0.res)}${w0.note ? `: ${w0.note}` : ''}`, `${wirRes(w0.res)}${w0.noteAr || w0.note ? `: ${w0.noteAr || w0.note}` : ''}`))}</span></span></li>`).join('')}</ul><p class="hint" style="margin:0 0 6px">${L('The WIRs carry no quantities: what is still in the store needs a stock count.', 'طلبات الفحص لا تذكر كميات: يلزم جرد لمعرفة الباقي في المستودع.')}</p>`;
 function whCopyText() {
   const date = fmtD(parseIso(WH.updated), true), F = WHF;
   const lines = [L(`Al-Furaih Villa · site warehouse · ${date}`, `فيلا الفريح · مستودع الموقع · ${date}`)];
@@ -4605,13 +4818,21 @@ function whCopyText() {
       if (f.delivered > 1e-9) bits.push(L(`${whQ(f.delivered, it)} delivered`, `المستلم ${whQ(f.delivered, it)}`));
       if (f.toCome > 1e-9) bits.push(L(`${whQ(f.toCome, it)} still to come`, `المتبقي للتوريد ${whQ(f.toCome, it)}`));
       if (f.notRec > 1e-9 && f.delivered <= 1e-9) bits.push(L('no delivery note yet', 'لا يوجد إشعار تسليم بعد'));
-      if (f.plan && !f.count) { bits.push(L(`${whQ(f.used, it)} fixed by the plan`, `المركّب حسب الخطة ${whQ(f.used, it)}`), L(`about ${whQ(f.yard, it)} in the yard`, `في الساحة حوالي ${whQ(f.yard, it)}`), L(`${whQ(f.next, it)} for the next 3 weeks`, `للأسابيع الثلاثة القادمة ${whQ(f.next, it)}`)); if (f.need > 0.005) bits.push(L(`${whQ(f.need, it)} of it not in the yard yet`, `منها ${whQ(f.need, it)} ليست في الساحة بعد`)); }
+      if (f.plan && !f.count) {
+        bits.push(L(`${whQ(f.used, it)} used (${whQ(f.usedOk, it)} approved by WIRs)`, `المستخدم ${whQ(f.used, it)} (منها ${whQ(f.usedOk, it)} معتمدة بطلبات فحص)`), L(`about ${whQ(f.yard, it)} on site`, `في الموقع حوالي ${whQ(f.yard, it)}`), L(`${whQ(f.next, it)} for the next 3 weeks`, `للأسابيع الثلاثة القادمة ${whQ(f.next, it)}`));
+        if (f.need > 0.005) bits.push(L(`${whQ(f.need, it)} of it not on site yet`, `منها ${whQ(f.need, it)} ليست في الموقع بعد`));
+        if (f.ord > 0.005) bits.push(L(`${whQ(f.ord, it)} to order${f.ordNow > 0.005 ? ` (${whQ(f.ordNow, it)} by ${fmtD(windows().three.to)})` : ''}`, `للطلب ${whQ(f.ord, it)}${f.ordNow > 0.005 ? ` (${whQ(f.ordNow, it)} حتى ${fmtD(windows().three.to)})` : ''}`));
+      }
       else if (f.used > 1e-9) bits.push(L(`${whQ(f.used, it)} used`, `المستخدم ${whQ(f.used, it)}`));
       if (f.damaged > 1e-9) bits.push(L(`${whQ(f.damaged, it)} damaged`, `التالف ${whQ(f.damaged, it)}`));
       if (f.count) bits.push(L(`${whQ(f.onSite, it)} on site (count of ${fmtD(f.count.t)})`, `في الموقع ${whQ(f.onSite, it)} (جرد ${fmtD(f.count.t)})`));
       lines.push(`- ${whShort(it)}: ${bits.join(L(', ', '، '))}`);
     }
+    const gw = whWirsOf(gr.k);
+    if (gw.length) lines.push(L(`  WIRs: ${gw.map(w => `${w.no} (${fmtD(parseIso(w.date))}, ${w.res})`).join(', ')}; what is left needs a count.`, `  طلبات الفحص: ${gw.map(w => `${w.no} (${fmtD(parseIso(w.date))}، ${w.res})`).join('، ')}؛ يلزم جرد لمعرفة الباقي.`));
   }
+  const R = RB && (WH.wirs || []).length ? rbFigures() : null, noW = R ? [...R.noW.values()].sort((a, b) => b.kg - a.kg) : [];
+  if (noW.length) lines.push('', L(`Steel used with no approved WIR: ${rbT(sum(noW, o => o.kg))} t (${noW.map(o => `${o.a.short} ${rbT(o.kg)} t`).join(', ')}).`, `حديد مستخدم بلا طلب فحص معتمد: ${rbT(sum(noW, o => o.kg))} طن (${noW.map(o => `${o.a.short} ${rbT(o.kg)} طن`).join('، ')}).`));
   if (![...F.values()].some(f => f.count)) lines.push('', L('No stock count yet.', 'لا يوجد جرد بعد.'));
   if (WH_DRAFTS.length) lines.push(L(`Includes ${plural(WH_DRAFTS.length, 'line')} typed on this device, not in the register yet.`, `يشمل ${cnt(WH_DRAFTS.length, 'line')} مكتوبة على هذا الجهاز وليست في السجل بعد.`));
   return lines.join('\n');
@@ -4624,17 +4845,18 @@ function renderWhCard(card) {
   const f = WHF.get(k); if (!f) { S.whSel = null; card.classList.remove('on'); return; }
   const it = f.it, q = v => whQ(v, it), mono = x => `<span class="mono">${esc(x)}</span>`;
   const W3 = windows().three, dia = f.plan ? diaOf(it) : 0;
-  const st = f.plan && !f.count ? { c: f.yard < -0.005 ? '--late' : '--wh-dlv', t: f.yard < -0.005 ? L(`The plan has ${q(f.used)} fixed but ${q(f.delivered)} is delivered: a delivery note may be missing, or other bars were used.`, `المركّب حسب الخطة ${q(f.used)} والمستلم ${q(f.delivered)}: قد يكون إشعار تسليم ناقصاً، أو استُخدمت أسياخ أخرى.`)
-      : L(`About ${q(f.inStore)} should be in the yard: ${q(f.delivered)} delivered less ${q(f.used)} the plan has fixed${f.damaged > 1e-9 ? ` and ${q(f.damaged)} damaged` : ''}. Not counted on site yet.`, `يُفترض أن في الساحة حوالي ${q(f.inStore)}: المستلم ${q(f.delivered)} ناقص ${q(f.used)} ركّبتها الخطة${f.damaged > 1e-9 ? ` و${q(f.damaged)} تالفة` : ''}. لم يُجرد في الموقع بعد.`) }
+  const st = f.plan && !f.count ? { c: f.yard < -0.005 ? '--late' : '--wh-dlv', t: f.yard < -0.005 ? L(`${q(f.used)} is used but ${q(f.delivered)} is delivered: a delivery note may be missing, or other bars were used.`, `المستخدم ${q(f.used)} والمستلم ${q(f.delivered)}: قد يكون إشعار تسليم ناقصاً، أو استُخدمت أسياخ أخرى.`)
+      : L(`About ${q(f.inStore)} should be on site: ${q(f.delivered)} delivered less ${q(f.used)} used${f.damaged > 1e-9 ? ` and ${q(f.damaged)} damaged` : ''}. Not counted on site yet.`, `يُفترض أن في الموقع حوالي ${q(f.inStore)}: المستلم ${q(f.delivered)} ناقص ${q(f.used)} مستخدمة${f.damaged > 1e-9 ? ` و${q(f.damaged)} تالفة` : ''}. لم يُجرد في الموقع بعد.`) }
     : f.count ? { c: '--wh-site', t: L(`On site: ${q(f.onSite)} at the count of ${fmtD(f.count.t, true)}${f.ms.some(m => m.t > f.count.t && m.type !== 'count') ? ', with what came and went since' : ''}`, `في الموقع: ${q(f.onSite)} حسب جرد ${fmtD(f.count.t, true)}${f.ms.some(m => m.t > f.count.t && m.type !== 'count') ? '، مع ما استُلم وصُرف بعده' : ''}`) }
     : f.delivered > 1e-9 ? { c: '--wh-dlv', t: f.src === 'balance' ? L(`Delivered: ${q(f.delivered)}, worked out from procurement's remaining quantity. Not counted on site yet.`, `المستلم: ${q(f.delivered)}، محسوب من الكمية المتبقية لدى المشتريات. لم يُجرد في الموقع بعد.`) : L(`Delivered: ${q(f.delivered)} on ${plural(f.nNotes, 'delivery note')}. Not counted on site yet.`, `المستلم: ${q(f.delivered)} حسب ${cnt(f.nNotes, 'dn')}. لم يُجرد في الموقع بعد.`) }
     : f.toCome > 1e-9 ? { c: '--wh-due', t: L('Still to come on the order.', 'متبقٍ للتوريد على أمر الشراء.') }
     : { c: null, t: L('Ordered; no delivery note recorded yet.', 'مطلوب؛ ولم يُسجل إشعار تسليم بعد.') };
   const fig = (lab, v, s) => `<div><span class="kl">${lab}</span><b class="mono">${esc(v)}</b>${s ? `<span class="k">${esc(s)}</span>` : ''}</div>`;
   const pack = +it.packQty > 0 ? +it.packQty : 1, nPack = Math.ceil(f.ordered / pack - 1e-6);
-  const figs = `<div class="cfig whc">${f.orders.length ? fig(L('Ordered', 'المطلوب'), q(f.ordered), pack === 1 ? '' : L(`${nPack} ${whPack(it, nPack)} of ${whQs(pack, it)}`, `${nPack} ${whPack(it, nPack)} × ${whQs(pack, it)}`)) : fig(L('Ordered', 'المطلوب'), '—', L('no purchase order in the register', 'لا يوجد أمر شراء في السجل'))}${fig(L('Delivered', 'المستلم'), f.delivered > 1e-9 || f.bal ? q(f.delivered) : '—', f.src === 'balance' ? L('from procurement', 'من المشتريات') : f.nNotes ? L(plural(f.nNotes, 'delivery note'), cnt(f.nNotes, 'dn')) : L('no delivery note yet', 'بلا إشعار تسليم'))}${fig(L('Still to come', 'المتبقي للتوريد'), f.toCome != null ? q(f.toCome) : '—', f.bal ? L(`procurement, ${fmtD(f.bal.t)}`, `المشتريات، ${fmtD(f.bal.t)}`) : L('not given', 'غير محدد'))}${f.plan && !f.count ? fig(L('Fixed', 'المركّب'), q(f.used), L('by the plan, 3D rebar model', 'حسب الخطة، نموذج الحديد')) : fig(L('Used', 'المستخدم'), f.used > 1e-9 ? q(f.used) : '—', f.count ? L('worked out from the count', 'محسوب من الجرد') : f.usedRec ? '' : L('not recorded', 'غير مسجل'))}${fig(L('Damaged', 'التالف'), q(f.damaged), '')}${f.plan && !f.count ? fig(L('In the yard', 'في الساحة'), (f.yard < -0.005 ? '−' : '≈') + q(Math.abs(f.yard)), L('estimate until a count', 'تقدير حتى الجرد')) : fig(L('On site now', 'في الموقع الآن'), f.count ? q(f.onSite) : L('count needed', 'يلزم الجرد'), f.count ? L(`count of ${fmtD(f.count.t)}`, `جرد ${fmtD(f.count.t)}`) : '')}</div>`;
-  const nx = f.plan ? `<h4>${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')}</h4><p class="note">${L(`The plan fixes <b class="mono">${esc(q(f.next))}</b> of ${dia} mm bars by ${esc(fmtD(W3.to))}. ${f.need > 0.005 ? `The yard should hold ${esc(q(f.inStore))}, so <b>${esc(q(f.need))}</b> must come from the ${esc(q(f.toCome || 0))} still to come${f.need > (f.toCome || 0) + 0.005 ? `, and ${esc(q(f.need - (f.toCome || 0)))} is on no order` : ''}.` : `The yard should cover it, with about ${esc(q(f.inStore - f.next))} left.`} The whole building takes ${esc(q(f.plan.need))}: ${esc(q(f.plan.fixed))} fixed, ${esc(q(f.plan.later))} after ${esc(fmtD(W3.to))} (net weights of the 3D rebar model).`,
-      `تركّب الخطة <b class="mono">${esc(q(f.next))}</b> من أسياخ ${dia} مم حتى ${esc(fmtD(W3.to))}. ${f.need > 0.005 ? `يُفترض أن في الساحة ${esc(q(f.inStore))}، فيلزم <b>${esc(q(f.need))}</b> من ${esc(q(f.toCome || 0))} المتبقية للتوريد${f.need > (f.toCome || 0) + 0.005 ? `، و${esc(q(f.need - (f.toCome || 0)))} غير موجودة في أي أمر شراء` : ''}.` : `يُفترض أن الساحة تكفيها، ويتبقى حوالي ${esc(q(f.inStore - f.next))}.`} يحتاج المبنى كله ${esc(q(f.plan.need))}: ${esc(q(f.plan.fixed))} مركّبة، و${esc(q(f.plan.later))} بعد ${esc(fmtD(W3.to))} (الأوزان الصافية في نموذج الحديد ثلاثي الأبعاد).`)}</p>` : '';
+  const figs = `<div class="cfig whc">${f.orders.length ? fig(L('Ordered', 'المطلوب'), q(f.ordered), pack === 1 ? '' : L(`${nPack} ${whPack(it, nPack)} of ${whQs(pack, it)}`, `${nPack} ${whPack(it, nPack)} × ${whQs(pack, it)}`)) : fig(L('Ordered', 'المطلوب'), '—', L('no purchase order in the register', 'لا يوجد أمر شراء في السجل'))}${fig(L('Delivered', 'المستلم'), f.delivered > 1e-9 || f.bal ? q(f.delivered) : '—', f.src === 'balance' ? L('from procurement', 'من المشتريات') : f.nNotes ? L(plural(f.nNotes, 'delivery note'), cnt(f.nNotes, 'dn')) : L('no delivery note yet', 'بلا إشعار تسليم'))}${fig(L('Still to come', 'المتبقي للتوريد'), f.toCome != null ? q(f.toCome) : '—', f.bal ? L(`procurement, ${fmtD(f.bal.t)}`, `المشتريات، ${fmtD(f.bal.t)}`) : L('not given', 'غير محدد'))}${f.plan && !f.count ? fig(L('Used', 'المستخدم'), q(f.used), !(WH.wirs || []).length ? L('fixed by the plan', 'مركّب حسب الخطة') : f.used - f.usedOk > 0.005 ? L(`${q(f.usedOk)} WIR approved, ${q(f.used - f.usedOk)} by the plan only`, `${q(f.usedOk)} معتمد، و${q(f.used - f.usedOk)} حسب الخطة فقط`) : L('approved by WIRs', 'معتمد بطلبات فحص')) : fig(L('Used', 'المستخدم'), f.used > 1e-9 ? q(f.used) : '—', f.count ? L('worked out from the count', 'محسوب من الجرد') : f.usedRec ? '' : L('not recorded', 'غير مسجل'))}${fig(L('Damaged', 'التالف'), q(f.damaged), '')}${f.plan && !f.count ? fig(L('On site now', 'في الموقع الآن'), (f.yard < -0.005 ? '−' : '≈') + q(Math.abs(f.yard)), L('estimate until a count', 'تقدير حتى الجرد')) : fig(L('On site now', 'في الموقع الآن'), f.count ? q(f.onSite) : L('count needed', 'يلزم الجرد'), f.count ? L(`count of ${fmtD(f.count.t)}`, `جرد ${fmtD(f.count.t)}`) : '')}${f.plan ? fig(L('To order', 'للطلب'), f.ord > 0.005 ? q(f.ord) : '—', f.ordNow > 0.005 ? L(`${q(f.ordNow)} needed by ${fmtD(W3.to)}`, `${q(f.ordNow)} مطلوبة حتى ${fmtD(W3.to)}`) : f.ord > 0.005 ? L(`after ${fmtD(W3.to)}`, `بعد ${fmtD(W3.to)}`) : L('the orders cover the building', 'الطلبات تكفي المبنى')) : ''}</div>`;
+  const nx = f.plan ? `<h4>${L('Next 3 weeks', 'الأسابيع الثلاثة القادمة')}</h4><p class="note">${L(`The plan fixes <b class="mono">${esc(q(f.next))}</b> of ${dia} mm bars by ${esc(fmtD(W3.to))}. ${f.need > 0.005 ? `The site should hold ${esc(q(f.inStore))}, so <b>${esc(q(f.need))}</b> must come from the ${esc(q(f.toCome || 0))} still to come${f.ordNow > 0.005 ? `, and <b>${esc(q(f.ordNow))}</b> is on no order: order it now` : ''}.` : `The site should cover it, with about ${esc(q(f.inStore - f.next))} left.`} The whole building takes ${esc(q(f.plan.need))}: ${esc(q(f.plan.used))} used (${esc(q(f.plan.ok))} approved by WIRs), ${esc(q(f.plan.later))} after ${esc(fmtD(W3.to))} (net weights of the 3D rebar model).${f.ord > 0.005 ? ` After what is on site and still to come, <b>${esc(q(f.ord))}</b> is to order.` : ''}`,
+      `تركّب الخطة <b class="mono">${esc(q(f.next))}</b> من أسياخ ${dia} مم حتى ${esc(fmtD(W3.to))}. ${f.need > 0.005 ? `يُفترض أن في الموقع ${esc(q(f.inStore))}، فيلزم <b>${esc(q(f.need))}</b> من ${esc(q(f.toCome || 0))} المتبقية للتوريد${f.ordNow > 0.005 ? `، و<b>${esc(q(f.ordNow))}</b> غير موجودة في أي أمر شراء: اطلبها الآن` : ''}.` : `يُفترض أن الموقع يكفيها، ويتبقى حوالي ${esc(q(f.inStore - f.next))}.`} يحتاج المبنى كله ${esc(q(f.plan.need))}: ${esc(q(f.plan.used))} مستخدمة (${esc(q(f.plan.ok))} معتمدة بطلبات فحص)، و${esc(q(f.plan.later))} بعد ${esc(fmtD(W3.to))} (الأوزان الصافية في نموذج الحديد ثلاثي الأبعاد).${f.ord > 0.005 ? ` بعد ما في الموقع والمتبقي للتوريد، يلزم طلب <b>${esc(q(f.ord))}</b>.` : ''}`)}</p>` : '';
+  const gw = whWirsOf(it.g), wirSec = gw.length ? `<h4>${L('WIRs', 'طلبات الفحص')}</h4>${whWirLines(gw)}` : '';
   const pr = WH.prices;
   const poRows = f.orders.map(o => `<tr><td><bdi>${esc(o.po)}</bdi>${pr && o.supplier ? `<span class="id">${esc(o.supplier)}</span>` : ''}</td><td>${esc(fmtD(parseIso(o.date), true))}</td><td class="r mono">${esc(whNum(+o.qty, it.unit))}</td>${pr ? `<td class="r mono">${esc(whNum(+o.rate, ''))}</td><td class="r mono">${esc(fmtNum(+o.amount, true))}</td>` : ''}</tr>`).join('');
   const poTable = f.orders.length ? `<table class="acts"><thead><tr><th>${L('Purchase order', 'أمر الشراء')}</th><th>${L('Date', 'التاريخ')}</th><th class="r">${esc(whUnitWord(it.unit, 2))}</th>${pr ? `<th class="r">${L('Rate', 'السعر')}</th><th class="r">${T_SAR()}</th>` : ''}</tr></thead><tbody>${poRows}</tbody></table>${pr && f.orders.length > 1 ? `<p class="k" style="margin:4px 0 0">${L('Total', 'الإجمالي')} ${mono(fmtSAR(f.amount, true))} ${L('excl. VAT', 'بدون الضريبة')}</p>` : ''}` : `<p class="k">${L('Not on a purchase order in the register.', 'غير موجود في أوامر الشراء بالسجل.')}</p>`;
@@ -4649,7 +4871,7 @@ function renderWhCard(card) {
     <h3>${esc(whName(it))}</h3>
     <div class="k">${esc(whGroupName(it.g))} · ${L('code', 'الرمز')} <bdi>${esc(it.k)}</bdi></div>
     <div class="st wh">${st.c ? `<i style="background:var(${st.c})"></i>` : '<i class="ghost"></i>'}<span>${esc(st.t)}</span></div>
-    ${figs}${nx}
+    ${figs}${nx}${wirSec}
     <h4>${L('Purchase orders', 'أوامر الشراء')}</h4>${poTable}
     <h4>${L('Deliveries, use and counts', 'الاستلام والاستخدام والجرد')}</h4>
     ${mv ? `<ul class="whmv">${mv}</ul>` : `<p class="k">${L('Nothing recorded yet. Delivery notes from the site team go in the Delivery notes folder.', 'لم يُسجل شيء بعد. تُحفظ إشعارات التسليم من فريق الموقع في مجلد Delivery notes.')}</p>`}
@@ -4665,6 +4887,7 @@ function renderWhGroupCard(card, k) {
     <div class="k">${esc(box ? L(`A 20 ft container: ${plural(fs.length, 'item')} on shelves and on the floor. Tap one for its details.`, `حاوية 20 قدماً: ${cnt(fs.length, 'whitem')} على الرفوف وعلى الأرض. اضغط على أي صنف لعرض تفاصيله.`)
       : (() => { const has = s => fs.some(f => s.includes(f.it.shape)), en = [has(['dpipe', 'rod']) && 'pipes and rods on the rack', has(['bin']) && 'fittings and small items in bins on the shelves', has(['coil']) && 'cable on pallets'].filter(Boolean), ar = [has(['dpipe', 'rod']) && 'المواسير والأسياخ على الحامل', has(['bin']) && 'الوصلات والأصناف الصغيرة في صناديق على الرفوف', has(['coil']) && 'الكابلات على الطبليات'].filter(Boolean);
         return L(`${plural(fs.length, 'item')}: ${listJoin(en)}${noPo ? '. Delivered on delivery notes; no purchase order in the register' : ''}. Tap one for its details.`, `${cnt(fs.length, 'whitem')}: ${ar.join('، ')}${noPo ? '. مستلمة بموجب إشعارات تسليم؛ ولا يوجد أمر شراء في السجل' : ''}. اضغط على أي صنف لعرض تفاصيله.`); })())}</div>
+    ${(() => { const gw = uniq(fs.map(f => f.it.g)).flatMap(whWirsOf); return gw.length ? `<h4>${L('WIRs', 'طلبات الفحص')}</h4>${whWirLines(gw)}` : ''; })()}
     <ul class="list whitems" style="margin-top:8px">${fs.map(f => `<li><button type="button" data-wh="${esc(f.it.k)}"><span class="dot" style="background:${whHex(f.it)}"></span><span class="t">${esc(whShort(f.it))}<span class="k">${esc(whStatus(f))}</span></span><span class="v"><span class="mono">${esc(whQ(f.orders.length ? f.ordered : f.delivered, f.it))}</span></span></button></li>`).join('')}</ul>`;
   card.classList.add('on'); $('#stage').classList.add('carded');
 }
@@ -5016,7 +5239,7 @@ function placeGuide() {
 /* ---------- Live refresh ---------- */
 async function refresh(asked = false) {
   const [r, site, docs, sreg, wh] = await Promise.all([loadLive(), loadSiteFile(), loadDocsFile(), loadSleeveReg(), loadWarehouse()]);
-  if (wh && JSON.stringify(wh) !== JSON.stringify(WH)) { WH = wh; whRefresh(); if (storeOn()) { paint(); renderModeBody(); renderCard(); } renderViewBar(); }
+  if (wh && JSON.stringify(wh) !== JSON.stringify(WH)) { WH = wh; whRefresh(); if (storeOn() || virtOn()) { paint(); renderModeBody(); renderCard(); } renderViewBar(); }
   const siteChanged = site.text !== SITEINFO.text || docs.text !== DOCS.text || sreg.text !== SLV.text;
   DOCS = docs; Object.assign(SLV, sreg); parseSleeveReg();
   let next = null;
@@ -5098,6 +5321,6 @@ $('#top').addEventListener('click', e => {
   if (t.closest('#bTheme')) { setTheme(THEME === 'dark' ? 'light' : 'dark'); return; }
   if (t.closest('#bRefresh')) refreshNow();
 });
-window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, curView, setView, problemList, plannerList, reminderList, costFig, get WH() { return WH; }, get WHF() { return WHF; }, get whYard() { return whYard; }, whSelect, whUnits, whFly, get RB() { return RB; }, get RBG() { return RBG; }, rbFigures, rbLedger };
+window.__4d = { S, get MEP() { return MEP; }, selectMep, coordFly, get three() { return three; }, get DATA() { return DATA; }, get PREV() { return PREV; }, get M() { return M; }, get CHECKS() { return CHECKS; }, WORK, select, selectSleeve, refresh, setLang, setTheme, openGuide, setPanelTab, curView, setView, problemList, plannerList, reminderList, costFig, get WH() { return WH; }, get WHF() { return WHF; }, get whYard() { return whYard; }, whSelect, whUnits, whFly, get RB() { return RB; }, get RBG() { return RBG; }, rbFigures, rbLedger, ccFigures, rtAmt, wirIdx, toggleLegend, concreteCast, linked, windows, plannedAt };
 applyLang();
 main();

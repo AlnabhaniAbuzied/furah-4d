@@ -30,7 +30,8 @@
   --ghost:light-dark(#aeb3b8,#5a636b);--focus:#2f6fdc;--before:light-dark(#c4c9cd,#525b63);
   --wk1:light-dark(#1757ac,#84b9f3);--wk2:#2f7fe0;--wk3:light-dark(#6aabf1,#1757ac);
   --concrete:light-dark(#c9c7c1,#9b9993);
-  --wh-site:#9b5532;--wh-dlv:light-dark(#dcbba8,#6a4330);--wh-due:var(--ink);--wh-used:light-dark(#6e6e6e,#8f8f8f);--rlater:light-dark(#a3a9ae,#59626a)}
+  --wh-site:#9b5532;--wh-dlv:light-dark(#dcbba8,#6a4330);--wh-due:var(--ink);--wh-used:light-dark(#6e6e6e,#8f8f8f);--rlater:light-dark(#a3a9ae,#59626a);
+  --rt-no:light-dark(#d4890a,#f2a93b);--wh-ord:light-dark(#7d3c98,#c39bd3)}
 :root[data-theme=light]{color-scheme:light}
 :root[lang=ar]{--mono:"JetBrains Mono","IBM Plex Sans Arabic","Segoe UI",Tahoma,system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
@@ -746,6 +747,27 @@ ul.whmv .k{display:block;color:var(--mute);font-size:11.5px}
 .whkey i.need{border:1.5px dashed var(--late);background:color-mix(in srgb,var(--late) 18%,transparent)}
 .stamp .k i.whneed{background:color-mix(in srgb,var(--late) 18%,transparent)!important;box-shadow:none;border:1.5px dashed var(--late);box-sizing:border-box}
 .legend .sw.whneed{background:color-mix(in srgb,var(--late) 18%,transparent)!important;border:1.5px dashed var(--late);box-sizing:border-box}
+/* Rebar tracking and the Site warehouse layers (v19): switches as in Coordination */
+.stamp .k .sep{padding:0!important;width:1px;align-self:stretch;background:var(--line);margin:4px 3px}
+.stamp .k i.rtbar,.legend .sw.rtbar{background:repeating-linear-gradient(135deg,var(--ink) 0 1.5px,transparent 1.5px 4px)!important;box-shadow:inset 0 0 0 1px var(--edge)}
+.stamp .k i.rtcon,.legend .sw.rtcon{background:var(--concrete)!important}
+.stamp .k i.whlsite,.legend .sw.whlsite{background:var(--wh-site)!important}
+.stamp .k i.whlused,.legend .sw.whlused{background:linear-gradient(90deg,var(--built) 0 50%,var(--rt-no) 50% 100%)!important}
+.stamp .k i.whldue,.legend .sw.whldue{background:transparent!important;box-shadow:none;border:1.5px dashed var(--ink);box-sizing:border-box}
+.stamp .k i.whlord,.legend .sw.whlord,.legend .sw.whord,.stamp .k i.whord{background:color-mix(in srgb,var(--wh-ord) 18%,transparent)!important;box-shadow:none;border:1.5px dashed var(--wh-ord);box-sizing:border-box}
+.whbar i.ord{box-shadow:inset 0 0 0 1.5px var(--wh-ord);background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--wh-ord) 22%,transparent) 0 4px,var(--chip) 4px 7px)}
+.whkey i.ord{border:1.5px dashed var(--wh-ord);background:color-mix(in srgb,var(--wh-ord) 18%,transparent)}
+.legend li.sub{padding:2px 8px;padding-inline-start:22px;cursor:default;font-size:12.5px;color:var(--mute)}
+.legend li.sub:hover{background:transparent}
+.legend li.sub .sw{width:11px;height:11px}
+#whTags button small.od{color:var(--wh-ord);font-weight:600}
+.wres{display:inline-block;min-width:17px;padding:0 4px;border-radius:2px;font:700 10.5px/16px var(--mono);text-align:center;color:#fff;background:var(--built);vertical-align:1px}
+.wres.c{background:var(--rt-no);color:#0b0b0b}
+.wres.d{background:var(--late)}
+.wres.r{background:var(--chip);color:var(--mute);box-shadow:inset 0 0 0 1px var(--line)}
+.card p.wirl .k,.whmv .k.bad{display:block}
+.card p.wirl .k.bad,.whmv .k.bad{color:var(--late);font-weight:600}
+ul.whwir{margin:0 0 2px}
 /* Virtual warehouse (v18) */
 .rbdia{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
 .rbdia button{font:500 12.5px var(--sans);padding:5px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:2px;cursor:pointer}
@@ -890,8 +912,8 @@ button.lk:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
       </div>
       <div class="menu" id="moreMenu" role="menu" aria-label="More views" data-ar-aria-label="عروض أخرى" hidden>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="cost"><b data-ar="التكلفة (5D)">Cost (5D)</b><small data-ar="المكتسب والمخطط، الأسابيع الثلاثة القادمة، كل دور">Earned and planned, next 3 weeks, by floor</small></button>
-        <button type="button" role="menuitemradio" aria-checked="false" data-view="store" hidden><b data-ar="مستودع الموقع">Site warehouse</b><small data-ar="المواد المستلمة والمستخدمة والمتبقية في الموقع، مقابل الأسابيع الثلاثة القادمة">Materials delivered, used and left on site, against the next 3 weeks</small></button>
-        <button type="button" role="menuitemradio" aria-checked="false" data-view="virtual" hidden><b data-ar="المستودع الافتراضي">Virtual warehouse</b><small data-ar="حديد المبنى من نموذج الحديد ثلاثي الأبعاد: مركّب، والأسابيع الثلاثة القادمة، ولاحقاً">Steel in the building from the 3D rebar model: fixed, next 3 weeks, later</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="store" hidden><b data-ar="مستودع الموقع">Site warehouse</b><small data-ar="من إشعارات التسليم وطلبات الفحص: الموجود في الموقع، والمستخدم، والمتبقي للتوريد، وما يلزم طلبه">From the delivery notes and the WIRs: on site now, used, still to come and what to order</small></button>
+        <button type="button" role="menuitemradio" aria-checked="false" data-view="virtual" hidden><b data-ar="تتبع حديد التسليح">Rebar tracking</b><small data-ar="الحديد والخرسانة من نماذج Revit والخطة: المستخدم مع طلبات الفحص، والأسابيع الثلاثة القادمة، ولاحقاً">Steel and concrete from the Revit models and the plan: used (with the WIRs), next 3 weeks, later</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="done"><b data-ar="الأسبوع الماضي">Last week</b><small data-ar="ما نُفّذ منذ تحديث البرنامج السابق">What was done since the previous programme update</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="sleeves"><b data-ar="جلب MEP">MEP sleeves</b><small data-ar="الجلب المطلوب تركيبها قبل كل صبة">Sleeves to fix before each pour</small></button>
         <button type="button" role="menuitemradio" aria-checked="false" data-view="pva"><b data-ar="المخطط والفعلي">Plan vs actual</b><small data-ar="ما هو خلف الخطة">What is behind the plan</small></button>
