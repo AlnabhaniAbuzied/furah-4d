@@ -1325,6 +1325,13 @@ function renderMilestones() {
   $$('#ms [data-play]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); playMilestone(b.dataset.play); }));
   $$('#ms .photos button[data-ph]').forEach(b => b.addEventListener('click', () => openPhotos(b.dataset.k, +b.dataset.ph)));
 }
+function msDateRows(m) { // the dates a client follows: the start, the last concrete pour, the finish (the handover: the last pour, the structure, the handover); Site shows them when a milestone is opened in the list
+  if (m.k === 'H') return [[L('Last concrete pour', 'آخر صبة خرسانة'), D.lastPour], [L('Structure finished', 'اكتمال الهيكل'), D.structFinish], [m.st === 'done' ? L('Handed over', 'تم التسليم') : L('Handover', 'التسليم'), m.f]];
+  const rows = [[m.s <= D.dd ? L('Started', 'البداية') : L('Starts', 'تبدأ'), m.s]];
+  if (m.model && m.pour != null) rows.push([m.poured ? L('Concrete finished', 'اكتمل الصب') : L('Last concrete pour', 'آخر صبة خرسانة'), m.pour]);
+  rows.push([m.st === 'done' ? L('Finished', 'اكتمل') : L('Finishes', 'ينتهي'), m.f]);
+  return rows;
+}
 function msDates(m) { // the dates a client follows (for the handover also the date first planned)
   const rows = msDateRows(m);
   if (m.k === 'H' && m.st !== 'done' && D.bl != null && D.bl !== m.f) rows[2].push(L(`first planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`));
