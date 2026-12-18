@@ -1277,7 +1277,7 @@ function renderHero() {
   let news = '';
   if (hasPrev) {
     const done = D.acts.filter(a => a.act >= 100 && prevPct(a) < 100 && a.ms !== 'S');
-    const by = new Map(); for (const g of groupLines(done)) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(g.part); }
+    const by = new Map(); for (const g of groupLines(done)) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(partDone(g)); }
     const sep = L(', ', '، ');
     const lines = [...by].map(([k, parts]) => `<li><span><b style="font-weight:500">${esc(msShort(MSK[k]))}:</b> ${esc(parts.length > 4 ? `${parts.slice(0, 3).join(sep)} ${moreWords(parts.length - 3)}` : parts.join(sep))}</span></li>`);
     if (lines.length) news += `<div><b>${esc(L(`Finished since ${fmtD(D.prev.dd)}`, `ما اكتمل منذ ${fmtD(D.prev.dd)}`))}</b><ul>${lines.join('')}</ul></div>`;
@@ -1303,6 +1303,11 @@ function groupLines(list) { // activities -> one line per milestone and part, wi
     return { ...g, st, stages: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')) };
   }).sort((x, y) => MSK[x.ms].i - MSK[y.ms].i || y.cost - x.cost);
 }
+// A part counts as finished once its concrete (or its own defining work) is in or its formwork is off; with only earlier
+// stages done, the words say which (17 Dec 2026: the planner had the first floor beams' formwork done, their steel half
+// done and no concrete yet, and "Finished since" read "First floor: beams").
+const partWhole = g => !g.st.length || g.st.some(s => s === 'strip' || DEFINING.includes(s));
+const partDone = g => (partWhole(g) ? g.part : `${g.part} (${g.stages})`);
 function msWhen(m) {
   if (m.st === 'done') return m.k === 'S' ? L(`Finished ${fmtMon(m.s)} – ${fmtMY(m.f)}`, `اكتمل ${fmtMon(m.s)} – ${fmtMY(m.f)}`) : L(`Finished ${fmtD(m.f, true)}`, `اكتمل ${fmtD(m.f, true)}`);
   if (m.st === 'prog') return L(`Finishing ${fmtD(m.f, true)}`, `ينتهي ${fmtD(m.f, true)}`);
@@ -1572,17 +1577,17 @@ function finishedSince() { // the work finished since the last update: per miles
   if (!hasPrev()) return [];
   const done = D.acts.filter(a => a.act >= 100 && prevPct(a) < 100 && a.ms !== 'S');
   const by = new Map(); for (const g of groupLines(done)) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(g); }
-  return [...by].map(([ms, groups]) => ({ ms, groups, parts: groups.map(g => g.part) }));
+  return [...by].map(([ms, groups]) => ({ ms, groups, parts: groups.map(partDone) }));
 }
 function headline() {
   if (REL?.headline) return L(REL.headline, REL.headlineAr || REL.headline);
   const onNow = MS.filter(m => m.st === 'prog'), top = onNow.filter(m => m.pct < 95).pop() || onNow[onNow.length - 1];
   let a = null, said = null;
   if (hasPrev()) {
-    const closed = MS.filter(m => m.st === 'done' && !msWasDone(m)).pop(), fin = finishedSince().pop();
+    const closed = MS.filter(m => m.st === 'done' && !msWasDone(m)).pop(), fin = finishedSince().filter(f => f.groups.some(partWhole)).pop(); // only a part that is itself finished makes the headline
     if (closed) a = closed.k === 'H' ? L('The structure is handed over', 'تم تسليم الهيكل') : closed.k === 'S' ? L('The site is set up', 'اكتمل تجهيز الموقع') : L(`${theMs(closed)} is finished`, `اكتملت أعمال ${theMs(closed)}`);
     else if (fin) {
-      const g = fin.groups.slice().sort((x, y) => y.cost - x.cost)[0], m = MSK[fin.ms];
+      const g = fin.groups.filter(partWhole).sort((x, y) => y.cost - x.cost)[0], m = MSK[fin.ms];
       const w = itemsOfAct(g.acts[0].id)[0], named = !!(w && (PART[w.key] || (NAMING === 'planner' && PART_PL[w.key]))); // a part with a name of its own (the ramp, the water tank)
       const place = m.model && !(w && partOf(w)?.[2]) && (m.k !== '1' || !named); // no floor name before words that say where the part is
       const en = `the ${place ? `${m.short.toLowerCase()} ` : ''}${g.part}`, plural = /s$| and /.test(g.part);
