@@ -1904,8 +1904,10 @@ function reportShots(story, cover) { // the report's 3D pictures, all from the r
   return out;
 }
 function reportPhotos() { // the site photos of the report's time (Report 1: from the start; a later one: after the report before it) up to its day, the oldest first: all of them, or 24 spread over the work; the newest goes on the cover (unless the release names one)
-  const p = prevRep(), cut0 = p ? Math.max(parseIso(p.date) ?? 0, parseIso(p.dataDate) ?? 0) + DAY : -Infinity; // the photos the report before it had (relCut there)
-  const all = photosNow().filter(x => (x.t ?? 0) >= cut0), N = 24;
+  // the report before it kept the photos up to and including its cut (relCut there); this one starts the day after, so no
+  // photo shows in both (21 Dec 2026: Report 1 kept its 16 Dec photos, Report 2 starts with the 17 Dec ones)
+  const p = prevRep(), cut0 = p ? Math.max(parseIso(p.date) ?? 0, parseIso(p.dataDate) ?? 0) + DAY : -Infinity;
+  const all = photosNow().filter(x => (x.t ?? 0) > cut0), N = 24;
   const pages = all.length <= N ? all : Array.from({ length: N }, (_, i) => all[Math.round(i * (all.length - 1) / (N - 1))]);
   const pin = REL?.cover ? all.find(p => p.file === REL.cover || p.file.split('/').pop() === String(REL.cover)) : null; // the release may name the cover photo (cover)
   return { cover: pin || all[all.length - 1] || null, pages };
@@ -2176,7 +2178,8 @@ async function openPicReport() {
   PICREP = true; const run = ++picRun, el = $('#picrep');
   el.setAttribute('aria-label', reportName());
   const wide = s => `<span class="pr-wide">${esc(s)}</span>`; // words a narrow phone leaves out, so the bar keeps its buttons whole
-  el.innerHTML = `<div class="pr-bar"><b>${esc(reportName())}${wide(` · ${L('the whole work so far', 'الأعمال كلها حتى الآن')}`)}</b><span id="prCount"></span>${canSizePaper ? `<button type="button" class="pri" id="prPrint" disabled>${esc(L('Save', 'حفظ'))}${wide(L(' as PDF', ' PDF'))}${esc(L(' or print', ' أو طباعة'))}</button>` : ''}<button type="button" id="prClose">${esc(L('Close', 'إغلاق'))}</button></div>
+  const pv = prevRep(), span = pv ? L(`the work since Report ${pv.no}`, `الأعمال منذ التقرير ${pv.no}`) : L('the whole work so far', 'الأعمال كلها حتى الآن'); // as its cover says
+  el.innerHTML = `<div class="pr-bar"><b>${esc(reportName())}${wide(` · ${span}`)}</b><span id="prCount"></span>${canSizePaper ? `<button type="button" class="pri" id="prPrint" disabled>${esc(L('Save', 'حفظ'))}${wide(L(' as PDF', ' PDF'))}${esc(L(' or print', ' أو طباعة'))}</button>` : ''}<button type="button" id="prClose">${esc(L('Close', 'إغلاق'))}</button></div>
     <p class="pr-turn">${esc(L('Turn the phone sideways for larger pages.', 'أدر الهاتف أفقيًا لعرض الصفحات بحجم أكبر.'))}</p>
     <div class="pr-pages" id="prPages"><p class="pr-wait">${esc(L('Preparing the report…', 'جارٍ إعداد التقرير…'))}</p></div>`;
   el.hidden = false; el.scrollTop = 0; reportPaper(true); fitPicReport();
