@@ -17,7 +17,7 @@ A bar moves between them: tabs in the black bar on a wide screen, a bar at the b
 upright (up to 900 px, where each place is a page that scrolls). The link keeps the place (`#v=site`, `#v=villa`,
 `#v=reports`); a link to a milestone or a date (`#m=2`, `#t=2026-11-01`) opens Site. Light is the first look.
 The Back button follows the page: from another place it returns to Today before it leaves the page, with a picture
-open large it closes the picture, and from an older update (a page of its own, `#r=1`) it returns to the one before.
+open large it closes the picture or the report. Every place shows the latest update (21 Dec 2026).
 - **Today**: the sentence is written from the plan (what was finished since the last update, then the next start,
   handover or pour); a release may carry its own wording (`headline`, `headlineAr` in its `data/releases.json` entry,
   `release.py --headline "..." --headline-ar "..."`). Under it the handover date, the % done with the last update's
@@ -121,7 +121,8 @@ open now, and a new report (Report 2, 3 ...) starts only when he says so (16 Dec
 `programme.json` every week. A release is a snapshot in `data/`:
 - `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`: the time between updates,
   not the look-ahead). The page shows the latest;
-  `#r=N` opens an older one (with a note and a link to the latest). "Reports" lists them all, to open or print.
+  "Reports" lists every report: each opens or prints from its own line, over the live page, which stays on the latest
+  (an old link's `#r=N` shows the latest).
   An entry may also carry `headline` and `headlineAr`: Today's sentence for that update, in place of the page's own.
   An entry may carry its report's own facts: `progress`, `remarks`, `remarksAr`, `cover`, and `closed` (above).
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and

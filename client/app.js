@@ -1391,11 +1391,6 @@ function renderNext() {
   $$('#next [data-nx]').forEach(b => b.addEventListener('click', () => { const g = lines.find(x => x.key === b.dataset.nx); if (g) highlight(g); }));
 }
 const isLatest = () => !REL || !RELS.length || REL.no === RELS[RELS.length - 1].no;
-function openRelease(no, print = false) { // a release is a page of its own: load it from the link, in the same place (Reports stays on Reports: Nabhani, 21 Dec 2026)
-  const h = new URLSearchParams(); if (no != null && no !== RELS[RELS.length - 1]?.no) h.set('r', no); if (print) h.set('print', '1'); if (LANG === 'ar') h.set('lang', 'ar');
-  if (VIEW !== 'today') h.set('v', VIEW); // Site's milestone and date stay with the update they were chosen on
-  location.hash = h.toString(); location.reload();
-}
 function renderReports() {
   const box = $('#secRep'); box.hidden = !RELS.length; if (!RELS.length) return;
   const newest = RELS[RELS.length - 1].no; // each report opens (or prints) straight from its line, over the page (Nabhani, 21 Dec 2026)
@@ -1407,8 +1402,8 @@ function renderReports() {
   $$('#reps [data-open]').forEach(b => b.addEventListener('click', () => openPicReport(+b.dataset.open)));
   $$('#reps [data-print]').forEach(b => b.addEventListener('click', () => printReport(+b.dataset.print)));
 }
-function printReport(no) { // Print on a report's line: that report, to save as a PDF or print (a browser that cannot size the sheet prints that update's A4 figures)
-  if (!canSizePaper) { if (REL && no === REL.no) window.print(); else openRelease(no, true); return; }
+function printReport(no) { // Print on a report's line: that report, to save as a PDF or print
+  if (!canSizePaper) { if (REL && no === REL.no) window.print(); else openPicReport(no); return; } // a browser that cannot size the sheet: the live update's A4 figures, an older report to read
   openPicReport(no, true);
 }
 function highlight(g) {
@@ -1492,12 +1487,7 @@ function nowText(t) { // what is happening on site on day t: [headline, second l
   if (t >= D.structFinish + DAY) return [L('Structure complete', 'اكتمل الهيكل'), ''];
   return [L('The structure so far', 'الهيكل حتى الآن'), ''];
 }
-function renderOldRel() { // an older update, opened from Reports: a line under the bar, with the way back
-  const el = $('#oldRel'); el.hidden = !REL || isLatest(); if (el.hidden) return;
-  el.innerHTML = `${esc(L(`This is Report ${REL.no}, with the progress at ${fmtD(D.dd, true)}.`, `هذا التقرير ${REL.no}، بالإنجاز حتى ${fmtD(D.dd, true)}.`))} <a href="#">${esc(L('See the latest report', 'عرض آخر تقرير'))}</a>`;
-  el.querySelector('a').addEventListener('click', e => { e.preventDefault(); openRelease(null); });
-}
-function renderPanel() { renderHeader(); renderOldRel(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); renderToday(); renderWeekPhotos(true); renderVilla(); renderTabs(); }
+function renderPanel() { renderHeader(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); renderToday(); renderWeekPhotos(true); renderVilla(); renderTabs(); }
 
 /* ---------- the four places ---------- */
 // Today (how far, what is new, the date), Site (the 3D and the photos on one slider), Your villa (the design's
@@ -1534,8 +1524,6 @@ function placeStage() { // the 3D's place: Your villa while it is open (the Fina
 let backView = history.state?.fur === 'view', backPic = false;
 if (history.state?.fur === 'pic') history.back(); // reloaded with a picture open: step off the picture's entry
 function onPop(e) {
-  const rel = RELS.find(x => x.no === +hashArgs().get('r')) || RELS[RELS.length - 1], own = AWAY ? AWAY.rel : REL; // own: the page's update, not a report shown over it
-  if (own && rel && rel.no !== own.no) { location.reload(); return; } // the link now names another update: each update is a page of its own
   const st = e.state && e.state.fur;
   if (st === 'pano') { // back from a picture opened over a 360° view: the view stays; forward onto one that is closed: on
     backPic = false; if (LB) closePhotos();
@@ -2817,7 +2805,6 @@ function saveHash() {
   if (S.t != null && S.t !== D.dd && !S.playing) h.set('t', isoOf(S.t));
   if (S.col !== 'progress') h.set('c', S.col);
   if (LANG === 'ar') h.set('lang', 'ar');
-  const own = AWAY ? AWAY.rel : REL; if (own && RELS.length && own.no !== RELS[RELS.length - 1].no) h.set('r', own.no); // the page's update, not a report shown over it
   if (VIEW !== 'site') { h.delete('m'); h.delete('t'); } // a milestone or a date belongs to Site: the link from another place opens that place
   if (VIEW !== 'today' && !(VIEW === 'site' && (h.has('m') || h.has('t')))) h.set('v', VIEW);
   const s = h.toString();
@@ -2923,7 +2910,7 @@ function bind() {
 }
 
 /* ---------- start ---------- */
-async function loadRelease() { // the client update to show: the latest, or the one the link names (#r=N); null while there is none
+async function loadRelease() { // the client update to show: always the latest, every place is live (a report opens over it from Reports: Nabhani, 21 Dec 2026); null while there is none
   const r = await fetch(FILES.releases, { cache: 'no-store' }).catch(() => null);
   if (!r || !r.ok) return null;
   const j = await r.json();
@@ -2938,7 +2925,7 @@ async function loadRelease() { // the client update to show: the latest, or the 
   PLANHIST = (Array.isArray(j.planner) ? j.planner : []).map(q => ({ t: parseIso(q?.date), actual: q?.actual == null ? NaN : +q.actual, planned: q?.planned == null || !isFinite(+q.planned) ? null : +q.planned }))
     .filter(q => q.t != null && isFinite(q.actual) && q.actual >= 0 && q.actual <= 100).sort((a, b) => a.t - b.t); // the planner's figures from the weekly reports, for the report's curve
   if (typeof j.link === 'string' && /^https:\/\/[^\s"'<>]{4,200}$/.test(j.link)) REL_LINK = j.link; // the address the client was given: printed on the reports, and behind the milestone report's code
-  const want = +hashArgs().get('r'), rel = RELS.find(x => x.no === want) || RELS[RELS.length - 1];
+  const rel = RELS[RELS.length - 1]; // an old link's #r=N is not followed
   const f = await fetch(`data/${rel.file}`, { cache: 'no-store' });
   if (!f.ok) throw new Error(`${rel.file} (${f.status})`);
   return { rel, data: await f.json() };
@@ -2997,7 +2984,6 @@ async function main() {
     if (S.focus) setTimeout(() => focusMilestone(S.focus, true, true), 150);
     firstSite();
     loadFinal();
-    if (OPENED.get('print') === '1') { saveHash(); setTimeout(() => window.print(), 400); } // "Print" on an older update
   } catch (e) {
     $('#msg').innerHTML = `<p><b>${esc(L('The 3D model could not be shown', 'تعذّر عرض النموذج ثلاثي الأبعاد'))}</b>${esc(String(e.message || e))}</p>`;
     console.error(e);
