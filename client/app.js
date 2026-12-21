@@ -110,6 +110,9 @@ const prevRep = () => (REL && RELS.length ? RELS.filter(r => r.no < REL.no).pop(
 const repFrom = () => { const p = prevRep(); return p ? parseIso(p.dataDate) : null; }; // Report 1 tells the work from its start; each later one from where the one before it ended (Nabhani, 16 Dec 2026)
 let NAMING = 'boq'; // how the model's columns are grouped: by the BOQ sections, or the planner's way (release meta.naming 'planner', from 15 Dec 2026)
 let REL = null, RELS = [], PLANHIST = []; // the client update shown, and all of them (client/data/releases.json); the planner's figures by date (its "planner")
+// RELDATA: the file of the update the page shows. AWAY: while a report opened from Reports shows over the page, the page's own update, to come
+// back to when it closes (Nabhani, 21 Dec 2026: a report opens from the list at once, the page does not change)
+let RELDATA = null, AWAY = null;
 const MS = [
   { k: 'S', name: 'Site set-up, design and procurement', ar: 'تجهيز الموقع والتصاميم والمشتريات', short: 'Start-up', shortAr: 'البدء',
     note: 'Mobilisation, site offices and hoarding, shop drawings for every floor, and ordering the materials.',
@@ -851,6 +854,9 @@ function buildProps() {
   }
   PROPS = out; site.setProps(out);
 }
+function relinkProps() { // the props follow the formwork activities of the update in D: a report opened from the list brings its own (buildProps keeps the activities)
+  for (const q of PROPS || []) { q.form = D.byId.get(q.form.id) || q.form; q.strip = D.byId.get(q.strip.id) || q.strip; }
+}
 function propsAt(t) { // the props standing on day t: put up as the formwork carpentry reaches them, taken down by its removal
   S.propsOn = 0;
   if (!PROPS.length || S.bare) return null;
@@ -1395,13 +1401,18 @@ function openRelease(no, print = false) { // a release is a page of its own: loa
 function renderReports() {
   $('#bPicRep').textContent = reportName(); // Report 1, 2, 3 …
   const box = $('#secRep'); box.hidden = !RELS.length; if (!RELS.length) return;
+  const newest = RELS[RELS.length - 1].no; // each report opens (or prints) straight from its line, over the page (Nabhani, 21 Dec 2026)
   $('#reps').innerHTML = RELS.slice().reverse().map(r => {
     const cur = REL && r.no === REL.no;
     return `<li${cur ? ' class="cur"' : ''}><span class="rn">${esc(L(`Report ${r.no}`, `التقرير ${r.no}`))}</span><span class="rd">${esc(L(`progress at ${fmtD(parseIso(r.dataDate), true)}`, `الإنجاز حتى ${fmtD(parseIso(r.dataDate), true)}`))}</span>
-      <span class="rb">${cur ? `<span class="here">${esc(L('Showing', 'معروض'))}</span>` : `<button type="button" data-open="${r.no}">${esc(L('Open', 'فتح'))}</button><button type="button" data-print="${r.no}">${esc(L('Print', 'طباعة'))}</button>`}</span></li>`;
+      <span class="rb">${r.no === newest ? `<span class="here">${esc(L('Latest', 'الأحدث'))}</span>` : ''}<button type="button" data-open="${r.no}">${esc(L('Open', 'فتح'))}</button><button type="button" data-print="${r.no}">${esc(L('Print', 'طباعة'))}</button></span></li>`;
   }).join('');
-  $$('#reps [data-open]').forEach(b => b.addEventListener('click', () => openRelease(+b.dataset.open)));
-  $$('#reps [data-print]').forEach(b => b.addEventListener('click', () => (REL && +b.dataset.print === REL.no ? window.print() : openRelease(+b.dataset.print, true))));
+  $$('#reps [data-open]').forEach(b => b.addEventListener('click', () => openPicReport(+b.dataset.open)));
+  $$('#reps [data-print]').forEach(b => b.addEventListener('click', () => printReport(+b.dataset.print)));
+}
+function printReport(no) { // Print on a report's line: that report, to save as a PDF or print (a browser that cannot size the sheet prints that update's A4 figures)
+  if (!canSizePaper) { if (REL && no === REL.no) window.print(); else openRelease(no, true); return; }
+  openPicReport(no, true);
 }
 function highlight(g) {
   if (S.final) exitFinal(false);
@@ -1526,8 +1537,8 @@ function placeStage() { // the 3D's place: Your villa while it is open (the Fina
 let backView = history.state?.fur === 'view', backPic = false;
 if (history.state?.fur === 'pic') history.back(); // reloaded with a picture open: step off the picture's entry
 function onPop(e) {
-  const rel = RELS.find(x => x.no === +hashArgs().get('r')) || RELS[RELS.length - 1];
-  if (REL && rel && rel.no !== REL.no) { location.reload(); return; } // the link now names another update: each update is a page of its own
+  const rel = RELS.find(x => x.no === +hashArgs().get('r')) || RELS[RELS.length - 1], own = AWAY ? AWAY.rel : REL; // own: the page's update, not a report shown over it
+  if (own && rel && rel.no !== own.no) { location.reload(); return; } // the link now names another update: each update is a page of its own
   const st = e.state && e.state.fur;
   if (st === 'pano') { // back from a picture opened over a 360° view: the view stays; forward onto one that is closed: on
     backPic = false; if (LB) closePhotos();
@@ -2164,30 +2175,38 @@ function fitPicReport() { // the pages take the window's width (a little more th
   const el = $('#picrep'); if (!PICREP) return;
   el.style.setProperty('--prz', clamp((el.clientWidth - (el.clientWidth < 700 ? 16 : 48)) / 1280, 0.2, 1.25).toFixed(4));
 }
-function reportPaper(on) { // while the milestone report is open, printing means the report: sheets of its own size, no margin, no A4 letterhead
+function reportPaper(on, name = reportName()) { // while the milestone report is open, printing means the report: sheets of its own size, no margin, no A4 letterhead
   const lh = $('#lhCss'); if (lh) lh.media = on ? 'not all' : 'print';
   let st = $('#prPaper');
   if (on && !st) { st = document.createElement('style'); st.id = 'prPaper'; st.textContent = '@page{size:1280px 720px;margin:0}'; document.head.appendChild(st); }
   else if (!on && st) st.remove();
   document.documentElement.classList.toggle('picrep-on', on);
-  if (on && pageTitle == null) { pageTitle = document.title; document.title = `${L(...T.app)} · ${reportName()}`; } // a saved PDF takes the page's title as its file name
+  if (on && pageTitle == null) { pageTitle = document.title; document.title = `${L(...T.app)} · ${name}`; } // a saved PDF takes the page's title as its file name
   else if (!on && pageTitle != null) { document.title = pageTitle; pageTitle = null; }
 }
-async function openPicReport() {
+async function openPicReport(no = null, print = false) { // no: a report from the list other than the page's own, which opens over the page while the page stays as it is
   if (PICREP || !D) return;
+  const want = typeof no === 'number' && REL && no !== REL.no ? RELS.find(r => r.no === no) || null : null, R = want || REL;
   stopPresentIfAny(); stopPlay();
-  PICREP = true; const run = ++picRun, el = $('#picrep');
-  el.setAttribute('aria-label', reportName());
+  PICREP = true; const run = ++picRun, el = $('#picrep'), name = R ? L(`Report ${R.no}`, `التقرير ${R.no}`) : reportName();
+  el.setAttribute('aria-label', name);
   const wide = s => `<span class="pr-wide">${esc(s)}</span>`; // words a narrow phone leaves out, so the bar keeps its buttons whole
-  const pv = prevRep(), span = pv ? L(`the work since Report ${pv.no}`, `الأعمال منذ التقرير ${pv.no}`) : L('the whole work so far', 'الأعمال كلها حتى الآن'); // as its cover says
-  el.innerHTML = `<div class="pr-bar"><b>${esc(reportName())}${wide(` · ${span}`)}</b><span id="prCount"></span>${canSizePaper ? `<button type="button" class="pri" id="prPrint" disabled>${esc(L('Save', 'حفظ'))}${wide(L(' as PDF', ' PDF'))}${esc(L(' or print', ' أو طباعة'))}</button>` : ''}<button type="button" id="prClose">${esc(L('Close', 'إغلاق'))}</button></div>
+  const pv = R ? RELS.filter(r => r.no < R.no).pop() || null : null, span = pv ? L(`the work since Report ${pv.no}`, `الأعمال منذ التقرير ${pv.no}`) : L('the whole work so far', 'الأعمال كلها حتى الآن'); // as its cover says
+  el.innerHTML = `<div class="pr-bar"><b>${esc(name)}${wide(` · ${span}`)}</b><span id="prCount"></span>${canSizePaper ? `<button type="button" class="pri" id="prPrint" disabled>${esc(L('Save', 'حفظ'))}${wide(L(' as PDF', ' PDF'))}${esc(L(' or print', ' أو طباعة'))}</button>` : ''}<button type="button" id="prClose">${esc(L('Close', 'إغلاق'))}</button></div>
     <p class="pr-turn">${esc(L('Turn the phone sideways for larger pages.', 'أدر الهاتف أفقيًا لعرض الصفحات بحجم أكبر.'))}</p>
     <div class="pr-pages" id="prPages"><p class="pr-wait">${esc(L('Preparing the report…', 'جارٍ إعداد التقرير…'))}</p></div>`;
-  el.hidden = false; el.scrollTop = 0; reportPaper(true); fitPicReport();
+  el.hidden = false; el.scrollTop = 0; reportPaper(true, name); fitPicReport();
   $('#prClose').onclick = closePicReport; if ($('#prPrint')) $('#prPrint').onclick = printPicReport;
   $('#prClose').focus();
   if (!backPic) { try { history.pushState({ fur: 'pic' }, ''); backPic = true; } catch (e) { /* a frame that keeps no history */ } }
   const [ok, qr] = await Promise.all([Promise.race([READY3D, new Promise(r => setTimeout(() => r(false), 20000))]), import('./qr.js').catch(() => null), loadProject()]);
+  if (want) { // the other report's figures, in place of the page's own until it closes (closePicReport: backHome)
+    const data = await fetch(`data/${want.file}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    if (!PICREP || run !== picRun) return; // closed meanwhile
+    if (!data) { $('#prPages').innerHTML = `<p class="pr-wait">${esc(L('This report could not be opened. Please try again.', 'تعذّر فتح هذا التقرير. حاول مرة أخرى.'))}</p>`; return; }
+    AWAY = { rel: REL, data: RELDATA, weeks: NEXT_WEEKS, t: S.t };
+    REL = want; RELDATA = data; NEXT_WEEKS = want.weeks || NEXT_WEEKS; prep(data, data.prev); relinkProps();
+  }
   await new Promise(r => setTimeout(r, 40)); // the line above is on screen before the 3D pictures are drawn
   if (!PICREP || run !== picRun) return; // closed meanwhile
   const from = repFrom(), story = ok ? projStory(from == null ? 6 : clamp(Math.round((D.dd - from) / (7 * DAY)), 3, 6), from) : []; // a later report: 3 to 6 moments, one a week
@@ -2195,13 +2214,21 @@ async function openPicReport() {
   $('#prPages').innerHTML = rep.html;
   $('#prCount').textContent = L(`${rep.n} pages`, `${rep.n} ${rep.n >= 3 && rep.n <= 10 ? 'صفحات' : 'صفحة'}`);
   await Promise.all($$('#prPages img').map(i => i.decode().catch(() => { /* a picture that did not load leaves its place empty */ })));
-  if (PICREP && run === picRun && $('#prPrint')) $('#prPrint').disabled = false; // every picture is there: ready for paper
+  if (PICREP && run === picRun && $('#prPrint')) { $('#prPrint').disabled = false; if (print) printPicReport(); } // every picture is there: ready for paper (Print on its line: at once)
 }
 function closePicReport() {
   if (!PICREP) return;
   PICREP = false; const el = $('#picrep'); el.hidden = true; el.innerHTML = ''; reportPaper(false);
+  backHome();
   $('#bPicRep')?.focus();
   if (backPic) { backPic = false; history.back(); }
+}
+function backHome() { // a report opened from the list over another update has closed: the page's own update, as it was
+  if (!AWAY) return;
+  const a = AWAY; AWAY = null;
+  REL = a.rel; RELDATA = a.data; NEXT_WEEKS = a.weeks; prep(a.data, a.data.prev); relinkProps(); S.t = a.t;
+  renderPanel(); renderTimeline(); updateTimeline(); paint(); updateSite(); takeShots(); saveHash();
+  if (three) three.need = true;
 }
 function printPicReport() {
   let seen = false; const on = () => { seen = true; };
@@ -2792,7 +2819,7 @@ function saveHash() {
   if (S.t != null && S.t !== D.dd && !S.playing) h.set('t', isoOf(S.t));
   if (S.col !== 'progress') h.set('c', S.col);
   if (LANG === 'ar') h.set('lang', 'ar');
-  if (REL && !isLatest()) h.set('r', REL.no);
+  const own = AWAY ? AWAY.rel : REL; if (own && RELS.length && own.no !== RELS[RELS.length - 1].no) h.set('r', own.no); // the page's update, not a report shown over it
   if (VIEW !== 'site') { h.delete('m'); h.delete('t'); } // a milestone or a date belongs to Site: the link from another place opens that place
   if (VIEW !== 'today' && !(VIEW === 'site' && (h.has('m') || h.has('t')))) h.set('v', VIEW);
   const s = h.toString();
@@ -2948,7 +2975,7 @@ async function main() {
   const msgP = $('#msgP'), lbar = $('#lbar');
   try {
     const [got] = await Promise.all([loadRelease(), loadPhotos()]);
-    if (got) { REL = got.rel; NEXT_WEEKS = REL.weeks || NEXT_WEEKS; prep(got.data, got.data.prev); }
+    if (got) { REL = got.rel; RELDATA = got.data; NEXT_WEEKS = REL.weeks || NEXT_WEEKS; prep(got.data, got.data.prev); }
     else { // no release yet: the team programme as it is
       FILES.model = FILES.teamModel;
       const [P, prev] = await Promise.all([
