@@ -552,7 +552,6 @@ body[data-view=today] .v-today,body[data-view=site] .v-site,body[data-view=villa
 .rp h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.015em}
 :root[lang=ar] .rp h1{letter-spacing:0}
 .rp .lede{margin:-14px 0 0;color:var(--mute);font-size:15px;line-height:1.5}
-.rp-act{display:flex;gap:8px;flex-wrap:wrap}
 .rp-opt{display:none;align-items:center;justify-content:space-between;gap:12px;border-block:1px solid var(--line);padding:12px 0;font-size:14px}
 .lb{background:rgb(0 0 0 / .95)}
 /* on the model: fewer controls; the progress date on the slider wears the accent */
@@ -735,7 +734,6 @@ body.final .stamp .frow{margin-top:2px}
    top left, the logo top right, a small foot; warm grey table heads (#908480), olive for work done (#868258), greys for
    time, red only for the progress date line. The brand yellow marks only the milestone's own work in the 3D. No
    gradients. ---------- */
-.rp-note{margin:-8px 0 0;font-size:13px;color:var(--mute);line-height:1.5;max-width:640px}
 .picrep{position:fixed;inset:0;z-index:42;overflow:auto;overscroll-behavior:contain;background:#4B4B4C;color:#000;color-scheme:light}
 .pr-bar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:10px;min-height:54px;padding:8px 16px;background:#000;color:#fff}
 .pr-bar > b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1151,14 +1149,7 @@ body.final .stamp .frow{margin-top:2px}
       <h1 id="rpHead" data-t="repHead">Reports</h1>
       <p class="lede" data-t="repLede">Every report stays here, to open again or to print.</p>
       <section class="sec-rep" id="secRep" hidden><ul class="reps" id="reps"></ul></section>
-      <div class="rp-act">
-        <button type="button" class="btn pri" id="bPicRep">Report 1</button>
-        <button type="button" class="btn" id="bPrint" data-t="printThis">Print this update</button>
-        <button type="button" class="btn" id="bShare" data-t="share">Share the link</button>
-      </div>
-      <p class="rp-note" data-t="repNote">Report 1 covers the whole work from the start of the project to its progress date, and each later report the work since the report before it: the work and how it was built in the 3D, the works, where the whole structure stands, the site photos and what comes next, on wide pages to read here or to save as a PDF. "Print this update" gives the figures on A4.</p>
       <div class="rp-opt"><span data-t="display">Display</span><button type="button" class="btn" id="bTheme2"></button></div>
-      <p class="foot" id="rpFoot"></p>
     </div>
   </section>
 </div>

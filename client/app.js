@@ -69,13 +69,11 @@ const T = {
   hFin: ['Handover', 'التسليم'], present: ['Present', 'عرض'], msHead: ['Milestones', 'المراحل'], msHint: ['Tap one to see it on the model', 'اضغط على مرحلة لعرضها على النموذج'],
   nextHead: ['Next 3 weeks', 'الأسابيع الثلاثة القادمة'], repHead: ['Reports', 'التقارير'], repHint: ['Every update, ready to print', 'كل تحديث جاهز للطباعة'],
   cProgress: ['Progress', 'الإنجاز'],
-  cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], share: ['Share the link', 'مشاركة الرابط'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
+  cMilestone: ['Milestones', 'المراحل'], reset: ['Reset view', 'إعادة العرض'], print: ['Print', 'طباعة'], toStart: ['Start', 'البداية'],
   toToday: ['Progress date', 'تاريخ الإنجاز'], toEnd: ['Handover', 'التسليم'], exit: ['Exit', 'خروج'], loading: ['Loading the model', 'جارٍ تحميل النموذج'],
   finalToday: ['Today', 'اليوم'], finalDone: ['Finished', 'بعد الاكتمال'],
   navToday: ['Today', 'اليوم'], navSite: ['Site', 'الموقع'], navVilla: ['Your villa', 'فيلتك'], navReports: ['Reports', 'التقارير'],
   phHead: ['Site photos', 'صور الموقع'], repLede: ['Every report stays here, to open again or to print.', 'يبقى كل تقرير هنا، يمكن فتحه من جديد أو طباعته.'],
-  printThis: ['Print this update', 'طباعة هذا التحديث'],
-  repNote: ['Report 1 covers the whole work from the start of the project to its progress date, and each later report the work since the report before it: the work and how it was built in the 3D, the works, where the whole structure stands, the site photos and what comes next, on wide pages to read here or to save as a PDF. "Print this update" gives the figures on A4.', 'يغطي التقرير 1 الأعمال كلها من بداية المشروع حتى تاريخ الإنجاز، ويغطي كل تقرير بعده الأعمال منذ التقرير الذي قبله: ما نُفّذ وكيف نُفّذ في النموذج ثلاثي الأبعاد، والأعمال، وموقف الهيكل كاملًا، وصور الموقع، وما القادم، في صفحات عريضة تُقرأ هنا أو تُحفظ بصيغة PDF. أما «طباعة هذا التحديث» فتعطي الأرقام على ورق A4.'],
   display: ['Display', 'المظهر'], vl3dHead: ['From today to finished', 'من اليوم إلى الاكتمال'],
   vl3dSub: ["Move the slider to watch the villa grow from today's structure. Choose a floor to look inside.", 'حرّك الشريط لمشاهدة الفيلا تكتمل انطلاقًا من هيكل اليوم. اختر دورًا لرؤيته من الداخل.'],
   vlWait: ['Loading the 3D…', 'جارٍ تحميل النموذج…'],
@@ -1399,7 +1397,6 @@ function openRelease(no, print = false) { // a release is a page of its own: loa
   location.hash = h.toString(); location.reload();
 }
 function renderReports() {
-  $('#bPicRep').textContent = reportName(); // Report 1, 2, 3 …
   const box = $('#secRep'); box.hidden = !RELS.length; if (!RELS.length) return;
   const newest = RELS[RELS.length - 1].no; // each report opens (or prints) straight from its line, over the page (Nabhani, 21 Dec 2026)
   $('#reps').innerHTML = RELS.slice().reverse().map(r => {
@@ -1426,7 +1423,7 @@ function clearHighlight() { S.hl = null; S.hlKey = null; S.hlLabel = ''; paint()
 const renderNextPressed = () => $$('#next [data-nx]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.nx === S.hlKey)));
 function renderFoot() {
   const url = liveLink();
-  $('#foot').textContent = $('#rpFoot').textContent = L(
+  $('#foot').textContent = L(
     `Figures from the project plan${REL ? `, update ${REL.no}` : ''}, progress at ${fmtD(D.dd, true)}. Each percentage counts every piece of work by its share of the whole plan. The 3D shows the same progress; the site set-up, machines and people on it are for illustration.`,
     `الأرقام من الخطة الزمنية للمشروع${REL ? `، التحديث ${REL.no}` : ''}، الإنجاز حتى ${fmtD(D.dd, true)}. تُحتسب كل نسبة بوزن كل عمل حسب حصته من الخطة كاملة. النموذج ثلاثي الأبعاد يعرض الإنجاز نفسه، وتجهيزات الموقع والمعدات والعمال عليه للتوضيح فقط.`);
   $('#foot').insertAdjacentHTML('beforeend', `<span class="purl">${esc(L('Live page', 'الصفحة المباشرة'))}: <span dir="ltr">${esc(url)}</span></span>`);
@@ -1839,7 +1836,7 @@ const REP_AHEAD = AHEAD_WEEKS * 7; // "What comes next": the days it looks at, f
 // reports (deck PRJ-DECK-TMPL-003): a title and a line under it top left, the logo top right, a small foot, warm grey
 // table heads, olive for work done. The brand yellow marks only the new work in the 3D. It opens over the page; while
 // it is open, printing (or saving as a PDF) gives the report. The A4 report of figures stays "Print this update".
-let PICREP = false, picRun = 0, REL_LINK = null; // REL_LINK: the page's public address, when releases.json gives one (link)
+let PICREP = false, picRun = 0, REL_LINK = null, picFrom = null; // picFrom: the list's button that opened the report, which takes the focus back when it closes. REL_LINK: the page's public address, when releases.json gives one (link)
 let pageTitle = null; // the page's own title, kept while the report is open under its own
 let PROJ; // the project's parties for the summary (releases.json "project", a private file like the design's); undefined until asked, null when there is none
 const reportName = () => (REL ? L(`Report ${REL.no}`, `التقرير ${REL.no}`) : L('Report', 'التقرير'));
@@ -2186,6 +2183,7 @@ function reportPaper(on, name = reportName()) { // while the milestone report is
 }
 async function openPicReport(no = null, print = false) { // no: a report from the list other than the page's own, which opens over the page while the page stays as it is
   if (PICREP || !D) return;
+  picFrom = typeof no === 'number' ? `#reps [data-${print ? 'print' : 'open'}="${no}"]` : null;
   const want = typeof no === 'number' && REL && no !== REL.no ? RELS.find(r => r.no === no) || null : null, R = want || REL;
   stopPresentIfAny(); stopPlay();
   PICREP = true; const run = ++picRun, el = $('#picrep'), name = R ? L(`Report ${R.no}`, `التقرير ${R.no}`) : reportName();
@@ -2220,7 +2218,7 @@ function closePicReport() {
   if (!PICREP) return;
   PICREP = false; const el = $('#picrep'); el.hidden = true; el.innerHTML = ''; reportPaper(false);
   backHome();
-  $('#bPicRep')?.focus();
+  const back = picFrom && $(picFrom); picFrom = null; if (back) back.focus(); // the list may be drawn again (backHome): its button for the same report
   if (backPic) { backPic = false; history.back(); }
 }
 function backHome() { // a report opened from the list over another update has closed: the page's own update, as it was
@@ -2884,13 +2882,6 @@ function bind() {
   $('#bLive').onclick = () => { S.live = !S.live; renderLive(); if (three) three.need = true; };
   $$('#colSeg button').forEach(b => b.onclick = () => { S.col = b.dataset.col; $$('#colSeg button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); paint(); renderStamp(); saveHash(); });
   $('#bReset').onclick = () => { if (S.final) { const v = S.floor ? floorView(levelOf(S.floor)) : finalView(); moveCamera(v.pos, v.target); return; } stopPlay(); S.hl = null; S.hlKey = null; S.focus = null; S.open = null; select(-1); setT(D.dd, { force: true }); renderMilestones(); renderNextPressed(); renderStamp(); fitView(); };
-  $('#bShare').onclick = async () => {
-    saveHash();
-    if (navigator.share && matchMedia('(pointer: coarse)').matches) { try { await navigator.share({ title: document.title, url: location.href }); return; } catch (e) { if (e.name === 'AbortError') return; } }
-    try { await navigator.clipboard.writeText(location.href); toast(L('Link copied', 'تم نسخ الرابط')); } catch (e) { toast(location.href); }
-  };
-  $('#bPrint').onclick = () => window.print();
-  $('#bPicRep').onclick = openPicReport;
   addEventListener('resize', fitPicReport);
   addEventListener('beforeprint', preparePrint);
   addEventListener('afterprint', () => placeStage()); // the report shows the progress: back to the villa's own 3D after it
