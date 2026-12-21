@@ -1387,8 +1387,9 @@ function renderNext() {
   $$('#next [data-nx]').forEach(b => b.addEventListener('click', () => { const g = lines.find(x => x.key === b.dataset.nx); if (g) highlight(g); }));
 }
 const isLatest = () => !REL || !RELS.length || REL.no === RELS[RELS.length - 1].no;
-function openRelease(no, print = false) { // a release is a page of its own: load it from the link
+function openRelease(no, print = false) { // a release is a page of its own: load it from the link, in the same place (Reports stays on Reports: Nabhani, 21 Dec 2026)
   const h = new URLSearchParams(); if (no != null && no !== RELS[RELS.length - 1]?.no) h.set('r', no); if (print) h.set('print', '1'); if (LANG === 'ar') h.set('lang', 'ar');
+  if (VIEW !== 'today') h.set('v', VIEW); // Site's milestone and date stay with the update they were chosen on
   location.hash = h.toString(); location.reload();
 }
 function renderReports() {
@@ -1485,7 +1486,7 @@ function nowText(t) { // what is happening on site on day t: [headline, second l
 }
 function renderOldRel() { // an older update, opened from Reports: a line under the bar, with the way back
   const el = $('#oldRel'); el.hidden = !REL || isLatest(); if (el.hidden) return;
-  el.innerHTML = `${esc(L(`This is update ${REL.no}, with the progress at ${fmtD(D.dd, true)}.`, `هذا التحديث ${REL.no}، بالإنجاز حتى ${fmtD(D.dd, true)}.`))} <a href="#">${esc(L('See the latest update', 'عرض آخر تحديث'))}</a>`;
+  el.innerHTML = `${esc(L(`This is Report ${REL.no}, with the progress at ${fmtD(D.dd, true)}.`, `هذا التقرير ${REL.no}، بالإنجاز حتى ${fmtD(D.dd, true)}.`))} <a href="#">${esc(L('See the latest report', 'عرض آخر تقرير'))}</a>`;
   el.querySelector('a').addEventListener('click', e => { e.preventDefault(); openRelease(null); });
 }
 function renderPanel() { renderHeader(); renderOldRel(); renderHero(); renderMilestones(); renderNext(); renderReports(); renderFoot(); renderStamp(); renderToday(); renderWeekPhotos(true); renderVilla(); renderTabs(); }
@@ -2732,8 +2733,9 @@ async function loadRenders() {
 }
 let INTRO = null; // the intro while it plays: { end() }
 function playIntro() { // the first visit after each update (or #intro=1): the villa, a few rooms, the progress; about 8 s, Skip ends it
-  const h = OPENED, key = REL ? `r${REL.no}` : 'team';
-  if (RINTRO.length < 2 || h.get('print') === '1' || (h.get('intro') !== '1' && store.get('furClient.intro') === key)) return Promise.resolve(false);
+  // it greets the newest update once; a report opened from the list (or back to the newest) does not play it again (21 Dec 2026)
+  const h = OPENED, key = RELS.length ? `r${RELS[RELS.length - 1].no}` : 'team';
+  if (RINTRO.length < 2 || h.get('print') === '1' || (h.get('intro') !== '1' && (store.get('furClient.intro') === key || !isLatest()))) return Promise.resolve(false);
   const el = $('#intro'), sl = $('#inSlides'), tx = $('#inTxt'), bar = $('#inBar');
   const quiet = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const last = RINTRO.length - 1, dur = i => (i === 0 ? 2300 : i === last ? 2300 : 850);
