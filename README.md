@@ -4,6 +4,14 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+## v20, 23 Dec 2026: the design models of 21 and 22 Dec
+
+- **Structure** from `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` saved on 22 Dec 2026 (the 5D had the export of 25 Nov): 902 elements, 8 new, 2 removed and about 100 resized or moved. Element ids are kept, so the links to the plan, the rebar and the WIRs stay. Concrete 809.6 m³ (was 805.1); some elements already cast are smaller in the new model, so the concrete cast is 561.6 m³ (was 562.6) on the same plan.
+- **Two new pieces with no activity in the plan yet**, shown as "not in the programme" and listed under **Problems → For the planner**: the entrance steps from street level to the ground floor (0.42 m³; their BOQ group would have put them with the stair from L00 to L01) and a 40 cm ground floor slab extension along the north side (2.4 m³). Once the planner gives them activities, or says which finished work they were built with, they are linked like the rest.
+- **Sleeves**: 152 round sleeves (was 126): 118 kept, 34 new, 8 removed; 8 rectangular openings not included yet (was 9). Tags now stay from one export to the next (GF-07 stays GF-07); a new sleeve gets the next free number on its floor, and the tags of removed sleeves are not used again. A sleeve that is new in a model saved after its pour was cast shows as **Check** (red) until a line in `sleeves.csv` marks it: 10 on 23 Dec, in the slab on grade, the water tank walls and slab, and the ground floor beams.
+- **MEP**: the five models saved on 21 Dec 2026, rerouted on every floor: drainage 2,143 elements (was 2,088), water supply 1,914 (1,863), HVAC 2,409 (2,332), power and lighting 1,063 (1,075), low current 90 (90). They were not yet linked in the structural model, so each uploaded file was opened in Revit as a detached copy, read and closed without saving.
+- **Rebar**: the shop drawing model is the same; `rebar.json` is rebuilt on the new structure (19 of 9,235 bar sets, 109 kg, now sit on the element that replaced theirs).
+
 ## v19, 17 Dec 2026: rebar tracking, and the site warehouse with the WIRs
 
 - **Rebar tracking** (under **More views**, in place of v18's virtual warehouse; old `#view=virtual` links still open it): the steel and the concrete of the building, from the Revit models (the 3D rebar shop drawing model and the structural model), against the plan dashboard and the WIRs. Four states: **used, approved by a WIR** (green), **used, no approved WIR** on file (amber: fixed or cast by the plan, but no WIR in the register approves that steel), **next 3 weeks** (blue) and **later** (grey). On the key over the model, as in Coordination, the two layers (**Rebar** and **Concrete**) and the four states switch on and off, each with its tonnes and cubic metres. The side panel gives the steel by diameter and the concrete by floor, the steel used with no approved WIR (with the WIR that left it out, where there is one), the WIRs for the steel with the pours the plan has before their WIR, and what the next 3 weeks fix and cast. An element's card gives its steel, its WIR (a red cross where that WIR did not approve this element) and its concrete.
@@ -181,14 +189,14 @@ date,activity,type,ref,status,link,note
 
 ## MEP sleeves (builder work)
 
-**MEP sleeves**, under **More views**, shows the 126 round sleeves drawn in the structural model (sleeve families cut through slabs, beams and walls), drawn larger than real size so they can be seen. Everything else is greyed out. Numbers mark the pours that still have sleeves to provide, the soonest pour first, and the side panel lists them with their sizes and tags (for example GF-07). Tap a sleeve to see its size, pour and status, and to copy the line that marks it. **Only the coming pours** keeps just the sleeves for the pours of the next 3 weeks, with those pours drawn solid; **Coming up → Show** in Problems opens it that way, and **Show all sleeves** brings back the rest.
+**MEP sleeves**, under **More views**, shows the 152 round sleeves drawn in the structural model (sleeve families cut through slabs, beams and walls), drawn larger than real size so they can be seen. Everything else is greyed out. Numbers mark the pours that still have sleeves to provide, the soonest pour first, and the side panel lists them with their sizes and tags (for example GF-07). Tap a sleeve to see its size, pour and status, and to copy the line that marks it. **Only the coming pours** keeps just the sleeves for the pours of the next 3 weeks, with those pours drawn solid; **Coming up → Show** in Problems opens it that way, and **Show all sleeves** brings back the rest.
 
 Each sleeve is:
 
 - **To provide before the pour** (orange) until it is marked, while its pour is not cast yet.
 - **Provided** (green) once a line in `sleeves.csv` says so.
 - **In concrete already cast** (grey) when its pour is cast and nobody marked it.
-- **Check** (red) if the pour is cast while `sleeves.csv` still says pending.
+- **Check** (red) if the pour is cast while `sleeves.csv` still says pending, or if the sleeve is new in a model saved after its pour was cast (since v20): check on site that it is there, then add a line for it.
 
 `sleeves.csv` is the site register, one line per sleeve, pour or floor. The last line for a sleeve wins:
 
@@ -201,7 +209,8 @@ date,sleeve,status,by,note
 - **sleeve**: a tag from the 4D (GF-07), a whole pour (GF/BEAM, GF/SLAB, GF/HRD, 1ST/BEAM ...) or a floor (SB, GF, 1ST, 2ND, RF).
 - **status**: provided, pending or not needed.
 - Lines starting with `#` are ignored. Mistakes are listed under the sleeves list and in Problems.
-- The 9 rectangular openings in the model are not included yet.
+- The 8 rectangular openings in the model are not included yet.
+- Tags stay from one export of the model to the next (`stable_sleeves.py` in the build tools matches each sleeve with the last file's by position). A new sleeve gets the next free number on its floor and the date of the model it first appears in; the tags of removed sleeves are not used again, so an old line in `sleeves.csv` never lands on another sleeve.
 
 ## Site warehouse and rebar tracking
 
@@ -220,9 +229,9 @@ date,sleeve,status,by,note
 - **The Summary tab** lists each model with the date its file was saved, and a table of elements per floor; tap a floor there to go to it.
 - **Copy link** and **Share** keep the floor, the models that are on and whether the sleeves are shown.
 
-In the 4D now: all five MEP models, drainage (MDR), water supply (MWS), HVAC (MHV), power and lighting (ELP) and low current (ELC), from the models saved on 1 Dec 2026.
+In the 4D now: all five MEP models, drainage (MDR), water supply (MWS), HVAC (MHV), power and lighting (ELP) and low current (ELC), from the models saved on 21 Dec 2026.
 
-The MEP comes from the Revit models through `mep.json`, made by a script run in Revit on the office PC. The script reads the MEP models already linked into the open structural model, and never opens, saves or syncs anything. It is run again when the MEP models change (they are updated every Monday). The structure in this view is the same export as the rest of the 4D (25 Nov 2026).
+The MEP comes from the Revit models through `mep.json`, made by a script run in Revit on the office PC. The script reads the MEP models already linked into the open structural model, and never opens, saves or syncs anything. It is run again when the MEP models change (they are updated every Monday). On 23 Dec 2026 the new MEP models were not linked yet, so the script opened a detached copy of each uploaded file, read it and closed it without saving; the originals were not touched. The structure in this view is the same export as the rest of the 4D (23 Dec 2026).
 
 ## Sharing a view and weekly reports
 
@@ -237,7 +246,7 @@ The MEP comes from the Revit models through `mep.json`, made by a script run in 
 
 ## What does not update by itself
 
-- **The 3D model.** It is an export of `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` taken on 25 Nov 2026. When the structural model changes (elements added, removed or moved), the export is run again and `model.json` and `sleeves.json` are replaced. Progress colours do not need this.
+- **The 3D model.** It is an export of `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` (saved on 22 Dec 2026) taken on 23 Dec 2026; the one before was taken on 25 Nov 2026. When the structural model changes (elements added, removed or moved), the export is run again and `model.json` and `sleeves.json` are replaced. Progress colours do not need this.
 - **The MEP models** (`mep.json`, in the Coordination tab only). They are exported from Revit again when the models change. Once the MEP has a programme, it can be linked to dates like the structure.
 - **The link between elements and activities.** It goes by the model's BOQ SUBSECTION code (for example 3.4.1 is ground floor columns). If structural activities in the dashboard are renamed, split or added, the link may need an update. The page's "How the model is linked to the dashboard" section shows the full table.
 

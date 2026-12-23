@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v19'; // v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
+const VERSION = 'v20'; // v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -183,6 +183,10 @@ const WORK = {
   'RF/LIFT': { name: 'Lift walls above the roof', acts: range('RF', 17, 20) }, // no activity of their own: built with the parapet
   'RF/PAR': { name: 'Roof parapet', acts: range('RF', 17, 20) },
   '2ND/WPPL': { name: 'Planter waterproofing at L02', acts: [], wp: true, out: true }, // a finish, outside the structural programme
+  // v20: new in the structural model saved on 22 Dec 2026, with no activity in the programme yet: shown as "not in the programme"
+  // and listed for the planner. The entrance steps are not the stair from L00 to L01 (SP.1ST.18), which their BOQ group would give.
+  'GF/ENT': { name: 'Entrance steps, street level to the ground floor', acts: [], since: '2026-12-22' },
+  'GF/SLABX': { name: 'Ground floor slab extension, north side', acts: [], since: '2026-12-22' },
 };
 /* The model's groups (e.w) are the BOQ sections, where a floor's columns are the ones standing on its slab. groupOf puts
    each element in the planner's work item. First the fixes of 8 Dec 2026 (v13), still in BOQ terms: the 180 mm slab at
@@ -193,10 +197,12 @@ const groupBoq = e => REGROUP[e.id] || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' &&
 // v16: the ramp columns (to confirm with Nabhani): the basement columns along both sides of the ramp
 const RAMP_COLS = new Set([4939126, 4939190, 4939227, 4939249, 4949069, 4971741, 4940060, 4940152, 4940179, 4939401]);
 const MAIN_STAIR_B00 = new Set([5789630, 5789697]); // the main stair from B00 to L00 and its landing support
+const NEW_ITEM = { 5886013: 'GF/ENT', 5906719: 'GF/SLABX' }; // v20: new in the model of 22 Dec 2026, see WORK
 const COL_FLOOR = { B00: 'GF', L00: '1ST', L01: '2ND', L02: 'RF' }; // columns and walls belong to the floor whose slab they carry
 const UP_ONE = { 'GF/UB': '1ST/UB', '1ST/UB': '2ND/BEAM', 'GF/STR': '1ST/STR', '1ST/STR': '2ND/STR' }; // a beam between L01 and L02 goes with the L02 beams
 function groupOf(e) {
   const g = groupBoq(e);
+  if (NEW_ITEM[e.id]) return NEW_ITEM[e.id];
   if (RAMP_COLS.has(e.id)) return 'B1/COL';
   if (MAIN_STAIR_B00.has(e.id)) return 'GF/STR';
   if (g === 'RF/COL') return 'RF/LIFT';
@@ -210,6 +216,7 @@ const WORK_AR = {
   'SB/MH': 'غرفة التفتيش', 'SB/WP': 'غشاء العزل المائي للقبو', 'SB/WPPL': 'عزل غرفة التفتيش وأحواض الزراعة',
   'B1/COL': 'أعمدة المنحدر من B00 إلى L00', 'B1/RBM': 'كمرات المنحدر', 'B1/WALL': 'جدران القبو وبئر المصعد من B00 إلى L00', 'B1/RSLB': 'بلاطة المنحدر', 'B1/STR': 'درج القبو',
   'RF/LIFT': 'جدران المصعد فوق السطح', 'RF/PAR': 'دروة السطح', '2ND/WPPL': 'العزل المائي لحوض الزراعة في L02',
+  'GF/ENT': 'درج المدخل من منسوب الشارع إلى الدور الأرضي', 'GF/SLABX': 'امتداد بلاطة الدور الأرضي، الجهة الشمالية',
 };
 for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0]; w.els = []; w.m3 = 0; if (WORK_AR[k]) w.ar = WORK_AR[k]; }
 const wName = w => L(w.name, w.ar);
@@ -1173,7 +1180,8 @@ function threeWeekItems() {
 const weekHead = (g, W, short) => g === 'od' ? (short ? L('Overdue', 'متأخر') : L(`Overdue: due before ${fmtD(W.from)}, not reported done`, `متأخر: كان مستحقاً قبل ${fmtD(W.from)} ولم يُبلَّغ عن إنجازه`))
   : `${L('Week', 'الأسبوع')} ${g[1]} · ${fmtRange(W.weeks[+g[1] - 1].from, W.weeks[+g[1] - 1].to)}`;
 
-/* Sleeve status today: the register line, else cast in (its pour is cast) or still to provide before the pour. */
+/* Sleeve status today: the register line, else cast in (its pour is cast) or still to provide before the pour.
+   v20: a sleeve new in a model saved after its pour was cast ("seen" in sleeves.json) is to check on site until a line marks it. */
 const SV_GROUP = { pending: 'svpend', provided: 'svprov', cast: 'svcast', missed: 'svmiss' };
 function sleeveStatus() {
   const last = new Array(SLV.list.length).fill(null);
@@ -1182,8 +1190,9 @@ function sleeveStatus() {
     const w = WORK[s.pour]; const cast = !!w && castFrac(w, a => a.act) >= 0.999;
     const ca = w ? linked(w).find(a => a.stage === 'cast') || null : null;
     const m = last[i]; let st = m ? m.status : 'pending';
-    if (cast && st === 'pending') st = m ? 'missed' : 'cast'; // the pour went ahead while the register still says pending
-    return { s: st, mark: m, cast, act: ca, due: ca ? pourDay(ca) : null };
+    const seen = parseIso(s.seen), late = !m && cast && seen != null && !!ca && ca.finish < seen; // drawn after the concrete was cast
+    if (cast && st === 'pending') st = m || late ? 'missed' : 'cast'; // the pour went ahead while the register still says pending
+    return { s: st, mark: m, cast, act: ca, due: ca ? pourDay(ca) : null, late, seen };
   });
 }
 const isoTxt = s => AR() ? `⁦${s}⁩` : s; // keeps "Ø150 ×6" in one piece inside Arabic
@@ -1215,7 +1224,10 @@ function svPins() { // the pins of the sleeve view: every pour with sleeves to p
   if (!svSoonOn()) return sleevePins();
   const out = soonPins(); out.forEach((o, i) => { o.n = i + 1; }); return out;
 }
-const sleeveRowText = o => o.group === 'svmiss' ? L(`${plural(o.idx.length, 'sleeve')} to check: the pour is cast while the register says pending`, `${cnt(o.idx.length, 'sleeve')} للتحقق: صُبّت الخرسانة والسجل يقول بانتظار التركيب`)
+const svLate = o => o.idx.every(i => SLV.status[i]?.late), svLateAny = o => o.idx.some(i => SLV.status[i]?.late);
+const sleeveRowText = o => o.group === 'svmiss' ? (svLate(o) ? L(`${plural(o.idx.length, 'sleeve')} to check: new in the model after the pour was cast`, `${cnt(o.idx.length, 'sleeve')} للتحقق: جديدة في النموذج بعد الصب`)
+    : svLateAny(o) ? L(`${plural(o.idx.length, 'sleeve')} to check on site`, `${cnt(o.idx.length, 'sleeve')} للتحقق في الموقع`)
+    : L(`${plural(o.idx.length, 'sleeve')} to check: the pour is cast while the register says pending`, `${cnt(o.idx.length, 'sleeve')} للتحقق: صُبّت الخرسانة والسجل يقول بانتظار التركيب`))
   : `${AR() ? cnt(o.idx.length, 'sleeve') : plural(o.idx.length, 'sleeve')}: ${sleeveSizes(o.idx)}`;
 function sleevePinText(o) {
   if (o.group === 'svmiss') return sleeveRowText(o);
@@ -1295,7 +1307,7 @@ function computeChecks() {
   }
   for (const w of Object.values(WORK)) if (w.els.length && !w.acts.length && !w.out)
     out.push({ kind: 'info', id: 'info:' + w.key, x: [w.key], y: [], title: L(`${w.name} has no activity in the programme`, `${wName(w)}: لا يوجد نشاط في البرنامج الزمني`),
-      text: L(`${plural(w.els.length, 'element')} in the model, shown as "not in the programme".`, `${cnt(w.els.length, 'element')} في النموذج، تظهر بلون "غير موجود في البرنامج الزمني".`), legend: [['--form', wName(w)]] });
+      text: L(`${plural(w.els.length, 'element')}${w.since ? `, new in the model saved on ${fmtD(parseIso(w.since), true)}` : ' in the model'}, shown as "not in the programme".`, `${cnt(w.els.length, 'element')}${w.since ? ` (إضافة في النموذج المحفوظ في ${fmtD(parseIso(w.since), true)})` : ' في النموذج'}، تظهر بلون "غير موجود في البرنامج الزمني".`), legend: [['--form', wName(w)]] });
   return out;
 }
 
@@ -1317,7 +1329,7 @@ function legendDefs() {
     { k: 'svpend', label: L('To provide before the pour', 'تُركَّب قبل الصب'), s: L('To provide', 'للتركيب'), c: '--rebar' },
     { k: 'svprov', label: L('Provided: marked on site', 'مركّبة: مؤكدة من الموقع'), s: L('Provided', 'مركّبة'), c: '--built' },
     { k: 'svcast', label: L('In concrete already cast', 'في خرسانة مصبوبة'), s: L('Cast in', 'مصبوبة'), c: '--before' },
-    { k: 'svmiss', label: L('Check: pour cast, register says pending', 'للتحقق: صُبّت والسجل يقول بانتظار التركيب'), s: L('Check', 'للتحقق'), c: '--late' },
+    { k: 'svmiss', label: SLV.status.some(x => x.late) ? L('Check on site: pour cast, sleeve new in the model or still pending', 'للتحقق في الموقع: صُبّت، والجلبة جديدة في النموذج أو بانتظار التركيب') : L('Check: pour cast, register says pending', 'للتحقق: صُبّت والسجل يقول بانتظار التركيب'), s: L('Check', 'للتحقق'), c: '--late' },
     { k: 'dim', label: L('The structure', 'الهيكل'), s: L('Structure', 'الهيكل'), c: 'ghost' },
   ];
   if (changeOn()) return [
@@ -2546,8 +2558,14 @@ function problemList() {
   }
   if (SLV.list.length) {
     const miss = sleevePins().filter(o => o.group === 'svmiss');
-    if (miss.length) { const n = sum(miss, o => o.idx.length); P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`,
-      text: L(`${listJoin(miss.map(o => itemLabel(o.w)))}: the concrete is cast, but sleeves.csv still says pending.`, `${listJoin(miss.map(o => itemLabel(o.w)))}: صُبّت الخرسانة وما زال sleeves.csv يقول بانتظار التركيب.`) }); }
+    if (miss.length) {
+      const n = sum(miss, o => o.idx.length), lt = miss.filter(svLateAny), pe = miss.filter(o => !svLate(o)), nl = sum(lt, o => o.idx.filter(i => SLV.status[i].late).length);
+      const sd = fmtD(Math.max(...lt.flatMap(o => o.idx.map(i => SLV.status[i].seen ?? -Infinity))), true);
+      const tl = lt.length ? L(`${lt.length < miss.length ? `${plural(nl, 'sleeve is', 'sleeves are')} new` : 'New'} in the model saved on ${sd}, after the concrete was cast (${listJoin(lt.map(o => wLow(o.w)))}). Check on site that ${nl === 1 ? 'it is' : 'they are'} there, then mark ${nl === 1 ? 'it' : 'them'} in sleeves.csv.`,
+        `${lt.length < miss.length ? `${cnt(nl, 'sleeve')} ` : ''}جديدة في النموذج المحفوظ في ${sd}، بعد صب الخرسانة (${listJoin(lt.map(o => wLow(o.w)))}). تحقّق في الموقع من وجودها ثم سجّلها في sleeves.csv.`) : '';
+      const tp = pe.some(o => o.idx.some(i => !SLV.status[i].late)) ? L(`${listJoin(pe.map(o => itemLabel(o.w)))}: the concrete is cast, but sleeves.csv still says pending.`, `${listJoin(pe.map(o => itemLabel(o.w)))}: صُبّت الخرسانة وما زال sleeves.csv يقول بانتظار التركيب.`) : '';
+      P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`, text: [tl, tp].filter(Boolean).join(' ') });
+    }
   }
   for (const r of healthRows()) if (r.lv === 'warn' || r.lv === 'bad') P.push({ ...r, sev: r.lv === 'bad' ? 'act' : 'check' });
   const rank = { act: 0, check: 1 };
@@ -2651,8 +2669,8 @@ function renderStamp() {
     t = `${head(L('MEP sleeves · coming up', 'جلب MEP · القادمة'), AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${pins.length === 1 ? 'pour' : 'pours'}`)}<small>${L(`Only the pours up to ${esc(fmtD(windows().three.to))}; the other sleeves are hidden`, `الصبات حتى ${esc(fmtD(windows().three.to))} فقط؛ باقي الجلب مخفية`)}</small>`;
   }
   else if (sleeveOn()) {
-    const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [];
-    t = `${head(L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية'), L(`${plural(n, 'sleeve')} to provide`, `${cnt(n, 'sleeve')} للتركيب`))}<small>${L(`${SLV.list.length} round sleeves from the structural model, drawn larger than real size${pins.length ? `. Next pour: ${esc(fmtD(pins[0].due))}` : ''}`, `${SLV.list.length} جلبة دائرية من النموذج الإنشائي، مرسومة أكبر من حجمها الحقيقي${pins.length ? `. الصبة التالية: ${esc(fmtD(pins[0].due))}` : ''}`)}</small>`;
+    const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [], nx = pins.find(o => o.group === 'svpend' && o.due != null), nm = SLV.status.filter(x => x.s === 'missed').length;
+    t = `${head(L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية'), L(`${plural(n, 'sleeve')} to provide`, `${cnt(n, 'sleeve')} للتركيب`))}<small>${L(`${SLV.list.length} round sleeves from the structural model, drawn larger than real size${nx ? `. Next pour: ${esc(fmtD(nx.due))}` : ''}${nm ? `. ${nm} to check on site` : ''}`, `${SLV.list.length} جلبة دائرية من النموذج الإنشائي، مرسومة أكبر من حجمها الحقيقي${nx ? `. الصبة التالية: ${esc(fmtD(nx.due))}` : ''}${nm ? `. للتحقق في الموقع: ${nm}` : ''}`)}</small>`;
   }
   else if (changeOn()) t = `${head(L('Last week', 'الأسبوع الماضي'), `${L('Done since', 'المنجز منذ')} ${D(PREV.dataDate, true)}`)}<small>${L(`Programme ${esc(fmtD(PREV.dataDate))} to ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, plus site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `البرنامج الزمني من ${esc(fmtD(PREV.dataDate))} إلى ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   else if (delayOn()) t = `${head(L('Plan vs actual', 'المخطط والفعلي'), `${L('Top delays at', 'أكبر التأخيرات في')} ${D(DATA.dataDate, true)}`)}<small>${L('Days late against the plan, from the programme', 'أيام التأخير مقارنة بالخطة، من البرنامج الزمني')}</small>`;
@@ -3134,11 +3152,13 @@ function renderSleeveCard(card) {
   const g = SV_GROUP[st.s]; const c = g ? GROUP_COLOR[g] : '--ghost';
   const stTxt = { pending: st.due != null ? L(`To provide before the pour on ${fmtD(st.due, true)}`, `تُركَّب قبل الصب في ${fmtD(st.due, true)}`) : L('To provide before the pour', 'تُركَّب قبل الصب'),
     provided: L('Provided: marked on site', 'مركّبة: مؤكدة من الموقع'), cast: L('In concrete already cast', 'في خرسانة مصبوبة'),
-    missed: L('Check on site: the pour is cast while the register says pending', 'تحقق في الموقع: صُبّت الخرسانة والسجل يقول بانتظار التركيب'), notneeded: L('Not needed', 'غير مطلوبة') }[st.s];
+    missed: st.late ? L(`Check on site: new in the model saved on ${fmtD(st.seen, true)}, after its pour was cast (by ${fmtD(st.act.finish, true)})`, `تحقق في الموقع: جديدة في النموذج المحفوظ في ${fmtD(st.seen, true)}، بعد صب خرسانتها (حتى ${fmtD(st.act.finish, true)})`)
+      : L('Check on site: the pour is cast while the register says pending', 'تحقق في الموقع: صُبّت الخرسانة والسجل يقول بانتظار التركيب'), notneeded: L('Not needed', 'غير مطلوبة') }[st.s];
   const who = (() => { try { return localStorage.getItem('fur4d.by') || ''; } catch (e) { return ''; } })();
   const line = [isoDay(localToday()), s.id, 'provided', who, ''].map(csvCell).join(',');
   const src = m ? `<span class="tag">sleeves.csv</span> ${L('line', 'السطر')} ${m.line}${m.t != null ? ` · ${esc(fmtD(m.t, true))}` : ''}${m.by ? ` · <bdi>${esc(m.by)}</bdi>` : ''}${m.note ? `: <bdi>${esc(m.note)}</bdi>` : ''}`
     : st.s === 'cast' ? L('Its pour is cast, so it is shown as cast in. There is no line for it in sleeves.csv.', 'صُبّت خرسانة صبتها، لذا تظهر كمصبوبة. لا يوجد لها سطر في sleeves.csv.')
+    : st.late ? L('It was not in the model before. Once checked on site, add a line for it in sleeves.csv: provided, or not needed.', 'لم تكن في النموذج من قبل. بعد التحقق في الموقع أضف لها سطراً في sleeves.csv: مركّبة، أو غير مطلوبة.')
     : L('There is no line for it in sleeves.csv yet, so it is shown as still to provide.', 'لا يوجد لها سطر في sleeves.csv بعد، لذا تظهر بانتظار التركيب.');
   card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>
     <h3>${L('Sleeve', 'جلبة')} <span class="mono">${esc(s.id)}</span> · <span class="mono">${isoTxt('Ø' + s.dia)}</span></h3>
