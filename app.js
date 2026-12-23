@@ -1307,7 +1307,7 @@ function computeChecks() {
   }
   for (const w of Object.values(WORK)) if (w.els.length && !w.acts.length && !w.out)
     out.push({ kind: 'info', id: 'info:' + w.key, x: [w.key], y: [], title: L(`${w.name} has no activity in the programme`, `${wName(w)}: لا يوجد نشاط في البرنامج الزمني`),
-      text: L(`${plural(w.els.length, 'element')} in the model${w.since ? `, new in the model saved on ${fmtD(parseIso(w.since), true)}` : ''}, shown as "not in the programme".`, `${cnt(w.els.length, 'element')} في النموذج${w.since ? `، جديدة في النموذج المحفوظ في ${fmtD(parseIso(w.since), true)}` : ''}، تظهر بلون "غير موجود في البرنامج الزمني".`), legend: [['--form', wName(w)]] });
+      text: L(`${plural(w.els.length, 'element')}${w.since ? `, new in the model saved on ${fmtD(parseIso(w.since), true)}` : ' in the model'}, shown as "not in the programme".`, `${cnt(w.els.length, 'element')}${w.since ? ` (إضافة في النموذج المحفوظ في ${fmtD(parseIso(w.since), true)})` : ' في النموذج'}، تظهر بلون "غير موجود في البرنامج الزمني".`), legend: [['--form', wName(w)]] });
   return out;
 }
 
@@ -2561,8 +2561,8 @@ function problemList() {
     if (miss.length) {
       const n = sum(miss, o => o.idx.length), lt = miss.filter(svLateAny), pe = miss.filter(o => !svLate(o)), nl = sum(lt, o => o.idx.filter(i => SLV.status[i].late).length);
       const sd = fmtD(Math.max(...lt.flatMap(o => o.idx.map(i => SLV.status[i].seen ?? -Infinity))), true);
-      const tl = lt.length ? L(`${listJoin(lt.map(o => itemLabel(o.w)))}: ${plural(nl, 'sleeve is', 'sleeves are')} new in the model saved on ${sd}, after the concrete was cast. Check on site that ${nl === 1 ? 'it is' : 'they are'} there, then mark ${nl === 1 ? 'it' : 'them'} in sleeves.csv.`,
-        `${listJoin(lt.map(o => itemLabel(o.w)))}: ${cnt(nl, 'sleeve')} جديدة في النموذج المحفوظ في ${sd}، بعد صب الخرسانة. تحقّق في الموقع من وجودها ثم سجّلها في sleeves.csv.`) : '';
+      const tl = lt.length ? L(`${lt.length < miss.length ? `${plural(nl, 'sleeve is', 'sleeves are')} new` : 'New'} in the model saved on ${sd}, after the concrete was cast (${listJoin(lt.map(o => wLow(o.w)))}). Check on site that ${nl === 1 ? 'it is' : 'they are'} there, then mark ${nl === 1 ? 'it' : 'them'} in sleeves.csv.`,
+        `${lt.length < miss.length ? `${cnt(nl, 'sleeve')} ` : ''}جديدة في النموذج المحفوظ في ${sd}، بعد صب الخرسانة (${listJoin(lt.map(o => wLow(o.w)))}). تحقّق في الموقع من وجودها ثم سجّلها في sleeves.csv.`) : '';
       const tp = pe.some(o => o.idx.some(i => !SLV.status[i].late)) ? L(`${listJoin(pe.map(o => itemLabel(o.w)))}: the concrete is cast, but sleeves.csv still says pending.`, `${listJoin(pe.map(o => itemLabel(o.w)))}: صُبّت الخرسانة وما زال sleeves.csv يقول بانتظار التركيب.`) : '';
       P.push({ sev: 'act', id: 'pb:svmiss', view: 'sleeves', title: AR() ? `جلب للتحقق في الموقع: ${n}` : `${plural(n, 'sleeve')} to check on site`, text: [tl, tp].filter(Boolean).join(' ') });
     }
@@ -2669,8 +2669,8 @@ function renderStamp() {
     t = `${head(L('MEP sleeves · coming up', 'جلب MEP · القادمة'), AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${pins.length === 1 ? 'pour' : 'pours'}`)}<small>${L(`Only the pours up to ${esc(fmtD(windows().three.to))}; the other sleeves are hidden`, `الصبات حتى ${esc(fmtD(windows().three.to))} فقط؛ باقي الجلب مخفية`)}</small>`;
   }
   else if (sleeveOn()) {
-    const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [];
-    t = `${head(L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية'), L(`${plural(n, 'sleeve')} to provide`, `${cnt(n, 'sleeve')} للتركيب`))}<small>${L(`${SLV.list.length} round sleeves from the structural model, drawn larger than real size${pins.length ? `. Next pour: ${esc(fmtD(pins[0].due))}` : ''}`, `${SLV.list.length} جلبة دائرية من النموذج الإنشائي، مرسومة أكبر من حجمها الحقيقي${pins.length ? `. الصبة التالية: ${esc(fmtD(pins[0].due))}` : ''}`)}</small>`;
+    const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [], nx = pins.find(o => o.group === 'svpend' && o.due != null), nm = SLV.status.filter(x => x.s === 'missed').length;
+    t = `${head(L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية'), L(`${plural(n, 'sleeve')} to provide`, `${cnt(n, 'sleeve')} للتركيب`))}<small>${L(`${SLV.list.length} round sleeves from the structural model, drawn larger than real size${nx ? `. Next pour: ${esc(fmtD(nx.due))}` : ''}${nm ? `. ${nm} to check on site` : ''}`, `${SLV.list.length} جلبة دائرية من النموذج الإنشائي، مرسومة أكبر من حجمها الحقيقي${nx ? `. الصبة التالية: ${esc(fmtD(nx.due))}` : ''}${nm ? `. للتحقق في الموقع: ${nm}` : ''}`)}</small>`;
   }
   else if (changeOn()) t = `${head(L('Last week', 'الأسبوع الماضي'), `${L('Done since', 'المنجز منذ')} ${D(PREV.dataDate, true)}`)}<small>${L(`Programme ${esc(fmtD(PREV.dataDate))} to ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, plus site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `البرنامج الزمني من ${esc(fmtD(PREV.dataDate))} إلى ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   else if (delayOn()) t = `${head(L('Plan vs actual', 'المخطط والفعلي'), `${L('Top delays at', 'أكبر التأخيرات في')} ${D(DATA.dataDate, true)}`)}<small>${L('Days late against the plan, from the programme', 'أيام التأخير مقارنة بالخطة، من البرنامج الزمني')}</small>`;
