@@ -365,6 +365,7 @@ def main():
     photos = report_photos(os.path.join(a.out, '..', 'photos.json'), rels)
     if photos is not None:
         rel['photos'] = photos
+    rel['startedWhole'] = True  # its 3D shows a started work item whole (started in client/app.js, 24 Dec 2026)
     finished = closed_ms(acts, prev, dd) if a.follow else []  # said only: a new report starts when Nabhani says so (16 Dec 2026)
     if shut:  # the report closed as it stands: its own file says so too
         sp = os.path.join(a.out, shut['file'])

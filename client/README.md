@@ -28,7 +28,9 @@ open large it closes the picture or the report. Every place shows the latest upd
   counts from the day it was issued (`AHEAD_WEEKS`, `lookFrom()` in `app.js`). It is fixed at three weeks (Nabhani, 16 Dec 2026), apart
   from the time between updates (`weeks` of a release, `--weeks`), which only words "new in the N weeks before".
 - **Site**: the 3D in three states only: built (grey), new (yellow: built since the last update, or under way; on
-  another day of the slider, what the plan adds in the look-ahead before it) and still to come (outline). The photos
+  another day of the slider, what the plan adds in the look-ahead before it) and still to come (outline). From the
+  progress date on, the whole of a started work item is yellow until it is built: the plan gives one % for the item, not
+  for each element (Nabhani, 24 Dec 2026). The days before it still fill in across the floor. The photos
   taken in the three weeks up to the slider's date sit under it, with all photos month by month behind one button.
   The first time Site is opened the structure goes up from the first day to the progress date.
 - **Your villa** (only with the private design files, below): the pictures large, in groups (outside, then each floor
@@ -129,6 +131,8 @@ open now, and a new report (Report 2, 3 ...) starts only when he says so (16 Dec
   **A report does not change once it is issued** (Nabhani, 21 Dec 2026), the newest one too: its three weeks count from
   its `date`, and a photo added later, whatever day it was taken on, shows on the page at once and in the next report.
   When photos are added to a report that is not issued yet, add their files to its `photos`, here and in its own file.
+  `startedWhole` (`release.py` sets it, since 24 Dec 2026): its 3D shows the whole of a started work item, as the page
+  does; a report issued without it keeps the drawing it was issued with.
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and
   `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its

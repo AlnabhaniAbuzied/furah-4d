@@ -402,7 +402,8 @@ async function loadModel(onp) {
 }
 const linked = w => w.acts.map(id => D.byId.get(id)).filter(Boolean);
 /* Inside each work item an activity at p% has reached the first p% of its elements (by volume) along the building's
-   long side, so a part-done floor shows part of its elements done (as in the team 5D). */
+   long side, so a part-done floor shows part of its elements done (as in the team 5D). From the progress date on, an
+   element of a started item that is not built shows as under way (started). */
 function prepSweep() {
   const b = M.box, alongX = b.maxX - b.minX >= b.maxZ - b.minZ;
   for (const w of Object.values(WORK)) {
@@ -415,7 +416,12 @@ function prepSweep() {
     w.pos = new Map(w.els.map((n, j) => [n, j]));
   }
 }
-function elemStates(w, valueOf) {
+// The plan gives one % for a whole work item and does not say which of its elements are done, so from the progress date on, once an item has
+// started, all of it shows as under way until it is built: no column of a started floor looks missing (Nabhani, 24 Dec 2026, on the second
+// floor columns, as the team 5D's Site now: "Show all started columns"). The days before still fill in across the floor, as the slider
+// plays. A report issued with the old drawing keeps it: startedWhole in its release says it has this one
+const started = (w, t) => t >= D.dd && (!AWAY || !!REL?.startedWhole) && linked(w).some(a => valueAt(a, D.dd) > 0);
+function elemStates(w, valueOf, whole = false) { // whole: the item has started, so none of it is still to come
   const acts = linked(w); if (!acts.length) return null;
   const vals = acts.map(a => ({ a, p: clamp(valueOf(a), 0, 100) / 100 }));
   const def = vals.filter(v => DEFINING.includes(v.a.stage)), set = def.length ? def : vals;
@@ -425,14 +431,15 @@ function elemStates(w, valueOf) {
     if (set.every(v => reach(v.p) === 2)) return { s: 'built' };
     let cur = null;
     for (const v of vals) { const r = reach(v.p); if (r && (!cur || STAGE[v.a.stage].o > STAGE[cur.a.stage].o)) cur = { a: v.a }; }
-    return cur ? { s: 'prog', stage: cur.a.stage } : { s: 'none' };
+    return cur ? { s: 'prog', stage: cur.a.stage } : { s: whole ? 'prog' : 'none' };
   });
 }
-function statesBy(now, soon) { // per element: built, prog (under way), next (starts within the look-ahead), later; null when not shown. now: an activity's % done; soon: its % one look-ahead on (left out: nothing is "next")
+function statesBy(t, soon) { // on day t, from the programme, per element: built, prog (under way), next (starts by the day soon), later; null when not shown. Without soon, nothing is "next"
+  const now = a => valueAt(a, t), then = a => valueAt(a, soon);
   const out = new Array(M.els.length).fill(null);
   for (const w of Object.values(WORK)) {
     if (!w.els.length) continue;
-    const st = elemStates(w, now), nx = soon ? elemStates(w, soon) : null;
+    const st = elemStates(w, now, started(w, t)), nx = soon != null ? elemStates(w, then, started(w, soon)) : null;
     w.els.forEach((n, j) => {
       const s = st ? st[j].s : 'none';
       out[n] = s === 'built' ? 'built' : s === 'prog' ? 'prog' : nx && nx[j].s !== 'none' ? 'next' : 'later';
@@ -440,7 +447,7 @@ function statesBy(now, soon) { // per element: built, prog (under way), next (st
   }
   return out;
 }
-function statesAt(t) { return statesBy(a => valueAt(a, t), a => valueAt(a, t + AHEAD_WEEKS * 7 * DAY)); } // on day t, from the programme
+function statesAt(t) { return statesBy(t, t + AHEAD_WEEKS * 7 * DAY); }
 function freshAt(t) { // per element, 1 while it was not yet built one update earlier: what the model shows as new. At the progress date that is the last update's own progress; on any other day, the plan one look-ahead before it
   const at = t === D.dd && D.prev && D.prev.dd != null && D.prev.dd < D.dd ? a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd) : a => valueAt(a, t - NEXT_WEEKS * 7 * DAY);
   const out = new Uint8Array(M.els.length);
@@ -453,7 +460,7 @@ function freshAt(t) { // per element, 1 while it was not yet built one update ea
 }
 function elemWhen(n) { // the day an element starts and the day it is built, from the programme (searched day by day)
   const e = M.els[n], w = WORK[e.w], j = w.pos.get(n);
-  const at = t => { const s = elemStates(w, a => valueAt(a, t)); return s ? s[j].s : 'none'; };
+  const at = t => { const s = elemStates(w, a => valueAt(a, t), started(w, t)); return s ? s[j].s : 'none'; };
   const find = ok => { let lo = D.T0, hi = D.T1 + 60 * DAY; if (!ok(hi)) return null; while (hi - lo > DAY) { const mid = lo + Math.floor((hi - lo) / 2 / DAY) * DAY; if (ok(mid)) hi = mid; else lo = mid; } return hi; };
   return { start: find(t => at(t) !== 'none'), built: find(t => at(t) === 'built') };
 }
@@ -1883,9 +1890,9 @@ function projStory(n = 6, from = null) { // the structure at n moments from `fro
   const ts = [...new Set([...Array.from({ length: n - 1 }, (_, i) => find(base + (all - base) * (i + 1) / n)), D.dd])].sort((a, b) => a - b);
   const els = M.els.filter(e => !e.hide && e.ms && MSK[e.ms]?.model).map(e => e.n);
   const lastDay = g => Math.max(...g.acts.map(a => a.f)), groups = groupLines(acts), whole = (g, t) => g.acts.every(a => valueAt(a, t) >= 99.95);
-  let t0 = t00, was = statesBy(a => valueAt(a, t0));
+  let t0 = t00, was = statesBy(t0);
   return ts.map(t => {
-    const st = statesBy(a => valueAt(a, t)), mark = new Uint8Array(M.els.length);
+    const st = statesBy(t), mark = new Uint8Array(M.els.length);
     for (const k of els) if ((st[k] === 'built' || st[k] === 'prog') && was[k] !== 'built') mark[k] = 1;
     const done = groups.filter(g => whole(g, t) && !whole(g, t0)).sort((x, y) => lastDay(x) - lastDay(y)); // each part once: in the step where its last work finished
     const on = done.length ? [] : groups.filter(g => !whole(g, t) && g.acts.some(a => valueAt(a, t) > 0.5));
@@ -1896,7 +1903,7 @@ function reportShots(story, cover) { // the report's 3D pictures, all from the r
   if (!three || !three.ready || !D || !M) return null;
   const out = { hero: null, cover: null, story: [], next: null }, v = repCam();
   const take = ([W, H], list) => offscreen(W, H, (grab, mode) => { for (const [t, shot, put] of list) { S.t = t; S.focus = null; S.shot = shot; mode(false); put(grab(v.pos, v.target, 0.9)); } }, { ratio: 2, day: true });
-  const now = statesBy(a => valueAt(a, D.dd)), t0 = lookFrom(), t1 = t0 + REP_AHEAD * DAY, at0 = statesBy(a => valueAt(a, t0)), then = statesBy(a => valueAt(a, t1)), soon = new Uint8Array(M.els.length);
+  const now = statesBy(D.dd), t0 = lookFrom(), t1 = t0 + REP_AHEAD * DAY, at0 = statesBy(t0), then = statesBy(t1), soon = new Uint8Array(M.els.length);
   for (const e of M.els) if (!e.hide && e.ms && (then[e.n] === 'built' || then[e.n] === 'prog') && at0[e.n] !== 'built') soon[e.n] = 1; // the work planned in the report's three weeks
   take(REP_SHOT.big, [[D.dd, { states: now }, src => { out.hero = src; }], [t1, { states: then, mark: soon }, src => { out.next = src; }]]);
   if (cover) take(REP_SHOT.cover, [[D.dd, { states: now, plain: true }, src => { out.cover = src; }]]);
