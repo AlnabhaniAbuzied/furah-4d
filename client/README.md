@@ -105,8 +105,8 @@ is, so that the reports compare picture by picture.
   shade over the whole photo, darkest at the bottom and clear by the top third (`.pr-shade`; Nabhani, 24 Dec 2026: "it should be
   black shading, and it should start from the bottom to the top, black to white", with a PowerPoint example). The logo stands
   straight on the picture, black where it is light and white where it is dark (`inkPages`; same day: "instead of having a
-  background ... adaptive logo"). Workers stay in these photos and wear the ahb vest (same day: "Give it the vest from now do
-  not remove the workers"); a photo with a vest painted on is `edited`.
+  background ... adaptive logo"). The photos show no workers (his choice, same
+  day, after a try with painted vests); a photo with someone taken out is `edited`.
 - **What comes next**: every work the plan has in the three weeks from the day the report was issued (a draft: from today; never before the
   day after the progress date), under the week it is due, with what is still to do on it; work the
   plan finishes before that day is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
