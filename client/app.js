@@ -1915,7 +1915,9 @@ function reportShots(story, cover) { // the report's 3D pictures, all from the r
   for (const e of M.els) if (!e.hide && e.ms && (then[e.n] === 'built' || then[e.n] === 'prog') && at0[e.n] !== 'built') soon[e.n] = 1; // the work planned in the report's three weeks
   take(REP_SHOT.big, [[D.dd, { states: now }, src => { out.hero = src; }], [t1, { states: then, mark: soon }, src => { out.next = src; }]]);
   if (cover) take(REP_SHOT.cover, [[D.dd, { states: now, plain: true }, src => { out.cover = src; }]]);
-  if (story.length) take(REP_SHOT.step, story.map(s => [s.t, { states: s.st, mark: s.mark }, src => out.story.push(src)]));
+  const moment = s => [s.t, { states: s.st, mark: s.mark }, src => out.story.push(src)], large = story.length === 3 ? 1 : 0; // of three moments the last is shown large
+  if (story.length) take(REP_SHOT.step, story.slice(0, story.length - large).map(moment));
+  if (large) take(REP_SHOT.big, story.slice(-1).map(moment));
   return out;
 }
 function reportPhotos() { // the report's site photos, the oldest first: all of them, or 24 spread over the work; the newest goes on the cover (unless the release names one)
@@ -1964,9 +1966,14 @@ function curveSvg(me) { // the whole structure, day by day: as built to the prog
   for (const v of [0, 25, 50, 75, 100]) out.push(`<line x1="${l}" x2="${l + w}" y1="${Y(v)}" y2="${Y(v)}" class="g${v ? '' : ' z'}"/><text x="${l - 10}" y="${Y(v) + 4}" class="ya">${v}%</text>`);
   for (let d = t0; d < t1; d = monthStart(d, 1)) out.push(`<line x1="${X(d)}" x2="${X(d)}" y1="${t + h}" y2="${t + h + 6}" class="g"/><text x="${X(d) + 4}" y="${t + h + 22}" class="xa">${tx(monthName(d, d === t0))}</text>`);
   const xd = X(D.dd), xb = D.bl != null ? X(D.bl + DAY) : null;
-  // the milestones' finish days on the line, numbered as on the page; a mark too near the one before is lifted over it
+  // the milestones' finish days on the line, numbered as on the page; a mark stands clear of the planned line too, and one too near
+  // another is lifted just clear of it, so none reaches the page's heading. Report 1 keeps the marks it was approved with (an issued report does not change)
   let last = -1e9, lift = 0;
-  const marks = MS.filter(q => q.model || q.k === 'H').map(x => { const d = x.f + DAY, cx = X(d), cy = Y(val(d)); lift = cx - last < 26 ? lift + 28 : 0; last = cx; return { x, cx, cy, y: cy - 22 - lift }; });
+  const marks = MS.filter(q => q.model || q.k === 'H').map(x => { const d = x.f + DAY, cx = X(d), cy = Y(val(d)); lift = cx - last < 26 ? lift + 28 : 0; last = cx; return { x, d, cx, cy, y: cy - 22 - lift }; });
+  if (REL?.no !== 1) [...marks].sort((p, q) => p.cx - q.cx).forEach((m, i, all) => {
+    m.y = Math.min(m.cy, PL?.plan && m.d <= D.dd ? Y(lerp(PL.plan, m.d)) : m.cy) - 22;
+    for (const q of all.slice(0, i)) if (m.cx - q.cx < 26) m.y = Math.min(m.y, q.y - Math.sqrt(26 * 26 - (m.cx - q.cx) ** 2));
+  });
   // a label that a mark would cover: the progress date's goes to the left of its line, and a text on the left moves clear of the marks there
   const under = (x0, x1, y0, y1) => marks.filter(m => m.cx + 11 > x0 && m.cx - 11 < x1 && m.y + 11 > y0 && m.y - 11 < y1);
   const leftOf = (x, wide, y0, y1) => { for (let q; (q = under(x - wide, x, y0, y1)).length;) x = Math.min(...q.map(m => m.cx)) - 17; return x; };
@@ -1985,10 +1992,11 @@ function curveSvg(me) { // the whole structure, day by day: as built to the prog
     const done = x.f < D.dd, cls = `mk${done ? ' done' : ''}${x === me ? ' me' : ''}`;
     out.push(`<line x1="${cx}" x2="${cx}" y1="${cy}" y2="${y + 11}" class="ld"/><g class="${cls}"><circle cx="${cx}" cy="${y}" r="11"/>${x.n ? `<text x="${cx}" y="${y + 4.5}">${x.n}</text>` : `<path d="M${cx - 4} ${y - 6}h1.4v12H${cx - 4}zM${cx - 2} ${y - 5.5}h7l-1.8 2.6L${cx + 5} ${y - 0.4}H${cx - 2}z"/>`}</g>`);
   }
+  const fit = REL?.no !== 1 && !AR() ? ' one' : ''; // English is the wider: its keys sit a little closer, each on one line, clear of the page's foot (not in Report 1, which is issued)
   const keyRow = MS.filter(q => q.model || q.k === 'H').map(x => `<span class="${x === me ? 'me' : ''}"><i class="pr-num${x.f < D.dd ? ' done' : ''}">${x.n || ICON.flag}</i>${esc(msShort(x))} · ${esc(tie(fmtD(x.f, true)))}</span>`).join('');
   return `<figure class="pr-curve" dir="ltr"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(L('Progress over time', 'الإنجاز عبر الزمن'))}">${out.join('')}</svg></figure>
-    <div class="pr-ckey"><span><i class="ab"></i>${esc(PL ? L('Actual, from the progress reports', 'الفعلي من تقارير الإنجاز') : L('As built', 'كما نُفّذ'))}</span>${PL?.plan ? `<span><i class="pl"></i>${esc(L('Planned, from the progress reports', 'المخطط من تقارير الإنجاز'))}</span>` : ''}<span><i class="fc"></i>${esc(PL ? L('As now planned from here', 'حسب الخطة الحالية من هنا') : L('As planned from here', 'حسب الخطة من هنا'))}</span>${PL ? `<span><i class="ab0"></i>${esc(L('Before the first report', 'قبل أول تقرير'))}</span>` : ''}${xb != null ? `<span><i class="bl"></i>${esc(L(`Finish first planned ${fmtD(D.bl, true)}`, `النهاية حسب الخطة الأولى ${fmtD(D.bl, true)}`))}</span>` : ''}</div>
-    <div class="pr-ckey pr-mkey">${keyRow}</div>`;
+    <div class="pr-ckey${fit}"><span><i class="ab"></i>${esc(PL ? L('Actual, from the progress reports', 'الفعلي من تقارير الإنجاز') : L('As built', 'كما نُفّذ'))}</span>${PL?.plan ? `<span><i class="pl"></i>${esc(L('Planned, from the progress reports', 'المخطط من تقارير الإنجاز'))}</span>` : ''}<span><i class="fc"></i>${esc(PL ? L('As now planned from here', 'حسب الخطة الحالية من هنا') : L('As planned from here', 'حسب الخطة من هنا'))}</span>${PL ? `<span><i class="ab0"></i>${esc(L('Before the first report', 'قبل أول تقرير'))}</span>` : ''}${xb != null ? `<span><i class="bl"></i>${esc(L(`Finish first planned ${fmtD(D.bl, true)}`, `النهاية حسب الخطة الأولى ${fmtD(D.bl, true)}`))}</span>` : ''}</div>
+    <div class="pr-ckey pr-mkey${fit}">${keyRow}</div>`;
 }
 function ganttHtml(me) { // the seven milestones on one time line: the bar from start to finish, its done part in olive; the progress date and the finish first planned across
   const t0 = monthStart(D.start), t1 = monthStart(Math.max(D.finish, D.bl ?? 0) + DAY, 1), P = d => `${(100 * (d - t0) / (t1 - t0)).toFixed(2)}%`;
@@ -2082,7 +2090,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     };
     add(page('pr-story', L('How it was built', 'كيف نُفّذت'), from == null ? L(`The whole structure, in the 3D at ${story.length} moments from the start to ${fmtD(D.dd, true)}`, `الهيكل كاملًا في النموذج ثلاثي الأبعاد على ${story.length} لقطات من البداية حتى ${fmtD(D.dd, true)}`)
       : L(`The structure, in the 3D at ${story.length} moments from ${fmtD(from, true)} to ${fmtD(D.dd, true)}`, `الهيكل في النموذج ثلاثي الأبعاد على ${story.length} لقطات من ${fmtD(from, true)} حتى ${fmtD(D.dd, true)}`),
-      `<div class="pr-grid six">${story.map((s, i) => `<figure class="pr-step"><div class="pr-shot"><img src="${shots.story[i]}" alt=""><span class="pr-stag"><b>${i + 1}</b>${esc(tie(fmtD(s.t, true)))}${s.t === D.dd ? esc(L(' · progress date', ' · تاريخ الإنجاز')) : ''}</span></div><figcaption>${words(s)}</figcaption></figure>`).join('')}</div>
+      `<div class="pr-grid ${story.length === 3 ? 'three' : 'six'}">${story.map((s, i) => `<figure class="pr-step"><div class="pr-shot"><img src="${shots.story[i]}" alt=""><span class="pr-stag"><b>${i + 1}</b>${esc(tie(fmtD(s.t, true)))}${s.t === D.dd ? esc(L(' · progress date', ' · تاريخ الإنجاز')) : ''}</span></div><figcaption>${words(s)}</figcaption></figure>`).join('')}</div>
       ${key(L('New in this step', 'جديد في هذه الخطوة'), L('Built before', 'منفذ قبلها'))}`), L('How it was built', 'كيف نُفّذت'));
   }
 
