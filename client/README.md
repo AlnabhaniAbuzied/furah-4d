@@ -24,7 +24,7 @@ open large it closes the picture or the report. Every place shows the latest upd
   figure, the seven stages in one line (a tap opens that milestone in Site), what was finished, the next 3 weeks, the
   newest photo (before any photo: a still of the 3D) and the ways on. The foot says once how the % is counted.
 - **The look-ahead** (Today's "Next 3 weeks", Site's "Coming in the next 3 weeks" and the report's What comes next) is
-  the three weeks from today (Riyadh day), never before the day after the progress date; a report, the newest one too,
+  the three weeks from today (Riyadh day), never before the day after the progress date; an issued report
   counts from the day it was issued (`AHEAD_WEEKS`, `lookFrom()` in `app.js`). It is fixed at three weeks (Nabhani, 16 Dec 2026), apart
   from the time between updates (`weeks` of a release, `--weeks`), which only words "new in the N weeks before".
 - **Site**: the 3D in three states only: built (grey), new (yellow: built since the last update, or under way; on
@@ -36,7 +36,8 @@ open large it closes the picture or the report. Every place shows the latest upd
 - **Your villa** (only with the private design files, below): the pictures large, in groups (outside, then each floor
   with the rooms its pictures show, from `rooms.json`), in rows of one height; after the first group the Final look
   with its slider and its floors. The one 3D window moves here while this place is open, and back to Site after.
-- **Reports**: the report (Report N, below), every report to open or print, and the link to share.
+- **Reports**: the reports issued to the client, each to open or print from its own line. The draft of the next one is
+  not there (below).
 The printed A4 report is as before (its first page keeps the figures that Today replaced on screen). Printed from a
 place, its still of the model is taken from the reports' one fixed view (`REP_CAM` in `app.js`, below).
 
@@ -46,8 +47,20 @@ will change the name to Report 1, and then we can add more reports as in reports
 milestone report per finished milestone). Each later report starts where the one before it ended ("Report 2 is going
 to start right from what report 1 showed", 16 Dec): its cover, how it was built, its works and its photos tell the
 time after the report before it (`prevRep()`, `repFrom()` in `app.js`), while where the whole structure stands, the
-overall figures, the curve and the programme stay for the whole project. Report N is release N: while it is open it follows each planner update
-(`release.py --follow`); the next report starts only when Nabhani says so (`--follow --new-report`). The house style
+overall figures, the curve and the programme stay for the whole project.
+
+**A report is issued only when Nabhani says so, and does not change after that.** Until then it is a draft
+(Nabhani, 24 Dec 2026: "The next report is Report 2. The only report that was published is report 1 ... Report 2 will take
+over from where Report 1 stopped"; 21 Dec: "keep everything live with the site and the plan. But the report: once we
+issue and approve a report, we fix it with no change, and we move to the report after"). So there are two things in a
+planner update: the website, which is live and always shows the newest figures, and the draft of the next report, which
+runs from where the last issued one stopped to the newest update. `release.py --follow` writes both; nothing it does
+starts or issues a report. The client never sees the draft: Reports lists the issued ones only. The private preview lists
+it, marked Draft (`"showDraft": true` at the top of its own copy of `data/releases.json`). `release.py --issue` issues it.
+A work that the last report already showed as done is not told again: the draft's works, its moments and its yellow start
+from that report's own progress.
+
+The house style
 is that of the company's own reports: the title and a grey line under it top left, the logo top right, a small
 footer with the page number, tables with a warm grey head. "Report N" in Reports opens it as wide pages (1280 x 720
 px, 16:9), one under the other on screen and one to a sheet in "Save as PDF or print". It is made in the page from what
@@ -64,7 +77,8 @@ is, so that the reports compare picture by picture.
   below), the key dates (start, finish as first planned, handover as now expected, progress date, days passed) and
   the contents.
 - **The work so far**: where the whole structure stands, each milestone with its state, the % done, the parts
-  finished and the concrete pours; the 3D at the progress date, the work new since the last update in yellow.
+  finished and the concrete pours; the 3D at the progress date, the work new since the last update (a later report: since
+  the report before it) in yellow.
 - **How it was built**: the whole structure at six moments spread over the work done (a sixth, a third ... and the
   progress date), the new work of each in yellow, each part named once, in the step its last work finished.
 - **Works so far** (a later report: **Works since Report N**): a row per part finished or under way in the report's
@@ -72,7 +86,8 @@ is, so that the reports compare picture by picture.
   works (formwork, steel fixing, concrete...), its finish date and its status, up to 14 rows to a page.
 - **Overall progress**: the whole structure: the figure (the planner's `progress` when the release gives it, beside
   the planned figure and how far ahead or behind; else the page's own), the time passed, the seven milestones, what
-  was finished since the last update, and the team's `remarks`.
+  was finished since the last update (a later report: since the report before it, and of a part that is still in
+  progress, which of its stages), and the team's `remarks`.
 - **Progress over time**: the curve as built up to the progress date, then as planned up to handover, with the
   milestones on it. With the planner's figure: the progress reports' figures (actual, and planned where given) up to the
   progress date, dotted before the first report, then the plan's own course from that figure to the finish. **Milestones programme**: the seven milestones as bars over the months, the progress date and the
@@ -80,7 +95,7 @@ is, so that the reports compare picture by picture.
 - **Site photos**: first a black page with all of the photos from the start at a glance (date, caption and the page
   each is on), then a photo to a page (24 at most, spread over the work), each with its milestone, date and caption,
   and "Edited for presentation" where the photo list says `edited`.
-- **What comes next**: every work the plan has in the three weeks from the day the report was issued (never before the
+- **What comes next**: every work the plan has in the three weeks from the day the report was issued (a draft: from today; never before the
   day after the progress date), under the week it is due, with what is still to do on it; work the
   plan finishes before that day is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
   Then **In three weeks**: the 3D as planned at their end (their work in yellow), the works, concrete pours and
@@ -94,7 +109,7 @@ The release's own facts for its report (`release.py` options, in its entry in `d
 planner's overall figures in %: `--weekly <file>`, the weekly progress report's data file of the same date, format
 `ahb-weekly-report-1`, or `--actual` and `--planned`; `--dashboard` takes them from the planner's plan dashboard),
 `remarks` and `remarksAr` (`--remark`, `--remark-ar`: up to five sentences, written for the client) and `cover`
-(`--cover`: a photo's file name). `closed` marks a report closed by `--new-report`. At the top of
+(`--cover`: a photo's file name). At the top of
 `data/releases.json`, `"project": "<file>"` names a private file with the parties (`{ "owner": "", "ownerAr": "",
 "pm": "", "pmAr": "" }`; `designer` and `contractor` default to ahb): it holds names, so it stays out of this
 repository (`client/.gitignore`) and is published only behind the client code.
@@ -115,33 +130,36 @@ decimal as the weekly reports do, and "since the last update" compares it with t
 one had none). The slider shows a figure at the progress date only. The milestones keep their own share done. Every
 `--weekly` file also goes in `"planner"` at the top of `data/releases.json` (date, actual, planned, report number), the
 points of the report's curve; give the earlier weekly reports once to fill it. A release made after one with the
-planner's figure must have it too (`release.py` stops otherwise). Without it (update 1) the page counts its own figure.
+planner's figure must have it too (`release.py` stops otherwise). Without it the page counts its own figure.
 
 ## Client updates (releases)
-The client sees a new update only when one is released, after Nabhani's OK: each planner update rewrites the report
-open now, and a new report (Report 2, 3 ...) starts only when he says so (16 Dec 2026), while the team 5D updates
+The client sees a new update only when one is released, after Nabhani's OK, while the team 5D updates
 `programme.json` every week. A release is a snapshot in `data/`:
-- `data/releases.json`: every release (`no`, `file`, `dataDate`, `date`, `next`, `weeks`: the time between updates,
-  not the look-ahead). The page shows the latest;
-  "Reports" lists every report: each opens or prints from its own line, over the live page, which stays on the latest
+- `data/releases.json`: the issued reports, one release each (`no`, `file`, `dataDate`, `date`, `next`, `weeks`: the time
+  between updates, not the look-ahead; `closed`: issued), then the draft of the next report (`draft`), which holds the
+  newest planner update. The page shows the latest release; an update has no number, it is named by its progress date.
+  "Reports" lists the issued ones: each opens or prints from its own line, over the live page, which stays on the latest
   (an old link's `#r=N` shows the latest).
   An entry may also carry `headline` and `headlineAr`: Today's sentence for that update, in place of the page's own.
-  An entry may carry its report's own facts: `progress`, `remarks`, `remarksAr`, `cover`, and `closed` (above).
-  `photos` lists the site photos its report shows, by their files (`release.py` sets it: the ones no report before it has).
-  **A report does not change once it is issued** (Nabhani, 21 Dec 2026), the newest one too: its three weeks count from
-  its `date`, and a photo added later, whatever day it was taken on, shows on the page at once and in the next report.
-  When photos are added to a report that is not issued yet, add their files to its `photos`, here and in its own file.
+  An entry may carry its report's own facts: `progress`, `remarks`, `remarksAr`, `cover` (above).
+  **A report does not change once it is issued** (Nabhani, 21 Dec 2026): its three weeks count from its `date`, and its
+  `photos` lists the site photos it was issued with (`--issue` sets both). A photo added later, whatever day it was taken
+  on, shows on the page at once and in the draft, which has no list: it shows every photo no issued report has.
   `startedWhole` (`release.py` sets it, since 24 Dec 2026): its 3D shows the whole of a started work item, as the page
   does; a report issued without it keeps the drawing it was issued with.
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and
   `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
-  weight `w` (its share of the plan in points out of 100; no money in the client's files), plus `prev`: the progress of the release before it (for "Finished since" and "Since the last update").
+  weight `w` (its share of the plan in points out of 100; no money in the client's files), plus `prev`: the progress of the update before it (for "Finished since" and "Since the last update"), `since` in a
+  later report: the progress of the report before it, and `planner` in an issued report: its own copy of the planner's
+  figures, so a change of theirs later on does not reach it. A work already done in the release before keeps the day it
+  was done there, whatever later finish the planner's file still has on it (`keep_done`).
 - `data/model.json`: the releases' copy of `../model.json`, cut down to what the page reads (no project number, file names, family names or BOQ codes).
 
 Make one from the repo root with `python3 -I client/tools/release.py --weeks 2` (or `--weeks 4`): it takes the team's
 current `programme.json`, refuses a release with no new progress, and copies the model when it changed. `--replace`
-redoes the latest release before it is published. Publishing is a merge to main, after Nabhani's OK each time.
+redoes the latest release before it is published. The client website's updates are made with `--follow` (the draft of the
+next report, rewritten) and its reports with `--issue`. Publishing is a merge to main, after Nabhani's OK each time.
 With no `data/releases.json` the page falls back to the team's files below.
 
 ## What it reads
@@ -223,7 +241,7 @@ The approved renders (outside and inside) come from a private list, `renders.jso
 pictures at `data/renders/<f>.jpg`, about 2000 px, and `<f>-s.jpg`, about 720 px; `w` and `h` give each picture its
 shape before it loads), named by `data/releases.json` as `"renders": "<file>"`; private like the design. They give:
 - an intro on entry: the first visit after each update (and `#intro=1`), about 8 s: the villa outside with the name and
-  the update, a few rooms, the progress figure over the villa at dusk; Skip or Esc ends it, and Today follows.
+  the progress date, a few rooms, the progress figure over the villa at dusk; Skip or Esc ends it, and Today follows.
   Reduced motion keeps the pictures still.
 - Your villa: the opening picture, then the pictures in their groups; each opens full screen, marked "From the
   design, not a photo". A floor's pictures also show on the 3D when that floor is opened.

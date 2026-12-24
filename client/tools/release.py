@@ -4,10 +4,11 @@
 The client page shows the latest release in client/data/, so the team 5D can update
 programme.json every week while the client sees a new update only when one is
 released, after Nabhani's OK. Each release is one report, numbered: Report 1, 2, 3 ...
-(16 Dec 2026), and each report covers the whole work from the start of the project to
-its own progress date. Each release keeps the progress of the release before it, for
-"Finished since" and "Since the last update", and every release stays on the page as a
-report the client can open and print.
+(16 Dec 2026). Report 1 covers the work from the start of the project to its own progress
+date, each later report the work since the report before it. A release keeps the progress of
+the update before it (`prev`), for "Finished since" and "Since the last update" on the page.
+A report is issued when Nabhani says so: it is then on the page for the client to open and
+print, and does not change. Until then the last release is the draft of the next report.
 
 Run from the repo root:
   python3 -I client/tools/release.py --weeks 2
@@ -29,13 +30,16 @@ finish]}}, where the programme has none.
 Following the planner (Nabhani, 15 Dec 2026: each planner update is prepared the same day and goes live on the client
 website after his tap):
   python3 -I client/tools/release.py --weeks 1 --follow --dashboard furah-dashboard.json --targets baseline.json
-rewrites the latest release (the report open now) with the new progress, against the same comparison, so the client
-sees the newest figures without a new report each week. A new report starts only when Nabhani says so (16 Dec 2026:
-"Report 1, and then we can add more reports as in reports 2, 3, 4"):
-  python3 -I client/tools/release.py --weeks 1 --follow --new-report --dashboard furah-dashboard.json --targets baseline.json
-closes the open report as it stands (its key `closed`) and starts the next one with this update, compared with it. A
-milestone that finishes no longer closes a report by itself: the tool only says so, as a point where a new report
-could start.
+rewrites the draft of the next report (its key `draft`) with the new progress, or starts it when the last report is
+issued. The page is live with the draft's figures, compared with the planner update before (`prev`), but does not list
+it in Reports. The draft tells the work since the last issued report (`since`: that report's progress, when it is not
+the update before), however many planner updates that takes. A planner update never issues a report by itself (24 Dec
+2026: "The next report is Report 2. The only report that was published is report 1 ... Report 2 will take over from
+where Report 1 stopped"). When Nabhani says so, and only then:
+  python3 -I client/tools/release.py --issue [--date 2026-12-31]
+issues the draft as it stands: listed in Reports from then on, with its day, the site photos no report before it has and
+the planner's figures so far, and it does not change any more. The next planner update starts the draft of the one after.
+A milestone that finishes is only said, as a point where he could issue the report.
 
 Only what the client page needs goes in: the data date, the original finish date,
 and per activity its id, name, dates, % done and weight. No money: the weight `w` is
@@ -72,6 +76,25 @@ def ms_of(aid):
         return '1'
     m = re.match(r'FUR\.M\.C\.SP\.(GF|1ST|2ND|RF)\.', aid)
     return {'GF': '2', '1ST': '3', '2ND': '4', 'RF': '5'}[m.group(1)] if m else None
+
+
+def keep_done(acts, was):
+    """A work already done in the release before keeps the day it was done there. The planner's file can keep a later
+    finish on a work reported done (the ground floor beams' formwork removal: 100% at 10 Dec, finish 26 Dec), and the
+    page, which places a finished work before the progress date, moved it on with every update."""
+    if not was:
+        return
+    old, day = {r['id']: r for r in was['activities']}, dt.timedelta(days=1)
+    dd = dt.date.fromisoformat(was['meta']['dataDateISO'][:10])
+    for x in acts:
+        o = old.get(x['id'])
+        if not o or min(float(x.get('act') or 0), float(o.get('act') or 0)) < 100 or not (x.get('finish') and o.get('finish')):
+            continue
+        plan = x['finish']
+        if dt.date.fromisoformat(plan) >= dd or plan == o.get('pFinish'):  # any other date is the planner's own correction: taken
+            f = max(min(dt.date.fromisoformat(o['finish']), dd - day), dt.date.fromisoformat(x.get('start') or o['finish'])).isoformat()
+            if f != plan:
+                x['finish'], x['pFinish'] = f, plan  # pFinish: the finish in the planner's file, to know it again next time
 
 
 def closed_ms(acts, prev, dd):
@@ -162,7 +185,7 @@ def client_model(path):
 
 
 def report_photos(path, before):
-    """The photos a report shows, by their files, the oldest first: the ones on the site when it is made that no report before it
+    """The photos a report shows, by their files, the oldest first: the ones on the site when it is issued that no report before it
     has. A photo added after a report is issued goes to the next one, whatever day it was taken on (Nabhani, 21 Dec 2026)."""
     if not os.path.exists(path):
         return None
@@ -172,6 +195,43 @@ def report_photos(path, before):
     # a report without its list has the photos up to the day after its own (repCut in client/app.js)
     cut = max([(dt.date.fromisoformat(max(r['date'], r['dataDate'])) + dt.timedelta(days=1)).isoformat() for r in before if 'photos' not in r], default='')
     return [p['file'] for p in sorted(photos, key=lambda p: p['date']) if p['file'] not in had and p['date'][:10] > cut]
+
+
+def progress_of(out, rel):
+    """How far each activity was at a release, as a comparison for a later one: {meta: {dataDateISO}, activities: [{id, act}]}."""
+    with open(os.path.join(out, rel['file']), encoding='utf-8') as f:
+        doc = json.load(f)
+    return {'meta': {'dataDateISO': rel['dataDate']}, 'activities': [{'id': r['id'], 'act': r['act']} for r in doc['activities']]}
+
+
+def issue(out, date):
+    """Issue the draft as it stands (only when Nabhani says so): from now on it is one of the client's reports and does not change."""
+    idx_path = os.path.join(out, 'releases.json')
+    with open(idx_path, encoding='utf-8') as f:
+        idx = json.load(f)
+    rels = idx.get('releases', [])
+    if not rels or not rels[-1].get('draft'):
+        sys.exit(f"There is no draft to issue: Report {rels[-1]['no']} is issued already." if rels else 'There is no release yet.')
+    rel = {k: v for k, v in rels[-1].items() if k != 'draft'}
+    if date.isoformat() < rel['dataDate']:
+        sys.exit(f"The day it is issued ({date.isoformat()}) is before its progress date ({rel['dataDate']}).")
+    rel['date'], rel['closed'] = date.isoformat(), True
+    photos = report_photos(os.path.join(out, '..', 'photos.json'), rels[:-1])
+    if photos is not None:
+        rel['photos'] = photos
+    path = os.path.join(out, rel['file'])
+    with open(path, encoding='utf-8') as f:
+        doc = json.load(f)
+    doc['release'] = rel
+    doc['planner'] = [q for q in idx.get('planner', []) if q['date'] <= rel['dataDate']]  # its curve keeps the planner's figures as they are now
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
+    rels[-1] = rel
+    with open(idx_path, 'w', encoding='utf-8') as f:
+        json.dump(idx, f, ensure_ascii=False, indent=1)
+    since = f"since Report {rels[-2]['no']} ({rels[-2]['dataDate']})" if len(rels) > 1 else 'from the start'
+    print(f"Report {rel['no']} issued on {rel['date']}: the work {since} to {rel['dataDate']}, {len(photos or [])} site photos. It does not change "
+          f"from now on; the next planner update starts the draft of Report {rel['no'] + 1}.")
 
 
 def read_weekly(path):
@@ -200,9 +260,8 @@ def read_weekly(path):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--weeks', type=int, choices=[1, 2, 3, 4], required=True,
-                    help='weeks to the next client update; also the look-ahead the page shows')
-    ap.add_argument('--date', help='release date (YYYY-MM-DD), default today in Riyadh')
+    ap.add_argument('--weeks', type=int, choices=[1, 2, 3, 4], help='weeks to the next client update (needed for every release; not with --issue)')
+    ap.add_argument('--date', help='release date (YYYY-MM-DD), default today in Riyadh; with --issue, the day the report is issued')
     ap.add_argument('--programme', default='programme.json')
     ap.add_argument('--prev', default='programme-prev.json',
                     help='first release only: the progress the first update is compared with')
@@ -214,10 +273,9 @@ def main():
     ap.add_argument('--out', default='client/data')
     ap.add_argument('--replace', action='store_true', help='rewrite the latest release instead of adding one')
     ap.add_argument('--follow', action='store_true',
-                    help="follow the planner's updates (15 Dec 2026): rewrite the latest release (the report open now) with the new progress")
-    ap.add_argument('--new-report', action='store_true',
-                    help='with --follow: close the open report as it stands and start the next one (Report 2, 3 ...) with this update, '
-                         'only when Nabhani says so (16 Dec 2026)')
+                    help="follow the planner's updates (15 Dec 2026): rewrite the draft of the next report with the new progress, or start it")
+    ap.add_argument('--issue', action='store_true',
+                    help='issue the draft as it stands, only when Nabhani says so (24 Dec 2026): Reports lists it, and it does not change any more')
     ap.add_argument('--headline', help="Today's sentence for this update, in place of the one the page writes from the plan")
     ap.add_argument('--headline-ar', help='the same sentence in Arabic (needs --headline)')
     # the report (Report 1, 2, 3 ...): what it tells beside what the page works out itself
@@ -230,12 +288,19 @@ def main():
     ap.add_argument('--remark-ar', action='append', default=[], help='the same remarks in Arabic, in the same order')
     ap.add_argument('--cover', help="the site photo for the report's cover, by its file name in photos.json (default: the newest)")
     a = ap.parse_args()
+    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date()
+    date = dt.date.fromisoformat(a.date) if a.date else today
+    if a.issue:
+        if a.follow or a.replace or a.dashboard or a.weekly:
+            sys.exit('--issue takes the draft as it stands: give it alone, with --date and --out at most.')
+        issue(a.out, date)
+        return
+    if a.weeks is None:
+        sys.exit('--weeks is needed: the weeks to the next client update.')
     if a.headline_ar and not a.headline:
         sys.exit('--headline-ar needs --headline: the English sentence is the one the page falls back to.')
     if a.follow and a.replace:
         sys.exit('--follow decides by itself whether the latest release is rewritten: leave out --replace.')
-    if a.new_report and not a.follow:
-        sys.exit('--new-report goes with --follow: without it every run already starts a new release.')
     if a.planned is not None and a.actual is None:
         sys.exit('--planned needs --actual: the report compares the two.')
     for v in (a.actual, a.planned):
@@ -269,8 +334,6 @@ def main():
                 a.actual, a.planned = float(ov['act']), None if ov.get('plan') is None else float(ov['plan'])
             else:
                 sys.exit('The dashboard gives no overall figure at its data date: give it with --actual and --planned.')
-    today = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date()
-    date = dt.date.fromisoformat(a.date) if a.date else today
 
     os.makedirs(a.out, exist_ok=True)
     idx_path = os.path.join(a.out, 'releases.json')
@@ -279,19 +342,20 @@ def main():
         with open(idx_path, encoding='utf-8') as f:
             idx = json.load(f)
         rels = idx.get('releases', [])
-    base, kept, shut = None, {}, None  # --follow: the comparison an open release keeps when it is rewritten, and its cover; --new-report: the report it closes
-    if a.new_report and rels and not rels[-1].get('closed'):
-        if dt.date.fromisoformat(rels[-1]['dataDate']) >= dd:
-            sys.exit(f"Release {rels[-1]['no']} already has the progress of {rels[-1]['dataDate']}: a new report needs a newer planner update.")
-        shut = rels[-1] = {**rels[-1], 'closed': True}  # written below, with the new release
-    elif a.follow and rels and not rels[-1].get('closed'):
+    base, kept = None, {}  # --follow: the update before this one, which the draft it rewrites holds, and the draft's cover
+    was = None  # --follow: the release before, with its days
+    if a.follow and rels:
+        with open(os.path.join(a.out, rels[-1]['file']), encoding='utf-8') as f:
+            was = json.load(f)
+    if a.follow and rels and rels[-1].get('draft'):
         top = rels[-1]
         if dt.date.fromisoformat(top['dataDate']) >= dd:
             sys.exit(f"Release {top['no']} already has the progress of {top['dataDate']}: nothing new to release.")
-        with open(os.path.join(a.out, top['file']), encoding='utf-8') as f:
-            base = json.load(f).get('prev')
+        base = progress_of(a.out, top)
         kept = {k: top[k] for k in ('cover',) if top.get(k)}
         rels = rels[:-1]
+    elif not a.follow and not a.replace and rels and rels[-1].get('draft'):
+        sys.exit(f"Release {rels[-1]['no']} is the draft of the next report: --follow rewrites it, --issue issues it.")
     if a.replace and rels:
         rels = rels[:-1]
     last = rels[-1] if rels else None
@@ -312,14 +376,13 @@ def main():
     if last and dt.date.fromisoformat(last['dataDate']) >= dd:
         sys.exit(f"Release {last['no']} already has the progress of {last['dataDate']}: nothing new to release (use --replace to redo it).")
 
-    # the progress this release is compared with: the release before it, or for the first one the team's previous programme;
-    # an open release that --follow rewrites keeps its own
+    # the progress this release is compared with: the update before it (the draft it rewrites, else the release before), or for
+    # the first one the team's previous programme. The draft's report is compared with the report before it (since)
+    since = progress_of(a.out, last) if last else None
     if base:
         prev = base
     elif last:
-        with open(os.path.join(a.out, last['file']), encoding='utf-8') as f:
-            L = json.load(f)
-        prev = {'meta': {'dataDateISO': last['dataDate']}, 'activities': [{'id': r['id'], 'act': r['act']} for r in L['activities']]}
+        prev = since
     else:
         with open(a.prev, encoding='utf-8') as f:
             Q = json.load(f)
@@ -339,6 +402,7 @@ def main():
         if not x.get('tStart') and not x.get('tFinish') and r['id'] in targets:
             x['tStart'], x['tFinish'] = (iso_day(v) for v in targets[r['id']])
         acts.append({k: v for k, v in x.items() if v not in (None, '')} | {'w': round(100 * float(r.get('cost') or 0) / total, 5)})
+    keep_done(acts, was)
     meta = {k: P['meta'][k] for k in KEEP_META if P['meta'].get(k)}
     meta['dataDateISO'] = dd.isoformat()
     if a.dashboard:
@@ -362,23 +426,19 @@ def main():
         rel['cover'] = a.cover.strip()
     elif kept.get('cover'):
         rel['cover'] = kept['cover']
-    photos = report_photos(os.path.join(a.out, '..', 'photos.json'), rels)
+    photos = None if a.follow else report_photos(os.path.join(a.out, '..', 'photos.json'), rels)
     if photos is not None:
-        rel['photos'] = photos
+        rel['photos'] = photos  # a draft shows every photo no report before it has: its own list is made when it is issued
+    if a.follow:
+        rel['draft'] = True
     rel['startedWhole'] = True  # its 3D shows a started work item whole (started in client/app.js, 24 Dec 2026)
-    finished = closed_ms(acts, prev, dd) if a.follow else []  # said only: a new report starts when Nabhani says so (16 Dec 2026)
-    if shut:  # the report closed as it stands: its own file says so too
-        sp = os.path.join(a.out, shut['file'])
-        with open(sp, encoding='utf-8') as f:
-            sdoc = json.load(f)
-        sdoc['release'] = {**sdoc['release'], 'closed': True}
-        with open(sp, 'w', encoding='utf-8') as f:
-            json.dump(sdoc, f, ensure_ascii=False, separators=(',', ':'))
+    finished = closed_ms(acts, prev, dd) if a.follow else []  # said only: a report is issued when Nabhani says so (16 Dec 2026)
     doc = {'release': rel, 'meta': meta, 'activities': acts, 'prev': prev}
+    if a.follow and since and since['meta']['dataDateISO'] != prev['meta']['dataDateISO']:
+        doc['since'] = since
     with open(os.path.join(a.out, rel['file']), 'w', encoding='utf-8') as f:
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
     rels.append(rel)
-    made = [rel]
 
     mdst = os.path.join(a.out, 'model.json')
     body = client_model(a.model)
@@ -392,15 +452,13 @@ def main():
         print(f'model.json written to {mdst} ({len(body):,} bytes)')
     with open(idx_path, 'w', encoding='utf-8') as f:
         json.dump({**idx, 'releases': rels, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)  # other keys (finalLook) stay
-    if shut:
-        print(f"Report {shut['no']} closed as it stands (progress at {shut['dataDate']}).")
-    for r in made:
-        how = ', a new report' if shut else ', rewritten while open' if base else ', open' if a.follow else ''
-        print(f"Report {r['no']}{how}: progress at {dd.isoformat()}, {len(acts)} activities, compared with {prev['meta']['dataDateISO']}; "
-              f"released {date.isoformat()}, next update {nxt.isoformat()} ({a.weeks} week{'' if a.weeks == 1 else 's'}).")
+    how = '' if not a.follow else ', draft, rewritten' if base else ', draft, started'
+    against = f", the report with Report {last['no']} ({last['dataDate']})" if a.follow and last else ''
+    print(f"Report {no}{how}: progress at {dd.isoformat()}, {len(acts)} activities, the page compared with {prev['meta']['dataDateISO']}{against}; "
+          f"released {date.isoformat()}, next update {nxt.isoformat()} ({a.weeks} week{'' if a.weeks == 1 else 's'}).")
     if finished:
-        print(f"Milestone{'s' if len(finished) > 1 else ''} {', '.join(finished)} finished in this update: a point where a new report could start "
-              f"(--new-report with the next update, only when Nabhani says so).")
+        print(f"Milestone{'s' if len(finished) > 1 else ''} {', '.join(finished)} finished in this update: a point where Report {no} could be issued "
+              f"(--issue, only when Nabhani says so).")
 
 
 if __name__ == '__main__':
