@@ -77,8 +77,9 @@ all kinds of views): every 3D picture of the reports, and the still of the A4 pr
 taken from `REP_CAM` in `app.js` (`repCam()`): on the line through the middle of the plot, from the street side,
 40 degrees above the ground, 48 m from a point 3 m above the plot's middle, with the 36 degree lens. Keep it as it
 is, so that the reports compare picture by picture.
-- **Cover**: plain: the logo on black, the villa's name and the report's number, no picture and no figures (Nabhani, 24 Dec
-  2026: "plain cover with no information to make the client more excited for the rest of the report"). Report 1 keeps its
+- **Cover**: plain: the white logo on the brown of the first cover's band (`#5A524F`, the brand's warm grey), the villa's name and
+  the report's number, no picture and no figures (Nabhani, 24 Dec 2026: "plain cover with no information to make the client
+  more excited for the rest of the report", then "from black to the original color I think it was brown"). Report 1 keeps its
   own (no `look`, below): its `cover` photo, else its newest site photo, the villa, the span it covers, the % done, the handover.
 - **Summary**: the project and its parties (the owner and the project manager only from the private `project` file,
   below), the key dates (start, finish as first planned, handover as now expected, progress date, days passed) and
