@@ -1502,8 +1502,9 @@ function renderReports() {
   const box = $('#secRep'), list = listedReps(), out = list.filter(r => !r.draft); box.hidden = !list.length; if (!list.length) return;
   const newest = out.length > 1 ? out[out.length - 1].no : null; // each report opens (or prints) straight from its line, over the page (Nabhani, 21 Dec 2026)
   $('#reps').innerHTML = list.slice().reverse().map(r => {
+    const at = fmtD(parseIso(r.dataDate), true).replace(/ /g, '\u00a0'); // on a phone the line breaks before the date, not in it
     const cur = REL && r.no === REL.no, tag = r.draft ? L('Draft', 'مسودة') : r.no === newest ? L('Latest', 'الأحدث') : '';
-    return `<li${cur ? ' class="cur"' : ''}><span class="rn">${esc(L(`Report ${r.no}`, `التقرير ${r.no}`))}</span><span class="rd">${esc(L(`progress at ${fmtD(parseIso(r.dataDate), true)}`, `الإنجاز حتى ${fmtD(parseIso(r.dataDate), true)}`))}</span>
+    return `<li${cur ? ' class="cur"' : ''}><span class="rn">${esc(L(`Report ${r.no}`, `التقرير ${r.no}`))}</span><span class="rd">${esc(L(`progress at ${at}`, `الإنجاز حتى ${at}`))}</span>
       <span class="rb">${tag ? `<span class="here">${esc(tag)}</span>` : ''}<button type="button" data-open="${r.no}">${esc(L('Open', 'فتح'))}</button><button type="button" data-print="${r.no}">${esc(L('Print', 'طباعة'))}</button></span></li>`;
   }).join('');
   $$('#reps [data-open]').forEach(b => b.addEventListener('click', () => openPicReport(+b.dataset.open)));
