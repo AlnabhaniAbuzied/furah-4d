@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v21'; // v21 (24 Dec 2026): Site now shows the whole of a work item once its work has started: the plan gives one % for the item, not for each element. v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
+const VERSION = 'v22'; // v22 (24 Dec 2026): work is cast at once: a work item changes colour as a whole, a floor's slab and beams are one pour on the 4D timeline, and the parapet at L02 comes after the roof slab, apart from the columns that carry the roof. v21 (24 Dec 2026): Site now shows the whole of a work item once its work has started: the plan gives one % for the item, not for each element. v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -127,8 +127,8 @@ const PKGS = [
     ar: 'الأول', longAr: 'الدور الأول', noteAr: 'الأعمدة والجدران من L00 حتى L01، والكمرات والبلاطة بينهما، وبلاطة وكمرات منسوب L01' },
   { k: '2ND', name: 'Second', long: 'Second floor', note: 'The columns and walls from L01 up to L02, and the L02 slab and beams',
     ar: 'الثاني', longAr: 'الدور الثاني', noteAr: 'الأعمدة والجدران من L01 حتى L02، وبلاطة وكمرات منسوب L02' },
-  { k: 'RF', name: 'Roof', long: 'Roof', note: 'The columns from L02 up to the roof (TRL), the roof slab, the parapet and the lift walls above the roof',
-    ar: 'السطح', longAr: 'السطح', noteAr: 'الأعمدة من L02 حتى السطح (TRL)، وبلاطة السطح، والدروة، وجدران المصعد فوق السطح' },
+  { k: 'RF', name: 'Roof', long: 'Roof', note: 'The columns from L02 up to the roof (TRL), the roof slab, the parapets at L02 and at the roof, and the lift walls above the roof',
+    ar: 'السطح', longAr: 'السطح', noteAr: 'الأعمدة من L02 حتى السطح (TRL)، وبلاطة السطح، والدروة في منسوب L02 وعند السطح، وجدران المصعد فوق السطح' },
 ];
 const pName = p => L(p.name, p.ar), pLong = p => L(p.long, p.longAr), pNote = p => L(p.note, p.noteAr);
 const PKG = Object.fromEntries(PKGS.map((p, i) => [p.k, { ...p, i }]));
@@ -180,6 +180,9 @@ const WORK = {
   'B1/RSLB': { name: 'Ramp slab', acts: range('B1', 13, 16) },
   'B1/STR': { name: 'Basement stair', acts: [SP('B1', 17)] },
   ...floorItems('GF'), ...floorItems('1ST'), ...floorItems('2ND'), ...floorItems('RF'),
+  // v22 (24 Dec 2026): the parapet at L02 is a step apart from the columns that carry the roof, cast after the roof
+  // slab. It has no activity of its own, so it goes with the plan's parapet.
+  'RF/PARL2': { name: 'Parapet at L02: columns, top beams and low walls', acts: range('RF', 17, 20) },
   'RF/LIFT': { name: 'Lift walls above the roof', acts: range('RF', 17, 20) }, // no activity of their own: built with the parapet
   'RF/PAR': { name: 'Roof parapet', acts: range('RF', 17, 20) },
   '2ND/WPPL': { name: 'Planter waterproofing at L02', acts: [], wp: true, out: true }, // a finish, outside the structural programme
@@ -200,14 +203,16 @@ const MAIN_STAIR_B00 = new Set([5789630, 5789697]); // the main stair from B00 t
 const NEW_ITEM = { 5886013: 'GF/ENT', 5906719: 'GF/SLABX' }; // v20: new in the model of 22 Dec 2026, see WORK
 const COL_FLOOR = { B00: 'GF', L00: '1ST', L01: '2ND', L02: 'RF' }; // columns and walls belong to the floor whose slab they carry
 const UP_ONE = { 'GF/UB': '1ST/UB', '1ST/UB': '2ND/BEAM', 'GF/STR': '1ST/STR', '1ST/STR': '2ND/STR' }; // a beam between L01 and L02 goes with the L02 beams
-function groupOf(e) {
+function groupOf(e, lv) { // lv: the elevation of each level, in metres
   const g = groupBoq(e);
   if (NEW_ITEM[e.id]) return NEW_ITEM[e.id];
   if (RAMP_COLS.has(e.id)) return 'B1/COL';
   if (MAIN_STAIR_B00.has(e.id)) return 'GF/STR';
   if (g === 'RF/COL') return 'RF/LIFT';
-  if (/\/COL$/.test(g)) { const f = COL_FLOOR[e.b || e.l]; return f ? f + '/COL' : g; }
-  return UP_ONE[g] || g;
+  const low = e.max[1] < lv.TRL - 1; // v22: what stands on L02 and stops below the roof is the L02 parapet, with the beams on top of it
+  if (/\/COL$/.test(g)) { const f = COL_FLOOR[e.b || e.l]; return f === 'RF' && low ? 'RF/PARL2' : f ? f + '/COL' : g; }
+  const u = UP_ONE[g] || g;
+  return u === '2ND/BEAM' && low && e.max[1] > lv.L02 + 1 ? 'RF/PARL2' : u;
 }
 const WORK_AR = {
   'SB/PCC': 'خرسانة النظافة تحت الأساسات', 'SB/FND': 'أساس اللبشة', 'SB/BLKF': 'حماية أطراف اللبشة وطبقة التسوية', 'SB/GB': 'الميدات',
@@ -215,13 +220,20 @@ const WORK_AR = {
   'SB/WTF': 'لبشة خزان المياه وغرفة المضخات', 'SB/WTW': 'جدران خزان المياه وغرفة المضخات', 'SB/WTS': 'بلاطات خزان المياه وغرفة المضخات',
   'SB/MH': 'غرفة التفتيش', 'SB/WP': 'غشاء العزل المائي للقبو', 'SB/WPPL': 'عزل غرفة التفتيش وأحواض الزراعة',
   'B1/COL': 'أعمدة المنحدر من B00 إلى L00', 'B1/RBM': 'كمرات المنحدر', 'B1/WALL': 'جدران القبو وبئر المصعد من B00 إلى L00', 'B1/RSLB': 'بلاطة المنحدر', 'B1/STR': 'درج القبو',
-  'RF/LIFT': 'جدران المصعد فوق السطح', 'RF/PAR': 'دروة السطح', '2ND/WPPL': 'العزل المائي لحوض الزراعة في L02',
+  'RF/PARL2': 'دروة منسوب L02: الأعمدة والكمرات العلوية والجدران القصيرة', 'RF/LIFT': 'جدران المصعد فوق السطح', 'RF/PAR': 'دروة السطح', '2ND/WPPL': 'العزل المائي لحوض الزراعة في L02',
   'GF/ENT': 'درج المدخل من منسوب الشارع إلى الدور الأرضي', 'GF/SLABX': 'امتداد بلاطة الدور الأرضي، الجهة الشمالية',
 };
 for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0]; w.els = []; w.m3 = 0; if (WORK_AR[k]) w.ar = WORK_AR[k]; }
 const wName = w => L(w.name, w.ar);
 const wLow = w => AR() ? wName(w) : w.name.replace(/^./, c => c.toLowerCase()); // inside a sentence
 const itemLabel = w => `${pName(PKG[w.pkg])} · ${wName(w)}`;
+
+/* v22 (24 Dec 2026): "all columns from L01 to L02 are cast at once, then the slab and beams of L02 at once". The slab
+   and beams of a floor are one pour: its beams, solid slabs, hordi slab and the blocks in it. The plan casts them on
+   different days, so the 4D timeline casts the whole deck on the last of those days. */
+const DECKS = ['GF', '1ST', '2ND', 'RF'].map(p => ({ p, items: [...(p === '1ST' ? ['1ST/UB'] : []), `${p}/BEAM`, `${p}/SLAB`, `${p}/HRD`, `${p}/BLK`] }));
+const deckOf = w => DECKS.find(d => d.items.includes(w.key)) || null;
+const deckName = d => d.p === 'RF' ? L('the roof slab and beams', 'بلاطة وكمرات السطح') : L(`the slab and beams at ${FLOORLV[d.p][1]}`, `بلاطة وكمرات منسوب ${FLOORLV[d.p][1]}`);
 
 // "X stands on Y": X can only start once Y is cast. Used for the programme checks. v16: the planner's floors, so the
 // first floor columns (L00 to L01) stand on the ground floor slab (L00), and so on up.
@@ -232,6 +244,8 @@ const RESTS_ON = [
     titleAr: 'الأعمدة من L01 إلى L02 مخططة قبل بلاطة L01', onAr: 'بلاطة وكمرات منسوب L01 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L01' },
   { x: 'RF/COL', y: ['2ND/BEAM', '2ND/SLAB', '2ND/HRD'], fl: 'RF', title: 'Columns from L02 to the roof are planned before the L02 slab', on: 'the L02 slab and beams they stand on', be: 'are',
     titleAr: 'الأعمدة من L02 إلى السطح مخططة قبل بلاطة L02', onAr: 'بلاطة وكمرات منسوب L02 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L02' },
+  { x: 'RF/PARL2', y: ['2ND/BEAM', '2ND/SLAB', '2ND/HRD'], fl: 'RF', title: 'The L02 parapet is planned before the L02 slab', on: 'the L02 slab and beams it stands on', be: 'are',
+    titleAr: 'دروة منسوب L02 مخططة قبل بلاطة L02', onAr: 'بلاطة وكمرات منسوب L02 التي تقوم عليها', onShortAr: 'بلاطة وكمرات منسوب L02' },
   { x: 'RF/LIFT', y: ['RF/BEAM', 'RF/SLAB', 'RF/HRD'], fl: 'RF', title: 'Lift walls above the roof are planned before the roof slab', on: 'the roof slab they stand on', be: 'is',
     titleAr: 'جدران المصعد فوق السطح مخططة قبل بلاطة السطح', onAr: 'بلاطة السطح التي تقوم عليها', onShortAr: 'بلاطة السطح' },
   { x: 'RF/PAR', y: ['RF/BEAM', 'RF/SLAB', 'RF/HRD'], fl: 'RF', title: 'The roof parapet is planned before the roof slab', on: 'the roof slab it stands on', be: 'is',
@@ -750,11 +764,12 @@ function valueAt(a, t) { // timeline: the dates, but never below what had been r
   return v;
 }
 function linked(w) { return w.acts.map(id => DATA.acts.get(id)).filter(Boolean); }
+const DEFINING = ['cast', 'block', 'blockwork', 'wp']; // the stages after which a work item counts as built
 function itemState(w, valueOf) {
   const acts = linked(w);
   if (!acts.length) return { s: 'nolink' };
   const vals = acts.map(a => ({ a, p: valueOf(a) }));
-  const defining = vals.filter(v => ['cast', 'block', 'blockwork', 'wp'].includes(v.a.stage));
+  const defining = vals.filter(v => DEFINING.includes(v.a.stage));
   const set = defining.length ? defining : vals;
   if (set.every(v => v.p >= 99.5)) return { s: 'built' };
   const started = vals.filter(v => v.p > 0);
@@ -767,8 +782,8 @@ function itemState(w, valueOf) {
   return { s: 'none' };
 }
 /* Work moving across a floor: inside each work item, an activity at p% has reached the first p% of the item's
-   elements (by volume), in a sweep along the building's long side. So a part-done floor shows part of its elements
-   done. The share follows the programme; which elements are done on site may differ. */
+   elements (by volume), in a sweep along the building's long side. Since v22 only the steel of Rebar tracking and the
+   Site warehouse uses it; the colours of the other views change a whole work item at a time. */
 function prepSweep() {
   const b = M.box, alongX = b.maxX - b.minX >= b.maxZ - b.minZ;
   for (const w of Object.values(WORK)) {
@@ -780,31 +795,44 @@ function prepSweep() {
     const byVol = o.every(x => x.m > 0), tot = byVol ? sum(o, x => x.m) : o.length;
     let acc = 0; w.band = new Array(w.els.length);
     for (const x of o) { const m = byVol ? x.m : 1; w.band[x.j] = [acc / tot, (acc + m) / tot]; acc += m; }
-    w.bandOf = new Map(w.els.map((n, j) => [n, j]));
   }
 }
-const DEFINING = ['cast', 'block', 'blockwork', 'wp']; // the stages after which an element counts as built
-function elemStates(w, valueOf) { // one state per element of the work item, in the order of w.els
-  const acts = linked(w); if (!acts.length) return null;
-  const vals = acts.map(a => ({ a, p: Math.max(0, Math.min(100, valueOf(a))) / 100 }));
-  const def = vals.filter(v => DEFINING.includes(v.a.stage)), set = def.length ? def : vals;
-  return w.els.map((n, j) => {
-    const [b0, b1] = w.band?.[j] || [0, 1];
-    const reach = p => p >= 0.995 || p >= b1 - 1e-9 ? 2 : p > b0 + 1e-9 ? 1 : 0; // 2: done here, 1: under way here
-    if (set.every(v => reach(v.p) === 2)) return { s: 'built' };
-    let cur = null;
-    for (const v of vals) { const r = reach(v.p); if (r && (!cur || STAGES[v.a.stage].order > STAGES[cur.a.stage].order)) cur = { a: v.a, r }; }
-    return cur ? { s: 'prog', stage: cur.a.stage, a: cur.a, full: cur.r === 2 } : { s: 'none' };
-  });
+/* v22 (24 Dec 2026): work is cast at once, so a work item changes colour as a whole, never part of it. The plan
+   gives one % for the item, not for each element.
+   Site now goes by what is reported done: green once all of the item's casting is reported done. The blocks go with the
+   hordi slab they are in. */
+const castsOf = w => linked(w.key.endsWith('/BLK') ? WORK[w.key.replace('/BLK', '/HRD')] : w).filter(a => a.stage === 'cast');
+function siteState(w) {
+  const s = itemState(w, a => a.act), open = s.s === 'built' ? castsOf(w).find(a => a.act < 99.5) : null;
+  return open ? { s: 'prog', stage: 'block', done: true, next: open } : s;
 }
-/* v21: Site now does not spread started work across the floor. The plan gives one % for the whole work item and does not say
-   which of its elements are done, so once the work has started every element not cast yet shows as started. The 4D timeline,
-   Cost and Rebar tracking still fill in across the floor. */
-function siteStates(w) {
-  const sts = elemStates(w, a => a.act); if (!sts || itemState(w, a => a.act).s === 'none') return sts;
-  return sts.map(st => st.s === 'none' ? { s: 'prog' } : st);
+/* The 4D timeline goes by the plan's dates, never below what was reported by that day. An activity is under way from its
+   first day and done from the day after its last. A deck (DECKS) is one pour: each part shows its own formwork, blocks and
+   steel, waits, and is cast with the others by the deck's last casting activity. A part reported cast is shown cast. */
+const deckCasts = d => uniq(d.items.flatMap(k => WORK[k].els.length ? castsOf(WORK[k]) : [])).filter(a => a.finish != null);
+const lastCast = xs => xs.reduce((m, a) => a.finish > m.finish || a.finish === m.finish && a.start > m.start ? a : m);
+function timeState(w, t) {
+  const acts = linked(w); if (!acts.length) return { s: 'nolink' };
+  const done = a => valueAt(a, t) >= 99.5, on = a => valueAt(a, t) > 0 || a.start != null && t >= a.start;
+  const ord = a => STAGES[a.stage].order, before = a => ord(a) < STAGES.cast.order;
+  const d = deckOf(w), casts = d ? deckCasts(d) : [];
+  let pour = null, run = acts.filter(on);
+  if (casts.length) {
+    const told = a => t >= DATA.dataDate && a.dashAct >= 99.5 || !!a.site && t >= a.site.t && a.site.v >= 99.5, own = castsOf(w);
+    if (casts.every(done) || own.length && own.every(told)) return { s: 'built' };
+    pour = lastCast(casts);
+    if (on(pour)) return { s: 'prog', stage: 'cast', a: pour };
+    run = run.filter(before);
+  } else {
+    const def = acts.filter(a => DEFINING.includes(a.stage));
+    if ((def.length ? def : acts).every(done)) return { s: 'built' };
+    if (run.some(a => a.stage !== 'strip')) run = run.filter(a => a.stage !== 'strip'); // nothing comes out before it is cast
+  }
+  if (!run.length) return { s: 'none' };
+  const a = run.reduce((m, x) => ord(x) > ord(m) ? x : m), full = done(a);
+  const next = full ? acts.filter(x => !done(x) && ord(x) > ord(a) && (!pour || before(x))).sort((x, y) => ord(x) - ord(y))[0] || pour : null;
+  return { s: 'prog', stage: a.stage, a, done: full, next };
 }
-const sweeps = () => S.mode === 'time' || S.mode === 'cost'; // the views that colour a part-done work item element by element
 const stKey = st => st.s === 'prog' ? (st.stage === 'rebar' ? 'rebar' : st.stage === 'cast' || st.stage === 'strip' ? 'cast' : 'form') : st.s;
 function itemsOfAct(id) { return Object.values(WORK).filter(w => w.acts.includes(id)); }
 function castM3(a) { return a.stage === 'cast' ? sum(itemsOfAct(a.id), w => w.m3) : 0; }
@@ -1128,7 +1156,7 @@ function changeItems() {
 const daysText = o => o.days ? L(`${o.atLeast ? 'at least ' : o.exact ? '' : 'about '}${plural(o.days, 'day')} late`, `متأخر ${o.atLeast ? 'على الأقل ' : o.exact ? '' : 'حوالي '}${cnt(o.days, 'day', true)}`) : L('behind plan', 'خلف الخطة');
 // Share of a work item's concrete that is cast: its casting activities' %, or built / not built.
 function castFrac(w, valueOf) {
-  const c = linked(w).filter(a => a.stage === 'cast');
+  const c = castsOf(w);
   if (!c.length) return itemState(w, valueOf).s === 'built' ? 1 : 0;
   return sum(c, a => Math.max(0, Math.min(100, valueOf(a)))) / c.length / 100;
 }
@@ -1288,6 +1316,18 @@ function computeChecks() {
       fix: seqFix(r, X, first, yEnd, siteFirst),
     });
   }
+  { // v22: a floor's slab and beams are one pour on site, while the plan casts its parts on different days
+    const part = { BEAM: ['beams', 'الكمرات'], SLAB: ['solid slabs', 'البلاطات المصمتة'], HRD: ['hordi slab', 'بلاطة الهوردي'] };
+    const fl = DECKS.map(d => ({ d, xs: ['BEAM', 'SLAB', 'HRD'].map(k => ({ k, w: WORK[`${d.p}/${k}`] })).filter(x => x.w.els.length)
+      .map(x => ({ ...x, a: castsOf(x.w).find(a => a.act < 99.5 && a.finish != null) })).filter(x => x.a) })).filter(o => new Set(o.xs.map(x => x.a.finish)).size > 1);
+    const when = o => `${o.d.p === 'RF' ? L('roof', 'السطح') : FLOORLV[o.d.p][1]}: ${o.xs.map(x => `${L(...part[x.k])} ${fmtRange(x.a.start, x.a.finish)}`).join(L(', ', '، '))}`;
+    if (fl.length) out.push({ kind: 'pour', id: 'pour:decks', x: fl.flatMap(o => o.d.items.filter(k => WORK[k].els.length)), y: [],
+      title: L("A floor's slab and beams are cast on different days in the plan", 'بلاطة وكمرات الدور الواحد مخططة للصب في أيام مختلفة'),
+      text: L(`${fl.map(when).join('; ')}. On site they are one pour, so the 4D timeline casts each floor on the last of its dates. The other views and lists keep the plan's dates.`,
+        `${fl.map(when).join('؛ ')}. في الموقع هي صبة واحدة، لذا يصب الخط الزمني 4D كل دور في آخر تواريخه. وتبقى تواريخ الخطة في باقي العروض والقوائم.`),
+      legend: [['--late', L('Slab and beams: one pour on site', 'البلاطة والكمرات: صبة واحدة في الموقع')]],
+      fix: [{ k: L('One pour', 'صبة واحدة'), t: L("Put a floor's casting activities on the same days, after the steel of all its parts is fixed, and the beam formwork removal after that pour.", 'ضع أنشطة صب الدور في الأيام نفسها، بعد تركيب حديد كل أجزائه، وفك شدات الكمرات بعد هذه الصبة.') }] });
+  }
   for (const r of RESTS_ON) { // v12: progress reported cast before what it stands on (actual dates)
     const X = WORK[r.x], xa = linked(X).filter(a => a.stage === 'cast' && a.act >= 100 && a.rawFinish != null);
     const ya = r.y.flatMap(k => linked(WORK[k])).filter(a => a.stage === 'cast');
@@ -1312,6 +1352,13 @@ function computeChecks() {
     const what = keys.length ? wLow(WORK[keys[0]]) : (AR() ? aName(a) : a.name.toLowerCase()); // wLow keeps level codes such as L00 in capitals
     out.push({ kind: 'data', id: 'data:' + a.id, x: keys, y: [], act: a.id, title: L(`Dates to check: ${a.short}, ${what}`, `تواريخ للمراجعة: ${a.short}، ${what}`),
       text: L(`In the programme ${listJoin(probs)}.`, `في البرنامج الزمني ${listJoin(probs)}.`), legend: [['--form', L('Elements of this activity', 'عناصر هذا النشاط')]] });
+  }
+  { // v22: the L02 parapet goes with the plan's parapet, which has no line for it
+    const w = WORK['RF/PARL2'], xs = linked(w).filter(a => a.start != null && a.stage !== 'strip');
+    if (w.els.length && xs.length && xs.some(a => a.act < 99.5)) out.push({ kind: 'info', id: 'info:' + w.key, x: [w.key], y: [], title: L('The parapet at L02 has no activity of its own', 'دروة منسوب L02 بلا نشاط خاص بها'),
+      text: L(`${plural(w.els.length, 'element')}, ${fmtM3(w.m3)}: the short columns on the L02 slab, the beams on top of them and the low walls. The 5D shows them with the plan's parapet, after the roof slab (${uniq([xs[0].short, xs[xs.length - 1].short]).join(' to ')}, ${fmtRange(Math.min(...xs.map(a => a.start)), Math.max(...xs.map(a => a.finish)))}).`,
+        `${cnt(w.els.length, 'element')}، ${fmtM3(w.m3)}: الأعمدة القصيرة على بلاطة L02 والكمرات فوقها والجدران القصيرة. تظهر مع دروة الخطة، بعد بلاطة السطح (${uniq([xs[0].short, xs[xs.length - 1].short]).join(' إلى ')}، ${fmtRange(Math.min(...xs.map(a => a.start)), Math.max(...xs.map(a => a.finish)))}).`),
+      legend: [['--form', L('The parapet at L02', 'دروة منسوب L02')]] });
   }
   for (const w of Object.values(WORK)) if (w.els.length && !w.acts.length && !w.out)
     out.push({ kind: 'info', id: 'info:' + w.key, x: [w.key], y: [], title: L(`${w.name} has no activity in the programme`, `${wName(w)}: لا يوجد نشاط في البرنامج الزمني`),
@@ -1396,28 +1443,21 @@ function legendDefs() {
     { k: 'nolink', label: T_NOPROG(), s: L('Not in the programme', 'خارج البرنامج'), c: 'ghost' },
   ];
 }
-function classOf(w) { // the legend key of a work item for the current view: one key, or one for each element
+function classOf(w) { // the legend key of a work item for the current view
   if (S.hl) return S.hl.map.has(w.key) ? 'hl' + S.hl.map.get(w.key) : 'dim';
   if (sleeveOn()) return 'dim';
   if (weekOn()) { // the coming work in its week's colour, with what is already cast in green around it
-    const o = S.pinMap?.get(w.key), k = o ? 'wk' + o.group : 'dim', sts = elemStates(w, a => a.act);
-    return sts ? sts.map(st => st.s === 'built' ? 'wkbuilt' : k) : k;
+    const o = S.pinMap?.get(w.key); return siteState(w).s === 'built' ? 'wkbuilt' : o ? 'wk' + o.group : 'dim';
   }
   if (delayOn()) { const o = S.pinMap?.get(w.key); return o ? o.group : 'dim'; }
-  if (changeOn()) { const o = S.pinMap?.get(w.key); return o ? o.group : itemState(w, a => a.act).s === 'built' ? 'chbefore' : 'dim'; }
+  if (changeOn()) { const o = S.pinMap?.get(w.key); return o ? o.group : siteState(w).s === 'built' ? 'chbefore' : 'dim'; }
   if (S.mode === 'pva') return pva(w).s;
   if (S.mode === 'cost') {
-    const sts = elemStates(w, a => a.act); if (!sts) return 'nolink';
-    const to = windows().three.to + DAY, nx = linked(w).map(a => plannedAt(a, to) / 100);
-    return sts.map((st, j) => st.s === 'built' ? 'cbuilt' : st.s === 'prog' ? 'cprog' : nx.some(p => p > (w.band?.[j]?.[0] ?? 0) + 1e-9) ? 'cnext' : 'clater');
+    const st = itemState(w, a => a.act).s, to = windows().three.to + DAY; if (st === 'nolink') return st;
+    return st === 'built' ? 'cbuilt' : st === 'prog' ? 'cprog' : linked(w).some(a => plannedAt(a, to) > 0) ? 'cnext' : 'clater';
   }
-  if (S.mode === 'status') { const sts = siteStates(w); return sts ? sts.map(st => st.s === 'built' ? 'built' : st.s === 'prog' ? 'notcast' : 'none') : 'none'; }
-  const t = S.mode === 'time' ? S.t : null;
-  const sts = elemStates(w, a => t == null ? a.act : valueAt(a, t));
-  if (!sts) return 'nolink';
-  // not started yet, but the work is planned to reach it by the end of the look-ahead window
-  const nx = S.mode === 'status' && S.next ? linked(w).filter(a => S.next.ids.has(a.id)).map(a => plannedAt(a, S.next.t) / 100) : [];
-  return sts.map((st, j) => st.s === 'none' && nx.some(p => p > (w.band?.[j]?.[0] ?? 0) + 1e-9) ? 'next' : stKey(st));
+  if (S.mode === 'status') { const st = siteState(w).s; return st === 'built' ? st : st === 'prog' ? 'notcast' : 'none'; }
+  return stKey(timeState(w, S.t));
 }
 
 /* ---------- Model loading ---------- */
@@ -1452,14 +1492,14 @@ async function loadModel(onp = () => {}) {
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
   for (let i = 0; i < H.vertexCount; i++) { pos[3 * i] -= cx; pos[3 * i + 2] -= cz; }
   const gidx = new Uint32Array(H.indexCount);
-  const els = mj.elements;
+  const els = mj.elements, lv = Object.fromEntries((mj.info?.levels || []).map(l => [l.name, l.elev]));
   els.forEach((e, n) => {
     for (let j = 0; j < e.in; j++) gidx[e.io + j] = e.vo + li[e.io + j];
     const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9];
     for (let v = e.vo; v < e.vo + e.vn; v++) for (let k = 0; k < 3; k++) { const c = pos[3 * v + k]; if (c < a[k]) a[k] = c; if (c > b[k]) b[k] = c; }
     e.min = a; e.max = b; e.n = n; e.layer = layer.k;
     e.m3 = NOT_CONCRETE.test(e.t || '') ? 0 : (+e.v || 0);
-    e.w = groupOf(e); const w = WORK[e.w]; if (w) { w.els.push(n); w.m3 += e.m3; }
+    e.w = groupOf(e, lv); const w = WORK[e.w]; if (w) { w.els.push(n); w.m3 += e.m3; }
   });
   return { info: mj.info, H, pos, gidx, els, layers: [layer.k], cx, cz, box: { minX: minX - cx, maxX: maxX - cx, minY, maxY, minZ: minZ - cz, maxZ: maxZ - cz } };
 }
@@ -1642,7 +1682,6 @@ function paint() {
   if (coordOn()) { paintCoord(); return; }
   three.ghostMat.opacity = three.dark ? 0.12 : 0.14;
   setStrClip(null); if (three.csleeves) three.csleeves.visible = false;
-  if (S.mode === 'status') { const w = curWin(); S.next = { t: w.to + DAY, ids: new Set(lookAhead(w).map(x => x.a.id)) }; }
   sleeveStatus();
   S.pins = sleeveOn() ? svPins() : weekOn() ? weekItems() : delayOn() ? delayItems() : changeOn() ? changeItems() : null;
   S.pinMap = S.pins ? new Map(S.pins.map(o => [o.w.key, o])) : null;
@@ -1652,14 +1691,13 @@ function paint() {
   S.elKey = new Map(); // the key each element shows, for its card
   for (const w of Object.values(WORK)) {
     if (!w.els.length) continue;
-    const ks = classOf(w), one = typeof ks === 'string', keyAt = j => one ? ks : ks[j];
-    for (let j = 0; j < w.els.length; j++) { const k = keyAt(j); counts[k] = (counts[k] || 0) + 1; S.elKey.set(w.els[j], k); }
+    const key = classOf(w); counts[key] = (counts[key] || 0) + w.els.length;
+    for (const n of w.els) S.elKey.set(n, key);
     const asked = (S.hl && S.hl.map.has(w.key)) || (S.focus && S.focus.has(w.key));
     const soonPour = !S.hl && !S.focus && !S.legendFilter && svSoonOn() && S.pinMap.has(w.key); // "Coming up": the pours the sleeves go in
     if (w.wp && !S.wp && !asked) continue;
     if (!floorVisible(w.pkg) && !asked) continue;
-    for (let j = 0; j < w.els.length; j++) {
-      const key = keyAt(j), n = w.els[j];
+    for (const n of w.els) {
       const ghostKey = key === 'none' || key === 'notdue' || key === 'nolink' || key === 'dim';
       let vis;
       if (S.hl) vis = asked ? 1 : 2;
@@ -2671,7 +2709,7 @@ function renderStamp() {
   else if (storeOn()) t = whStampHead(head);
   else if (virtOn()) t = rbStampHead(head);
   else if (coordOn()) t = coordStampHead(head);
-  else if (S.mode === 'time') t = `${head(L('4D timeline', 'الخط الزمني 4D'), `<span class="mono">${esc(fmtDW(S.t))}</span>`)}<small>${L(`Programme dates: recorded to ${esc(fmtD(DATA.dataDate))}, forecast after`, `تواريخ البرنامج الزمني: مسجّلة حتى ${esc(fmtD(DATA.dataDate))}، ومتوقعة بعده`)}</small>`;
+  else if (S.mode === 'time') t = `<span class="tlhead">${head(L('4D timeline', 'الخط الزمني 4D'), `<span class="mono">${esc(fmtDW(S.t))}</span>`)}<small>${L(`Programme dates: recorded to ${esc(fmtD(DATA.dataDate))}, forecast after`, `تواريخ البرنامج الزمني: مسجّلة حتى ${esc(fmtD(DATA.dataDate))}، ومتوقعة بعده`)}</small></span>`; // phones hide the head: the date bar has it
   else if (svSoonOn()) {
     const pins = S.pins || [], n = sum(pins, o => o.idx.length);
     t = `${head(L('MEP sleeves · coming up', 'جلب MEP · القادمة'), AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${pins.length === 1 ? 'pour' : 'pours'}`)}<small>${L(`Only the pours up to ${esc(fmtD(windows().three.to))}; the other sleeves are hidden`, `الصبات حتى ${esc(fmtD(windows().three.to))} فقط؛ باقي الجلب مخفية`)}</small>`;
@@ -2730,8 +2768,8 @@ function renderLegend() {
       + (all.m3 != null ? `<li role="button" tabindex="0" data-k="rt:c" aria-pressed="${rtOn('c')}"><span class="sw rtcon"></span><span>${L('Concrete: the structural model', 'الخرسانة: النموذج الإنشائي')}</span><span class="n">${esc(fmtM3(all.m3))}</span></li>` : '')
       + `<li class="lgrp" aria-disabled="true">${L('States', 'الحالات')}</li>`
       + rbLegendDefs().map(d => `<li role="button" tabindex="0" data-k="rt:${d.k}" aria-pressed="${rtOn(d.k)}"><span class="sw" style="background:var(${d.c})"></span><span>${esc(d.label)}</span></li>`).join('');
-    $('#legHint').textContent = L("Each line is one bar of the 3D rebar shop drawing model, in the state of its steel; with the bars on, the concrete is see-through and tinted by the state of its pour, and with the bars off it is solid. Used steel is approved by a work inspection request (WIR) in the register, or fixed by the plan with no approved WIR on file. An element counts as used as the plan's steel fixing and pours sweep across its work item; which elements are done on site may differ.",
-      'كل خط سيخ واحد من نموذج حديد التسليح ثلاثي الأبعاد، بحالة حديده؛ ومع إظهار الأسياخ تكون الخرسانة شفافة وملوّنة بحالة صبّها، ومع إخفائها تكون مصمتة. الحديد المستخدم معتمد بطلب فحص أعمال (WIR) في السجل، أو مركّب حسب الخطة ولا يوجد طلب فحص معتمد له. يُحتسب العنصر مستخدماً كلما تقدّم تركيب الحديد والصب في بنده حسب الخطة؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع.');
+    $('#legHint').textContent = L("Each line is one bar of the 3D rebar shop drawing model, in the state of its steel; with the bars on, the concrete is see-through and tinted by the state of its pour, and with the bars off it is solid. Used steel is approved by a work inspection request (WIR) in the register, or fixed by the plan with no approved WIR on file. The steel of a work item counts as used in step with its steel fixing % in the plan, one element after another, and its concrete all at once when it is cast; which elements are done on site may differ.",
+      'كل خط سيخ واحد من نموذج حديد التسليح ثلاثي الأبعاد، بحالة حديده؛ ومع إظهار الأسياخ تكون الخرسانة شفافة وملوّنة بحالة صبّها، ومع إخفائها تكون مصمتة. الحديد المستخدم معتمد بطلب فحص أعمال (WIR) في السجل، أو مركّب حسب الخطة ولا يوجد طلب فحص معتمد له. يُحتسب حديد كل بند مستخدماً مع تقدّم نسبة تركيب الحديد في الخطة، عنصراً بعد عنصر، وخرسانته كلها مرة واحدة عند صبها؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع.');
     renderStamp(); return;
   }
   if (storeOn()) { // v19: each layer a switch, with the colours it holds under it
@@ -2754,15 +2792,15 @@ function renderLegend() {
     return `<li role="button" tabindex="0" data-k="${d.k}" aria-pressed="${S.legendFilter === d.k}">${sw}<span>${esc(d.label)}</span></li>`;
   }).join('');
   const tabName = L('Summary', 'الملخص');
-  const across = L(" Each work item fills in across the floor in step with its activities' %, so a part-done floor shows part of its elements done; which elements are done on site may differ.", ' يمتلئ كل بند عبر الدور بحسب نسبة إنجاز أنشطته، فيظهر الدور المنفّذ جزئياً بجزء من عناصره؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع.');
-  const whole = L(' Once work starts on a work item, all of it shows as not cast yet: the plan gives one % for the item, not for each element. A part-cast item turns green across the floor in step with its casting %.', ' عند بدء العمل في أي بند يظهر كله غير مصبوب بعد: تعطي الخطة نسبة واحدة للبند لا لكل عنصر. والبند المصبوب جزئياً يتلوّن بالأخضر عبر الدور بحسب نسبة صبّه.');
+  const pours = L(" Each work item changes colour as a whole. A floor's slab and beams are one pour: they are cast together, on the last of their casting dates in the plan.", ' يتغيّر لون كل بند كاملاً مرة واحدة. بلاطة كل دور وكمراته صبة واحدة: تُصب معاً في آخر تواريخ صبها في الخطة.');
+  const whole = L(' Once work starts on a work item, all of it shows as not cast yet; it turns green once all of its concrete is reported cast. The plan gives one % for the item, not for each element.', ' عند بدء العمل في أي بند يظهر كله غير مصبوب بعد، ويتحول إلى الأخضر عند الإبلاغ عن صب خرسانته كلها. تعطي الخطة نسبة واحدة للبند لا لكل عنصر.');
   $('#legHint').textContent = weekOn() && S.win === 'three' ? L(`Each piece of work takes the colour of the week its concrete is cast in, or the week it starts if it is not cast within these 3 weeks. Numbers on the model match the list in the ${tabName} tab.`, `يأخذ كل عمل لون الأسبوع الذي تُصب فيه خرسانته، أو أسبوع بدئه إن لم يُصب خلال هذه الأسابيع الثلاثة. الأرقام على النموذج تطابق القائمة في قسم «${tabName}».`)
     : svSoonOn() ? L('Sleeves are drawn larger than real size so they can be seen. Only the sleeves for the pours of the next 3 weeks are shown, in the pours they go in; the numbers match the list. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. تظهر فقط جلب صبات الأسابيع الثلاثة القادمة، داخل الصبات التي تُركَّب فيها؛ والأرقام تطابق القائمة. اضغط على جلبة لعرض تفاصيلها.')
     : sleeveOn() ? L('Sleeves are drawn larger than real size so they can be seen. Numbers mark the pours that still have sleeves to confirm. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. الأرقام تشير إلى الصبات التي ما زالت فيها جلب بانتظار التأكيد. اضغط على جلبة لعرض تفاصيلها.')
     : pinsOn() ? L(`Numbers on the model match the list in the ${tabName} tab. Tap a number to see that work alone.`, `الأرقام على النموذج تطابق القائمة في قسم «${tabName}». اضغط على رقم لعرض ذلك العمل وحده.`) : {
     status: L(`From each activity's % complete in the programme${DATA.siteUsed.length ? ', updated with the site updates' : ''}.`, `من نسبة إنجاز كل نشاط في البرنامج الزمني${DATA.siteUsed.length ? '، مع تحديثات الموقع' : ''}.`) + whole,
     pva: L('Compares the plan\'s baseline % with the dashboard\'s actual % at its data date. Site updates are not included here.', 'يقارن نسبة الخطة الأساسية بالنسبة الفعلية في لوحة المتابعة بتاريخ البيانات. لا تُحتسب تحديثات الموقع هنا.'),
-    time: L(`Drag the date bar or press play. Each activity's progress is spread evenly over its dates.`, `اسحب شريط التاريخ أو اضغط تشغيل. يُوزَّع إنجاز كل نشاط بالتساوي على مدته.`) + across,
+    time: L('Drag the date bar or press play.', 'اسحب شريط التاريخ أو اضغط تشغيل.') + pours,
   }[S.mode];
   renderStamp();
 }
@@ -3091,10 +3129,10 @@ function renderDrafts() {
 function renderMapping() {
   const rows = PKGS.flatMap(p => Object.values(WORK).filter(w => w.pkg === p.k).map(w => `<tr><td>${esc(pName(p))}</td><td>${esc(wName(w))}</td><td>${w.acts.length ? esc(w.acts.map(x => x.replace('FUR.M.C.', '')).join(', ')) : '—'}</td><td class="r">${w.els.length}</td><td class="r">${w.m3 ? esc(fmtM3(w.m3)) : '—'}</td></tr>`)).join('');
   const layers = LAYERS.filter(l => l.on).map(l => L(l.name, l.ar)).join(L(', ', '، '));
-  $('#mapping').innerHTML = AR() ? `<p>يُصنَّف كل عنصر في Revit ضمن بند حسب رمز البند الفرعي في جدول الكميات (BOQ) والفئة والمنسوب. وكما في الخطة، تتبع الأعمدة والجدران الدور الذي تحمل بلاطته (أعمدة الدور الأرضي من B00 حتى L00)، وأعمدة القبو هي أعمدة المنحدر. ويرتبط كل بند بأنشطة البرنامج الزمني أدناه. تتبع الألوان نسبة الإنجاز الفعلية للأنشطة (حالة الموقع)، أو نسبة الخطة (المخطط مقابل الفعلي)، أو التواريخ (الخط الزمني). كميات الخرسانة من النموذج ولا تشمل بلوك السيبوركس وأعمال البلوك والعزل المائي.</p>
+  $('#mapping').innerHTML = AR() ? `<p>يُصنَّف كل عنصر في Revit ضمن بند حسب رمز البند الفرعي في جدول الكميات (BOQ) والفئة والمنسوب. وكما في الخطة، تتبع الأعمدة والجدران الدور الذي تحمل بلاطته (أعمدة الدور الأرضي من B00 حتى L00)، وأعمدة القبو هي أعمدة المنحدر. أما الدروة على بلاطة L02 (الأعمدة القصيرة والكمرات فوقها والجدران القصيرة) فتتبع أنشطة الدروة، بعد بلاطة السطح. ويرتبط كل بند بأنشطة البرنامج الزمني أدناه، ويتغيّر لونه كاملاً مرة واحدة. تتبع الألوان نسبة الإنجاز الفعلية للأنشطة (حالة الموقع)، أو نسبة الخطة (المخطط مقابل الفعلي)، أو التواريخ (الخط الزمني). وعلى الخط الزمني تُعد كمرات كل دور وبلاطاته وبلوكه صبة واحدة، تُصب في آخر تواريخ صبها. كميات الخرسانة من النموذج ولا تشمل بلوك السيبوركس وأعمال البلوك والعزل المائي.</p>
     <p>الطبقات: ${esc(layers)}. يمكن لاحقاً إضافة نماذج الأعمال الكهروميكانيكية (الصرف، التكييف، تغذية المياه، الكهرباء) كطبقات إضافية لها روابطها الخاصة بالبرنامج الزمني.</p>
     <table class="map"><thead><tr><th>الدور</th><th>البند</th><th>أنشطة البرنامج الزمني</th><th class="r">العناصر</th><th class="r">الخرسانة</th></tr></thead><tbody>${rows}</tbody></table>`
-    : `<p>Each Revit element goes into a work item by its BOQ subsection code, category and level. As in the plan, columns and walls go with the floor whose slab they carry (the ground floor columns run from B00 up to L00), and the basement columns are the ramp columns. Each work item is tied to the programme activities below. Colours follow the activities' actual % (site status), baseline plan % (plan vs actual) or dates (timeline). Concrete volumes come from the model and leave out siporex blocks, blockwork and waterproofing.</p>
+    : `<p>Each Revit element goes into a work item by its BOQ subsection code, category and level. As in the plan, columns and walls go with the floor whose slab they carry (the ground floor columns run from B00 up to L00), and the basement columns are the ramp columns. The parapet on the L02 slab (the short columns, the beams on them and the low walls) goes with the parapet activities, after the roof slab. Each work item is tied to the programme activities below and changes colour as a whole. Colours follow the activities' actual % (site status), baseline plan % (plan vs actual) or dates (timeline). On the timeline the beams, slabs and blocks of a floor are one pour, cast on the last of their casting dates. Concrete volumes come from the model and leave out siporex blocks, blockwork and waterproofing.</p>
     <p>Layers: ${esc(layers)}. The MEP models (drainage, HVAC, water supply, electrical) can be added later as extra layers with their own links to the programme.</p>
     <table class="map"><thead><tr><th>Floor</th><th>Work item</th><th>Programme activities</th><th class="r">Elements</th><th class="r">Concrete</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
@@ -3123,32 +3161,28 @@ function renderFoot() {
   $('#foot').innerHTML = AR() ? `النموذج 5D ${VERSION}. النموذج: <bdi>${esc(i.source)}</bdi>، صُدِّر ${esc(exp)} (${M.els.length} عنصراً إنشائياً؛ الطبقات: ${esc(layers)}). البرنامج الزمني: لوحة متابعة الخطة، ${DATA.live ? 'مقروءة مباشرة' : DATA.source === 'lastGood' ? 'آخر نسخة سليمة على هذا الجهاز' : 'نسخة محفوظة'}، <bdi>${esc(DATA.project)}</bdi>. <a href="#" data-tour>جولة سريعة</a>`
     : `5D ${VERSION}. Model: ${esc(i.source)}, exported ${esc(exp)} (${M.els.length} structural elements; layers: ${esc(layers)}). Programme: plan dashboard, ${DATA.live ? 'read live' : DATA.source === 'lastGood' ? 'last good copy on this device' : 'saved copy'}, ${esc(DATA.project)}. <a href="#" data-tour>Quick tour</a>`;
 }
-// The card shows the state the model shows: on the timeline date in the 4D timeline, otherwise at the data date.
+// The card shows the state the model shows: on the timeline date in the 4D timeline, otherwise at the data date. It is the
+// state of the element's whole work item, which changes colour together (v22).
 const cardT = () => S.mode === 'time' && S.t != null ? S.t : null;
-const cardVal = () => { const t = cardT(); return t == null ? a => a.act : a => valueAt(a, t); };
 function itemStateText(w) {
-  const st = itemState(w, cardVal());
+  const t = cardT(), st = t != null ? timeState(w, t) : S.mode === 'cost' ? itemState(w, a => a.act) : siteState(w);
   if (st.s === 'built') return { label: L('Built: concrete cast', 'منفّذ: تم صب الخرسانة'), c: '--built', s: 'built' };
-  if (st.s === 'none') return { label: cardT() != null ? L('Not started', 'لم يبدأ') : L('Not started yet', 'لم يبدأ بعد'), c: '--ghost', s: 'none' };
+  if (st.s === 'none') return { label: t != null ? L('Not started', 'لم يبدأ') : L('Not started yet', 'لم يبدأ بعد'), c: '--ghost', s: 'none' };
   if (st.s === 'nolink') return { label: T_NOPROG(), c: '--ghost', s: 'nolink' };
-  const lab = sLabel(st.stage);
-  if (st.done) return { label: AR() ? `${lab}: منتهية${st.next ? `، والتالي ${sLow(st.next.stage)} (${fmtD(st.next.start)})` : ''}` : `${lab} done${st.next ? `, ${sLow(st.next.stage)} next (${fmtD(st.next.start)})` : ''}`, c: STAGES[st.stage].color, s: 'prog' };
-  return { label: AR() ? `${lab} قيد التنفيذ، ${pct(st.p)}` : `${lab} in progress, ${pct(st.p)}`, c: STAGES[st.stage].color, s: 'prog' };
+  const lab = sLabel(st.stage), o = { c: STAGES[st.stage].color, s: 'prog' };
+  if (st.done) return { ...o, label: AR() ? `${lab}: منتهية${st.next ? `، والتالي ${sLow(st.next.stage)} (${fmtD(pourDay(st.next))})` : ''}` : `${lab} done${st.next ? `, ${sLow(st.next.stage)} next (${fmtD(pourDay(st.next))})` : ''}` };
+  if (t == null) return { ...o, label: AR() ? `${lab} قيد التنفيذ، ${pct(st.p)}` : `${lab} in progress, ${pct(st.p)}` };
+  const r = fmtRange(st.a.start, st.a.finish);
+  return { ...o, label: st.stage !== 'cast' ? `${lab}${L(', ', '، ')}${r}` : wholeJob(st.a) ? L(`Formwork, steel and pour, ${r}`, `شدات وحديد وصب، ${r}`) : L(`Being cast, ${r}`, `جارٍ الصب، ${r}`) };
 }
-function stateText(w, n) { // the element's own state, with the work item's when they differ
-  const it = itemStateText(w), t = cardT();
-  const j = n != null ? w.bandOf?.get(n) : null, sts = j != null && w.els.length > 1 ? elemStates(w, cardVal()) : null, st = sts ? sts[j] : null;
-  let r = it;
-  if (st && it.s === 'prog' && st.s !== 'built' && !sweeps()) { // v21: one % for the whole work item
-    r = { ...it, item: L(`the plan gives one % for all ${w.els.length} elements, not for each one`, `تعطي الخطة نسبة واحدة لكل العناصر (${w.els.length})، لا لكل عنصر على حدة`) };
-  } else if (st && st.s !== 'nolink' && !(st.s === it.s && st.s !== 'prog')) {
-    const el = st.s === 'built' ? { label: L('Built here: concrete cast', 'منفّذ هنا: تم صب الخرسانة'), c: '--built' }
-      : st.s === 'none' ? { label: t != null ? L('Not started here', 'لم يبدأ هنا') : L('Not started here yet', 'لم يبدأ هنا بعد'), c: '--ghost' }
-      : { label: st.full ? L(`${sLabel(st.stage)} done here`, `${sLabel(st.stage)}: منتهية هنا`) : L(`${sLabel(st.stage)} under way here`, `${sLabel(st.stage)}: جارية هنا`), c: STAGES[st.stage].color };
-    r = { ...el, item: it.label };
+function stateText(w) { // with a line on what the state covers: the floor's one pour on the timeline, the plan's one % elsewhere
+  const r = itemStateText(w), d = cardT() != null ? deckOf(w) : null, cs = d ? deckCasts(d) : [];
+  if (cs.length) {
+    const p = lastCast(cs), own = castsOf(w), days = xs => fmtRange(Math.min(...xs.map(a => a.start)), Math.max(...xs.map(a => a.finish)));
+    const same = !own.length || own.some(a => a === p) || days(own) === days([p]);
+    return { ...r, itemLab: L('One pour:', 'صبة واحدة:'), item: L(`${deckName(d)}, ${days([p])}${same ? '' : ` (the plan casts this part ${days(own)})`}`, `${deckName(d)}، ${days([p])}${same ? '' : ` (تصب الخطة هذا الجزء في ${days(own)})`}`) };
   }
-  // shown blue on the model: not started, but planned to be by the end of the window
-  if (S.mode === 'status' && S.next && n != null && S.elKey?.get(n) === 'next') r = { ...r, c: '--next', label: r.label + L(`; planned by ${fmtD(S.next.t - DAY)}`, `؛ مخطط حتى ${fmtD(S.next.t - DAY)}`) };
+  if (cardT() == null && r.s === 'prog' && w.els.length > 1) return { ...r, itemLab: L('Work item:', 'البند:'), item: L(`the plan gives one % for all ${w.els.length} elements, not for each one`, `تعطي الخطة نسبة واحدة لكل العناصر (${w.els.length})، لا لكل عنصر على حدة`) };
   return r;
 }
 function docRows(w) {
@@ -3193,7 +3227,7 @@ function renderCard() {
   if (S.sel < 0 && S.mode === 'cost' && S.focusItem && WORK[S.focusItem]?.cost > 0) { renderItemCostCard(card, WORK[S.focusItem]); return; }
   if (S.sel < 0) { card.classList.remove('on'); card.innerHTML = ''; $('#stage').classList.remove('carded'); return; }
   const e = M.els[S.sel]; const w = WORK[e.w];
-  const st = stateText(w, S.sel); const pv = pva(w);
+  const st = stateText(w); const pv = pva(w);
   const CAT_AR = { 'Structural Framing': 'إطار إنشائي (كمرات)', 'Walls': 'جدران', 'Structural Columns': 'أعمدة إنشائية', 'Floors': 'بلاطات', 'Structural Foundations': 'أساسات إنشائية', 'Stairs': 'درج', 'Generic Models': 'نماذج عامة' };
   const dims = [AR() ? (CAT_AR[e.c] || e.c) : e.c, e.l ? L('level ', 'المنسوب ') + e.l : null, e.b && e.tp ? `${e.b} ${L('to', 'إلى')} ${e.tp}` : null, e.q ? 'BOQ ' + e.q : null, e.mk && e.mk !== 'PLANTED COLUMN' ? L('mark ', 'العلامة ') + e.mk : (e.mk ? L('planted column', 'عمود مزروع') : null)].filter(Boolean);
   const acts = linked(w), inCost = S.mode === 'cost' && w.cost > 0;
@@ -3210,7 +3244,7 @@ function renderCard() {
     <h3>${esc(pLong(PKG[w.pkg]))} · ${esc(wName(w))}</h3>
     <div class="k"><bdi>${esc(e.t || '')}</bdi></div><div class="k">${esc(dims.join(' · '))}</div>
     <div class="st"><i style="background:var(${st.c})"></i>${esc(st.label)}${note ? ` <span class="k" style="font-weight:500">· ${esc(note)}</span>` : ''}</div>
-    ${st.item ? `<div class="k" title="${esc(L("The 5D fills each work item across the floor in step with its activities' %. Which elements are done on site may differ.", 'يملأ النموذج كل بند عبر الدور بحسب نسبة إنجاز أنشطته. قد تختلف العناصر المنفّذة فعلاً في الموقع.'))}">${L('Work item:', 'البند:')} ${esc(st.item)}</div>` : ''}
+    ${st.item ? `<div class="k">${esc(st.itemLab)} ${esc(st.item)}</div>` : ''}
     ${siteActs.length ? `<p class="note"><span class="tag">${L('site update', 'تحديث الموقع')}</span> ${uniq(siteActs.map(a => `${esc(fmtD(a.site.t))}${a.site.by ? `${L(', ', '، ')}<bdi>${esc(a.site.by)}</bdi>` : ''}${a.site.note ? `: <bdi>${esc(a.site.note)}</bdi>` : ''}`)).join(' ')}</p>` : ''}
     ${inCost ? costHtml : ''}
     <h4>${L('Programme', 'البرنامج الزمني')}${inCost ? ` · ${L('cost of this element', 'تكلفة هذا العنصر')}, ${T_SAR()}` : ''}</h4>
@@ -3805,7 +3839,7 @@ function readHash() { // returns the camera to restore, if any
    rebar.json (Virtual warehouse\Tools\build_rebar.py) holds every rebar set of the shop drawing model
    25008-AHB-ZZZ-XXX-SD-STR-00 in columns, each linked to the element of this model that hosts it; rebar-bars.json holds
    the bars' centre lines (base64, like mep.json) and is read only when the Virtual warehouse first opens. An element's steel is fixed as the steel
-   fixing activity of its work item sweeps across it (the bands the concrete uses), so the plan gives the steel of each
+   fixing activity of its work item sweeps across it, so the plan gives the steel of each
    diameter in the building, what the next 3 weeks need and what comes later. Weights are the bar bending schedules'
    net weights: no cutting waste. With no rebar.json beside the page the Virtual warehouse is not offered and the Site
    warehouse counts steel use as in v17. */
@@ -3838,8 +3872,8 @@ const rbFrac = (p, b) => { const b0 = b ? b[0] : 0, b1 = b ? b[1] : 1; return p 
 /* v19, Rebar tracking (Nabhani, 17 Dec 2026): "we will change this function to rebar tracking where we can see the rebar
    used the concrete used and the upcoming quantity needed based on the revit models as well as the plan". The view keeps
    the key 'virtual' (links write #view=rebar). Steel is used when a work inspection request (WIR) in the register approved
-   its activity, or when the plan has it fixed with no approved WIR on file; the two are kept apart. Concrete is used as
-   the plan's pours sweep across each work item, the same shares as the Site now figures. */
+   its activity, or when the plan has it fixed with no approved WIR on file; the two are kept apart. Concrete is used by
+   the plan's pours, the same shares as the Site now figures; since v22 a work item's concrete changes state as a whole. */
 const RT_STATES = ['uok', 'uno', 'next', 'later'];
 let WIRX = null, CCF = null;
 function wirIdx() { // the WIRs in the register (warehouse.json): for each plan activity (short id), the WIRs on it
@@ -3898,8 +3932,8 @@ function rbFigures() {
   for (const o of [tot, ...Object.values(dia), ...items.values(), ...els.values()]) { o.later = Math.max(0, o.need - o.used - o.next); o.fixed = o.used; }
   return (RBF = { key, els, dia, items, tot, W, setSt, setW, wk, noW });
 }
-// Concrete in m³, as the Site now figures: each work item's pours (their % at the data date) sweep across its elements;
-// next 3 weeks to the end of the look-ahead window. Used concrete counts as approved where its element's steel was
+// Concrete in m³, as the Site now figures: each work item by its pours' % at the data date, all of its elements in one
+// state (v22); next 3 weeks to the end of the look-ahead window. Used concrete counts as approved where its element's steel was
 // approved by a WIR (or its work item's steel fixing, where the rebar model has no bars in the element).
 function ccFigures() {
   const F = rbFigures(); if (!F) return null;
@@ -3909,13 +3943,12 @@ function ccFigures() {
   for (const w of Object.values(WORK)) {
     if (!w.els.length || !(w.m3 > 0)) continue;
     const c0 = castFrac(w, a => a.act), c3 = Math.max(c0, castFrac(w, v3)), wok = !!wirOfAct(rbAct(w))?.some(x => x.ok && !x.parts);
-    const xs = [];
-    w.els.forEach((n, j) => {
-      const m3 = M.els[n].m3; if (!(m3 > 0)) return;
-      const b = w.band?.[j], f0 = rbFrac(c0, b), f3 = Math.max(f0, rbFrac(c3, b)), r = F.els.get(n), ph = rtPhase(f0, f3 - f0);
-      const ok = r && r.used > 0 ? r.ok >= 0.5 * r.used : wok;
-      const o = { n, w, m3, f0, f3, ok, st: ph === 'u' ? (ok ? 'uok' : 'uno') : ph }; els.set(n, o); xs.push(o);
-    });
+    const xs = [], ph = rtPhase(c0, c3 - c0);
+    for (const n of w.els) {
+      const m3 = M.els[n].m3; if (!(m3 > 0)) continue;
+      const r = F.els.get(n), ok = r && r.used > 0 ? r.ok >= 0.5 * r.used : wok;
+      const o = { n, w, m3, f0: c0, f3: c3, ok, st: ph === 'u' ? (ok ? 'uok' : 'uno') : ph }; els.set(n, o); xs.push(o);
+    }
     // the work item's totals as the Site now figures (its volume times its pours' share); the approved part by element
     const u = sum(xs, o => o.m3 * o.f0), uOk = sum(xs, o => o.ok ? o.m3 * o.f0 : 0), it = { w, ...z() };
     it.need = w.m3; it.used = w.m3 * c0; it.next = w.m3 * (c3 - c0); it.ok = u > 1e-9 ? it.used * uOk / u : 0;
@@ -4162,8 +4195,8 @@ function rbBody() {
     <h3 class="hh">${L('WIRs', 'طلبات الفحص')}</h3>${noList}${wList}
     <h3 class="hh">${L(`Next 3 weeks: steel to fix and concrete to cast by ${fmtD(W.to)}`, `الأسابيع الثلاثة القادمة: الحديد للتركيب والخرسانة للصب حتى ${fmtD(W.to)}`)}</h3>
     ${list.length ? `<ul class="list whitems">${list.map(row).join('')}</ul>` : `<p class="hint">${L('No steel fixing or pours in the next 3 weeks.', 'لا يوجد تركيب حديد أو صب في الأسابيع الثلاثة القادمة.')}</p>`}
-    <p class="hint" style="margin-top:10px">${L(`Steel from the shop drawing model ${esc(RB.source)} (${esc(RB.issue || '')}); concrete from the structural model. Weights are the bar bending schedules' net weights, so cutting waste comes on top. Each element's steel and concrete are used as the plan's steel fixing and pours sweep across its work item; which elements are done on site may differ. WIRs: the register's WIR sheet (${nW}), each tied to the plan activities it approves.${mv ? ` ${mv} elements of the shop drawing model (${rbT(mvKg)} t) are not in this model and are shown on the nearest element.` : ''}`,
-      `الحديد من نموذج مخططات التنفيذ ${esc(RB.source)}، والخرسانة من النموذج الإنشائي. الأوزان هي الأوزان الصافية في جداول ثني الحديد، وهدر القص يُضاف عليها. يُحتسب حديد كل عنصر وخرسانته مستخدمين كلما تقدّم تركيب الحديد والصب في بنده حسب الخطة؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع. طلبات الفحص: ورقة WIR في السجل (${nW})، وكل طلب مربوط بأنشطة الخطة التي يعتمدها.${mv ? ` ${mv} عنصراً من نموذج التنفيذ (${rbT(mvKg)} طن) غير موجودة في هذا النموذج وتظهر على أقرب عنصر.` : ''}`)}</p>`;
+    <p class="hint" style="margin-top:10px">${L(`Steel from the shop drawing model ${esc(RB.source)} (${esc(RB.issue || '')}); concrete from the structural model. Weights are the bar bending schedules' net weights, so cutting waste comes on top. The steel of a work item counts as used in step with its steel fixing % in the plan, one element after another, and its concrete all at once when it is cast; which elements are done on site may differ. WIRs: the register's WIR sheet (${nW}), each tied to the plan activities it approves.${mv ? ` ${mv} elements of the shop drawing model (${rbT(mvKg)} t) are not in this model and are shown on the nearest element.` : ''}`,
+      `الحديد من نموذج مخططات التنفيذ ${esc(RB.source)}، والخرسانة من النموذج الإنشائي. الأوزان هي الأوزان الصافية في جداول ثني الحديد، وهدر القص يُضاف عليها. يُحتسب حديد كل بند مستخدماً مع تقدّم نسبة تركيب الحديد في الخطة، عنصراً بعد عنصر، وخرسانته كلها مرة واحدة عند صبها؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع. طلبات الفحص: ورقة WIR في السجل (${nW})، وكل طلب مربوط بأنشطة الخطة التي يعتمدها.${mv ? ` ${mv} عنصراً من نموذج التنفيذ (${rbT(mvKg)} طن) غير موجودة في هذا النموذج وتظهر على أقرب عنصر.` : ''}`)}</p>`;
 }
 // The card of an element in Rebar tracking: its steel by diameter, its WIR, its concrete and its bar marks.
 function renderRbCard(card) {
@@ -4675,10 +4708,10 @@ function paintStore() {
   const R = !keys && !S.whOff.has('used') && RB && [...WHF.values()].some(x => x.plan) ? rbFigures() : null; // v19, Used: the steel in the building, approved by a WIR or not
   for (const w of Object.values(WORK)) {
     if (!w.els.length || (w.wp && !S.wp)) continue;
-    const on = !!keys?.has(w.key), sts = on ? elemStates(w, a => a.act) : null;
-    w.els.forEach((n, j) => {
+    const on = !!keys?.has(w.key), done = on && itemState(w, a => a.act).s === 'built';
+    w.els.forEach(n => {
       let col = cGhost, sol = false, ck = null;
-      if (on) { const done = sts?.[j]?.s === 'built'; col = done ? cDone : cTodo; sol = true; ck = done ? 'whdone' : 'whtodo'; }
+      if (on) { col = done ? cDone : cTodo; sol = true; ck = done ? 'whdone' : 'whtodo'; }
       else if (R) { const r = R.els.get(n); if (r && (r.st === 'uok' || r.st === 'uno')) { col = r.st === 'uok' ? cDone : cNo; sol = true; ck = 'wh' + r.st; } }
       const e = M.els[n];
       for (let v = e.vo; v < e.vo + e.vn; v++) { colors[3 * v] = col.r; colors[3 * v + 1] = col.g; colors[3 * v + 2] = col.b; }
@@ -4895,7 +4928,7 @@ function renderWhCard(card) {
   const keys = whLinkKeys(it), linkOn = S.whLink === k;
   let where = esc(L(it.use || '', it.useAr || it.use || ''));
   if (keys?.size) {
-    const ws = [...keys].map(x => WORK[x]), m3 = sum(ws, w => w.m3), done = sum(ws, w => { const sts = elemStates(w, a => a.act); return sts ? sum(w.els.map((n, j) => [n, j]), ([n, j]) => sts[j]?.s === 'built' ? M.els[n].m3 : 0) : 0; });
+    const ws = [...keys].map(x => WORK[x]), m3 = sum(ws, w => w.m3), done = sum(ws, w => w.m3 * castFrac(w, a => a.act));
     where += m3 > 0 ? esc(L(`. In the model: ${Math.round(done / m3 * 100)}% of that concrete is cast (${fmtM3(done)} of ${fmtM3(m3)}).`, `. في النموذج: صُبّ ${Math.round(done / m3 * 100)}% من هذه الخرسانة (${fmtM3(done)} من ${fmtM3(m3)}).`)) : '';
   }
   card.innerHTML = `<button class="x" type="button" aria-label="${L('Close', 'إغلاق')}" data-close>×</button>

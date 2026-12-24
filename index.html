@@ -656,8 +656,13 @@ pre.csv{text-align:left}
   .stage.carded .floors{display:none}
   .tl .sp button[data-jump=start],.tl .sp button[data-jump=end]{display:none}
   .tl .top{gap:8px 10px}
+  /* v22: the 4D timeline takes the height of the screen, and its box keeps only the colour key: the date is in the bar below */
+  .work:has(.stage.timeline){height:calc(100vh - 50px);height:calc(100svh - 50px)}
+  .stage.timeline .tlhead{display:none}
+  .stage.timeline .stamp:has(.tlhead){top:8px;max-width:calc(100% - 100px)}
+  .stage.timeline .tlhead + .k{margin-top:-3px}
 }
-@media (max-width:340px){.brand .app{display:none}}
+@media (max-width:374px){.brand .app{display:none}}
 @media (max-width:350px){ /* small phones (320 px): the views and the two model tools stay on one line */
   .tools{gap:3px}
   .tools button{padding:5px 6px;font-size:11.5px;white-space:nowrap}

@@ -4,6 +4,15 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+## v22, 24 Dec 2026: work is cast at once
+
+- **A work item changes colour as a whole.** The 4D timeline, Cost (5D) and the views around them coloured a part-done work item element by element from the north side, so a floor's columns were cast a few at a time. Now all the columns from L01 to L02 take each stage together: formwork from 23 Dec, steel from 23 Dec to 28 Dec, cast on 28 and 29 Dec. It is the same on every floor.
+- **A floor's slab and beams are one pour.** On the 4D timeline each part (beams, solid slabs, hordi slab, Siporex blocks) shows its own formwork, blocks and steel on the plan's dates, then waits, and the whole floor is cast on the last of its casting dates: L02 on 11 and 12 Jan 2027, the roof on 19 and 20 Jan. The plan itself casts them on different days (L02: beams 3 Jan, solid slabs 6 Jan, hordi slab 11 Jan): this is listed under **Problems → For the planner**. Next week, Next 3 weeks, Key dates and the sleeves keep the plan's own dates, and no plan date changes.
+- **The parapet at L02 is a step of its own.** The short columns on the L02 slab, the beams on top of them and the low walls (58 elements, 9.7 m³) were with the columns from L02 to the roof and with the L02 beams. They have no activity in the plan, so they now go with its parapet (SP.RF.17 to 20), cast on 25 and 26 Jan, after the roof slab.
+- **An activity is under way from its first day and done from the day after its last**, and nothing shows formwork removal before it is cast. Work the plan reports as cast shows as cast.
+- **What moves in the figures:** progress, cost and totals are the same. With the L02 parapet later, the next 3 weeks need 17.7 t of steel (was 18.9) and 102 m³ of concrete (was 108). Rebar tracking and the Site warehouse still count the steel by its steel fixing %.
+- **On a phone** the 4D timeline takes the height of the screen, so the model is no longer hidden behind the boxes.
+
 ## v21, 24 Dec 2026: Site now shows the whole of a started floor
 
 - With the plan of 24 Dec, the columns from L01 to L02 are at 60% formwork and 60% steel fixing, none cast. **Site now** coloured the first 60% of them from the north side and left the south side as **Not started**, so 16 of the 32 columns and walls looked missing. The plan gives one % for the whole work item and does not say which of its elements are done.
@@ -150,12 +159,13 @@ The same steps are in the 4D itself: press **How to update** in the **Details** 
 
 The 5D follows the dashboard's dates as they are, so it always matches the dashboard. Since v16 it also follows the planner's naming, where a floor's columns are the ones under its slab (see v16 above), so each floor's columns come before the slab they carry and after the slab they stand on. Where the programme has columns before the slab they stand on, or beams before the columns under them, it is listed under **Problems**, **For the planner**, with ways to fix it in P6.
 
-## How the colours fill in
+## How the colours change
 
-The plan gives one % for each stage of a work item (for example, formwork of the ground floor beams at L00). It does not say which of the item's elements are done.
+The plan gives one % for each stage of a work item (for example, formwork of the beams at L02). It does not say which of the item's elements are done, and on site an item is cast at once. So since v22 a work item changes colour as a whole; only the steel in Rebar tracking and the Site warehouse still follows the steel fixing %.
 
-- **Site now** (since v21): once work has started on a work item, all of its elements show as **Not built (not cast yet)**. As the pour goes in, they turn green across the floor in step with the casting %. Tap an element for the work item's % by stage.
-- **4D timeline**, **Cost (5D)** and **Rebar tracking**: the elements change colour one by one as the activity's % goes up, in a sweep along the long side of the building, from north to south: at 50% formwork, about half of the beams (by volume) show formwork. The share follows the plan's %; which elements are actually done on site may differ. Tap an element to see its own state and the work item's.
+- **Site now**: once work has started on a work item, all of its elements show as **Not built (not cast yet)**. They turn green once all of its concrete is reported cast. Tap an element for the work item's % by stage.
+- **4D timeline**: an activity is under way from its first day and done from the day after its last. The slab and beams of a floor are one pour: each part shows its own formwork, blocks and steel, and the whole floor is cast on the last of its casting dates in the plan. A part the plan reports as cast shows as cast. Tap an element for the stage, its dates and the pour it belongs to.
+- **Rebar tracking** and the **Site warehouse** count steel by the steel fixing % of each work item, element by element from north to south, since steel is fixed over several days; which elements are done on site may differ. Concrete changes with its pour, a whole work item at a time.
 
 ## Site updates (when site is ahead of the dashboard)
 
