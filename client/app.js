@@ -1934,8 +1934,9 @@ let pageTitle = null; // the page's own title, kept while the report is open und
 let PROJ; // the project's parties for the summary (releases.json "project", a private file like the design's); undefined until asked, null when there is none
 const reportName = () => (REL ? L(`Report ${REL.no}`, `التقرير ${REL.no}`) : L('Report', 'التقرير'));
 // How a report is laid out, kept in its release (look) so that an issued report stays as it was: 2 since 24 Dec 2026, from
-// Nabhani's comments on Report 2: a plain cover, the logo, the page number and the words straight on a picture, dark or
-// light to suit it (inkPages), and the ahb logo on the workers of the 3D. Report 1 has no look: it keeps the first one.
+// Nabhani's comments on Report 2: a plain cover, the logo straight on a picture, dark or light to suit it (inkPages), the
+// caption and the page number of a photo in white on one black shade that rises from the bottom (.pr-shade), and the ahb
+// logo on the workers of the 3D. Report 1 has no look: it keeps the first one.
 const repLook = () => (REL && !(+REL.look >= 2) ? 1 : 2);
 const liveLink = () => REL_LINK || location.origin + location.pathname.replace(/index\.html$/, '');
 let ready3d = null; const READY3D = new Promise(r => { ready3d = r; }); // true once the 3D can draw stills, false when it could not start
@@ -2238,8 +2239,8 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     const cw = n <= 2 ? 576 : n === 3 ? 378 : n === 4 ? 280 : n <= 6 ? 340 : n <= 8 ? 280 : n <= 18 ? 176 : 130;
     add(no => `<section class="pr-page pr-div"><header class="pr-hd"><div><h2>${esc(L('Site photos', 'صور الموقع'))}</h2><p>${esc(from == null ? L('From the start', 'من البداية') : L(`Since ${sinceName}`, `منذ ${sinceName}`))} · ${esc(tie(fmtRange(photos[0].t, photos[n - 1].t)))}</p></div>${logo}</header>
       <ol class="pr-phs${n > 8 ? ' many' : ''}" style="--c:${cols};--w:${cw}px">${photos.map((p, i) => `<li><img src="${esc(p.thumb || p.file)}" alt=""><div><b>${esc(tie(fmtD(p.t, true)))}</b><i>${esc(L(`Page ${+no + 1 + i}`, `صفحة ${+no + 1 + i}`))}</i></div><span>${esc(photoCap(p))}</span></li>`).join('')}</ol>${foot(no)}</section>`, L('Site photos', 'صور الموقع'));
-    const on = plain ? ['pr-on cap" data-ink', 'pr-on no" data-ink'] : ['pr-tag"', 'pr-tag2"']; // straight on the photo, or Report 1's black tags
-    for (const p of photos) add(no => `<section class="pr-page pr-photo"><img src="${esc(p.file)}" alt="">${ltag}
+    const on = plain ? ['pr-on cap"', 'pr-on no"'] : ['pr-tag"', 'pr-tag2"'], shade = plain ? '<i class="pr-shade"></i>' : ''; // white on one shade over the photo, or Report 1's black tags
+    for (const p of photos) add(no => `<section class="pr-page pr-photo"><img src="${esc(p.file)}" alt="">${shade}${ltag}
       <div class="${on[0]}><b>${MSK[p.milestone] ? `${esc(msShort(MSK[p.milestone]))} · ` : ''}${esc(fmtD(p.t, true))}</b><span>${esc(photoCap(p))}</span></div>
       <div class="${on[1]}>${edited(p) ? `<span>${esc(edited(p))}</span>` : ''}<b>${no}</b></div></section>`);
   }
@@ -2290,11 +2291,11 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     ${hero ? '' : qrCard}</section>`);
   return { n: pages.length, html: pages.map((p, i) => p.f(String(i + 1))).join('') };
 }
-function inkPages(root) { // the logo, the page number and the words on a picture: black or white, by the picture under them
+function inkPages(root) { // the logo on a picture, and the words on the finished villa: black or white, by the picture under them
   // (Nabhani, 24 Dec 2026: "instead of having a background ... adaptive logo so it goes darker or lighter based on the image background").
   // Black where the picture is light under a mark (less than a third of it too dark for black ink) and white would ask for more help, else
-  // white. Where the picture is too busy for that ink it goes a little lighter, or darker, towards the mark's corner: only as far as the
-  // ink needs (--a), with no edge to it
+  // white. Only the words on the villa may ask for a shade: a little darker, or lighter, towards their corner, as far as the ink needs
+  // (--a). The caption and the page number of a photo need none of this: they are white on the black shade of the page (.pr-shade)
   const W = 640, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
   const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
   const srgb = l => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);

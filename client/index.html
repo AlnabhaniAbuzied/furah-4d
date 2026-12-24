@@ -810,18 +810,15 @@ body.final .stamp .frow{margin-top:2px}
 .pr-tag2 b{font:500 13px/1.3 var(--mono)}
 .pr-ltag{position:absolute;inset-inline-end:0;top:30px;padding:10px 14px 11px;padding-inline-end:56px;background:#000}
 .pr-ltag .pr-logo{height:24px}
-/* since Report 2: the marks stand straight on the picture, black or white to suit it. Where a picture is too busy for that, it darkens, or
-   lightens, softly towards the mark's corner: --a, no more than the ink needs (app.js inkPages) */
-.pr-on{position:absolute;isolation:isolate;color:#fff;--ink:0 0 0;--cx:0%;--cy:100%}
+/* since Report 2: one black shade over the whole photo, from the bottom up to white at the top, as Nabhani's PowerPoint example shows it on
+   its white slide (24 Dec 2026): 54% at the bottom, a third at a fifth of the way up, none from about the top third. The example mixes white in
+   on the way up, which makes a photo pale, so here the same greys come from black alone and the top of the photo stays as it is. The caption
+   and the page number are white on it; the logo is black or white by the picture (app.js inkPages) */
+.pr-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgb(0 0 0 / 0) 0%,rgb(0 0 0 / 0.014) 35%,rgb(0 0 0 / 0.045) 41.5%,rgb(0 0 0 / 0.080) 48%,rgb(0 0 0 / 0.120) 54.5%,rgb(0 0 0 / 0.165) 61%,rgb(0 0 0 / 0.215) 67.5%,rgb(0 0 0 / 0.270) 74%,rgb(0 0 0 / 0.330) 80.5%,rgb(0 0 0 / 0.395) 87%,rgb(0 0 0 / 0.465) 93.5%,rgb(0 0 0 / 0.540) 100%)}
+.pr-on{position:absolute;isolation:isolate;color:#fff;--ink:0 0 0;--cx:0%;--cy:0%}
 .pr-on.dk{color:#000;--ink:255 255 255}
-.pr-on::before{content:"";position:absolute;z-index:-1;pointer-events:none;opacity:var(--a,0);background:radial-gradient(ellipse farthest-side at var(--cx) var(--cy),rgb(var(--ink)) 0 58%,rgb(var(--ink) / .84) 67%,rgb(var(--ink) / .52) 78%,rgb(var(--ink) / .2) 89%,rgb(var(--ink) / 0) 100%)}
-.pr-on.lg,.pr-on.no,:root[lang=ar] .pr-on.cap,:root[lang=ar] .pr-on.pan{--cx:100%}
-:root[lang=ar] .pr-on.lg,:root[lang=ar] .pr-on.no{--cx:0%}
-.pr-on.lg,.pr-on.pan{--cy:0%}
-.pr-on.lg::before{inset-inline-end:-56px;top:-34px;width:calc((100% + 56px) * 2.8);height:calc((100% + 34px) * 2.8)}
-.pr-on.cap::before{inset-inline-start:-56px;bottom:-40px;width:calc((100% + 56px) * 2);height:calc((100% + 40px) * 2.4)}
-.pr-on.no::before{inset-inline-end:-56px;bottom:-42px;width:calc((100% + 56px) * 2.4);height:calc((100% + 42px) * 2.4)}
-.pr-on.pan::before{inset-inline-start:-56px;top:-28px;width:calc((100% + 56px) * 2);height:calc((100% + 28px) * 2.4)}
+:root[lang=ar] .pr-on.pan{--cx:100%}
+.pr-on.pan::before{content:"";position:absolute;z-index:-1;pointer-events:none;inset-inline-start:-56px;top:-28px;width:calc((100% + 56px) * 2);height:calc((100% + 28px) * 2.4);opacity:var(--a,0);background:radial-gradient(ellipse farthest-side at var(--cx) var(--cy),rgb(var(--ink)) 0 58%,rgb(var(--ink) / .84) 67%,rgb(var(--ink) / .52) 78%,rgb(var(--ink) / .2) 89%,rgb(var(--ink) / 0) 100%)}
 .pr-on.lg{inset-inline-end:56px;top:34px}
 .pr-on.lg .pr-logo{height:30px}
 .pr-on.lg.dk .pr-logo{filter:invert(1)}

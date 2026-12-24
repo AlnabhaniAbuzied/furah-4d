@@ -101,10 +101,12 @@ is, so that the reports compare picture by picture.
   finish first planned.
 - **Site photos**: first a black page with all of the photos from the start at a glance (date, caption and the page
   each is on), then a photo to a page (24 at most, spread over the work), each with its milestone, date and caption,
-  and "Edited for presentation" where the photo list says `edited`. The logo, the page number and the caption stand straight
-  on the picture, black where it is light and white where it is dark (`inkPages`; Nabhani, 24 Dec 2026: "instead of having
-  a background ... adaptive logo"); a busy picture darkens or lightens softly towards that corner, no more than the ink needs.
-  No workers in these photos (same day: a safety vest and helmet with the ahb logo, or left out): frame them out.
+  and "Edited for presentation" where the photo list says `edited`. The caption and the page number are white on one black
+  shade over the whole photo, darkest at the bottom and clear by the top third (`.pr-shade`; Nabhani, 24 Dec 2026: "it should be
+  black shading, and it should start from the bottom to the top, black to white", with a PowerPoint example). The logo stands
+  straight on the picture, black where it is light and white where it is dark (`inkPages`; same day: "instead of having a
+  background ... adaptive logo"). Workers stay in these photos and wear the ahb vest (same day: "Give it the vest from now do
+  not remove the workers"); a photo with a vest painted on is `edited`.
 - **What comes next**: every work the plan has in the three weeks from the day the report was issued (a draft: from today; never before the
   day after the progress date), under the week it is due, with what is still to do on it; work the
   plan finishes before that day is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
