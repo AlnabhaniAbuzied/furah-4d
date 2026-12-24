@@ -77,8 +77,9 @@ all kinds of views): every 3D picture of the reports, and the still of the A4 pr
 taken from `REP_CAM` in `app.js` (`repCam()`): on the line through the middle of the plot, from the street side,
 40 degrees above the ground, 48 m from a point 3 m above the plot's middle, with the 36 degree lens. Keep it as it
 is, so that the reports compare picture by picture.
-- **Cover**: the release's `cover` photo, else the newest site photo (without photos the 3D of the villa), the report
-  number, the villa, "The whole work so far", from the start to the progress date, the % done, the handover.
+- **Cover**: plain: the logo on black, the villa's name and the report's number, no picture and no figures (Nabhani, 24 Dec
+  2026: "plain cover with no information to make the client more excited for the rest of the report"). Report 1 keeps its
+  own (no `look`, below): its `cover` photo, else its newest site photo, the villa, the span it covers, the % done, the handover.
 - **Summary**: the project and its parties (the owner and the project manager only from the private `project` file,
   below), the key dates (start, finish as first planned, handover as now expected, progress date, days passed) and
   the contents.
@@ -100,7 +101,10 @@ is, so that the reports compare picture by picture.
   finish first planned.
 - **Site photos**: first a black page with all of the photos from the start at a glance (date, caption and the page
   each is on), then a photo to a page (24 at most, spread over the work), each with its milestone, date and caption,
-  and "Edited for presentation" where the photo list says `edited`.
+  and "Edited for presentation" where the photo list says `edited`. The logo, the page number and the caption stand straight
+  on the picture, black where it is light and white where it is dark (`inkPages`; Nabhani, 24 Dec 2026: "instead of having
+  a background ... adaptive logo"); a busy picture darkens or lightens softly towards that corner, no more than the ink needs.
+  No workers in these photos (same day: a safety vest and helmet with the ahb logo, or left out): frame them out.
 - **What comes next**: every work the plan has in the three weeks from the day the report was issued (a draft: from today; never before the
   day after the progress date), under the week it is due, with what is still to do on it; work the
   plan finishes before that day is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
@@ -154,7 +158,8 @@ The client sees a new update only when one is released, after Nabhani's OK, whil
   How a report's 3D is drawn is kept with it, so that it stays as it was issued: `pours` (`release.py` sets it, since 24 Dec
   2026): a pour is cast at once, as on the page (above); `startedWhole` (for a day before that): the whole of a started
   work item shows; neither: a started item fills in across the floor (Report 1). `model`: the report's own model file,
-  when the page has taken a newer model since.
+  when the page has taken a newer model since. How its pages are laid out is kept too: `look: 2` (`release.py` sets it, since
+  24 Dec 2026) is the plain cover, the marks straight on the pictures and the ahb logo on the 3D's workers; none: Report 1.
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and
   `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
@@ -211,7 +216,10 @@ it is dated after the data date), and under the handover dates. Keep the note cl
 ## The building site (illustrative)
 `site.js` draws the site round the model: hoarding, cabins, materials, a tower crane, an excavator, trucks and
 workers, and the excavation with its soil layers. Their timing follows the programme (set-up, excavation, blinding,
-pours, demobilisation); the machines and people themselves are illustrative. The programme has no activity for the
+pours, demobilisation); the machines and people themselves are illustrative. The workers wear the ahb logo on their vests and
+helmets (`logo`) and keep to the concrete: `standAt` in `app.js` knows the openings, the edges, the walls and the columns. In a
+report's 3D pictures they stand in the same places each time it is opened, the logo towards the view (`pose`). `setLook(1)`
+draws them as before 24 Dec 2026, for Report 1. The programme has no activity for the
 backfill round the basement, so it is shown over the 10 days before the manhole works start.
 
 The site is the real plot from the survey (13 Dec 2026), `SURVEY` in `app.js`, in the model's own metres (local

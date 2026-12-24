@@ -216,10 +216,13 @@ def take_model(out, keep, body):
 
 def draw_as_now(rel):
     """The 3D of this release is drawn as the page draws it now, with the page's model: each pour is cast at once (pourOf in client/app.js,
-    24 Dec 2026). A report issued without the key keeps the drawing it was approved with (startedWhole: the one between the two)."""
+    24 Dec 2026). A report issued without the key keeps the drawing it was approved with (startedWhole: the one between the two).
+    look: the pages of the report itself. 2 since 24 Dec 2026 (Nabhani's comments on Report 2): a plain cover, the logo, page number and
+    captions straight on the pictures, the ahb logo on the workers of the 3D. Report 1 has no look and keeps the first one."""
     for k in ('model', 'startedWhole'):
         rel.pop(k, None)
     rel['pours'] = True
+    rel['look'] = 2
 
 
 def report_photos(path, before):

@@ -505,6 +505,26 @@ export function createSite(opt) {
   }
   const crew = Array.from({ length: 12 }, (_, i) => person(i % 4 === 0 ? C.hatY : C.hatW));
 
+  // The ahb logo on their vests (chest and back, over the band) and helmets (front and back), as on the company's own
+  // vests (Nabhani, 24 Dec 2026: "the animated workers we want to add ahb logo to the vest and helmet"). opt.logo: its
+  // picture, white on nothing; drawn black, as the brand has it on a light ground. A report issued before that is drawn
+  // without it (setLook). ready: the picture is there, or could not be read.
+  const logoMat = new THREE.MeshBasicMaterial({ color: 0x0d0e10, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, visible: false });
+  let logoOn = true, logoThere = false; // logoOn: also on a floor only, below; off as Report 1 was drawn
+  const setLook = look => { logoOn = look >= 2; logoMat.visible = logoOn && logoThere; for (const w of crew) w.g.visible = w.on; };
+  const ready = !opt.logo ? Promise.resolve(false) : new Promise(done => new THREE.TextureLoader().load(opt.logo, tex => {
+    tex.anisotropy = 8; logoMat.map = tex; logoMat.needsUpdate = true; logoThere = true;
+    const r = tex.image.height / tex.image.width, w = 0.39, R = 0.1475, a = 1.3; // the logo's shape; its width on a vest (m); the helmet's radius and the angle it takes there
+    const vest = new THREE.PlaneGeometry(w, w * r), lat = 65 * Math.PI / 180, dl = a * Math.sin(lat) * r; // on the helmet: just over the brim, as high as its width asks
+    const hat = at => new THREE.SphereGeometry(R, 12, 5, at - a / 2, a, lat - dl / 2, dl), front = hat(Math.PI), back = hat(0); // three's sphere starts at its back (-x); a worker faces +x
+    for (const c of crew) for (const s of [1, -1]) {
+      const v = new THREE.Mesh(vest, logoMat), h = new THREE.Mesh(s > 0 ? front : back, logoMat);
+      v.position.set(s * 0.139, 0.485, 0); v.rotation.y = s * Math.PI / 2; h.position.y = 0.86;
+      v.raycast = h.raycast = () => {}; c.body.add(v, h);
+    }
+    logoMat.visible = logoOn; opt.onChange?.(); done(true);
+  }, undefined, () => done(false)));
+
   /* ---------- slab formwork ---------- */
   // Props with a timber bearer on top, under a slab while its formwork is in. The page works out where they stand
   // (under the slab, on the floor below) and tells update() which ones are in on that day.
@@ -564,10 +584,34 @@ export function createSite(opt) {
   }
 
   /* ---------- state from the page ---------- */
-  const S = { excav: 0, craneOn: false, target: null, travelY: B.maxY + 4, pour: false, exMode: null, mixer: false, cycle: 0, exT: 0, live: true };
+  const S = { excav: 0, craneOn: false, target: null, travelY: B.maxY + 4, pour: false, exMode: null, mixer: false, cycle: 0, exT: 0, live: true, areas: [] };
+  // A place in a work area where a worker can stand: the page (opt.stand) knows the floor there, and where there is an opening, an edge, a
+  // wall or a column. next: two numbers from 0 to 1, chance unless given; free: a test of the place
+  function spot(a, next = () => [Math.random(), Math.random()], free = () => true, tries = 24) {
+    for (let k = 0; k < tries; k++) {
+      const [u, v] = next(k), x = a.minX + u * (a.maxX - a.minX), z = a.minZ + v * (a.maxZ - a.minZ), y = a.deck && opt.stand && logoOn ? opt.stand(x, z, a.y) : a.y;
+      if (y != null && free(x, z)) return { x, z, y };
+    }
+    return null;
+  }
+  function standIn(w, area, next, free, tries) { // a place for w in its work area, else in another that has a floor (a floor's edge beams alone carry nobody)
+    for (const a of [area, ...S.areas.filter(b => b !== area)]) { const p = spot(a, next, free, tries); if (p) { w.area = a; return p; } }
+    return null;
+  }
+  function wayFrom(w) { // where to walk next: another place, with a floor all the way
+    const a = w.area; if (!a.deck || !opt.stand || !logoOn) return spot(a);
+    for (let k = 0; k < 6; k++) {
+      const p = spot(a, undefined, undefined, 6); if (!p) continue;
+      const n = Math.ceil(Math.hypot(p.x - w.x, p.z - w.z) / 0.5); let ok = true;
+      for (let i = 0; i < n && ok; i++) { const y = opt.stand(w.x + (p.x - w.x) * i / n, w.z + (p.z - w.z) * i / n, a.y); ok = y != null && Math.abs(y - p.y) < 0.2; }
+      if (ok) return p;
+    }
+    return null;
+  }
   function place(w, area) {
     w.area = area; w.on = !!area; w.g.visible = w.on; if (!area) return;
-    w.x = rand(area.minX, area.maxX); w.z = rand(area.minZ, area.maxZ); w.y = area.y; w.tx = w.x; w.tz = w.z; w.wait = rand(0, 2);
+    w.slot = area; const p = standIn(w, area) || { x: rand(area.minX, area.maxX), z: rand(area.minZ, area.maxZ), y: area.y };
+    w.x = w.tx = p.x; w.z = w.tz = p.z; w.y = p.y; w.wait = rand(0, 2);
     w.g.position.set(w.x, w.y, w.z); w.g.rotation.y = rand(0, Math.PI * 2);
   }
   function update(st) {
@@ -601,6 +645,7 @@ export function createSite(opt) {
     if (!gone && S.mixer) ground.push({ minX: mixer.position.x + 3.6, maxX: mixer.position.x + 5.2, minZ: mixer.position.z - 1.8, maxZ: mixer.position.z - 1.0, y: g0 });
     if (S.exMode === 'dig') ground.push({ minX: ex.position.x - 1.5, maxX: ex.position.x + 1, minZ: ex.position.z - 3.5, maxZ: ex.position.z - 2.4, y: PL ? ex.position.y : g0 });
     if (!gone && cab && (st.setup?.office ?? 1) > 0.3) ground.push({ minX: Math.min(office1.position.x, office2.position.x) - 2, maxX: Math.max(office1.position.x, office2.position.x) + 2, minZ: backZ + 1.6, maxZ: backZ + 2.6, y: g0 });
+    S.areas = areas;
     const key = JSON.stringify([areas.map(a => [a.minX, a.maxX, a.minZ, a.maxZ, a.y].map(v => Math.round(v))), ground.length]);
     if (key !== S.key) {
       S.key = key;
@@ -669,7 +714,7 @@ export function createSite(opt) {
         w.body.rotation.z = -0.35 * Math.max(0, Math.sin(w.ph * 0.5));
         w.arms[0].rotation.z = w.arms[1].rotation.z = -0.9 - 0.3 * Math.sin(w.ph);
         w.legs[0].rotation.z = w.legs[1].rotation.z = 0;
-        if (w.wait <= 0) { const a = w.area; w.tx = rand(a.minX, a.maxX); w.tz = rand(a.minZ, a.maxZ); }
+        if (w.wait <= 0) { const p = wayFrom(w); if (p) { w.tx = p.x; w.tz = p.z; w.y = p.y; } else w.wait = rand(1.5, 4); }
         continue;
       }
       const dx = w.tx - w.x, dz = w.tz - w.z, d = Math.hypot(dx, dz);
@@ -681,6 +726,22 @@ export function createSite(opt) {
       w.g.position.set(w.x, w.y + Math.abs(Math.cos(w.ph)) * 0.03, w.z);
     }
   }
+  // A report's picture, looked at from `at`: every worker stands in the same place each time the report is opened (an issued report
+  // does not change), facing the view or with the back to it, so that the logo on the vest is in the picture
+  function pose(at) {
+    const taken = []; let i = 0;
+    for (const w of crew) {
+      if (!w.on) continue;
+      const n = ++i, s = n % 2 ? 0.14 : -0.14, turn = ((n * 0.5698403) % 1 - 0.5) * 0.8;
+      const p = standIn(w, w.slot, k => { const j = n + k * crew.length; return [(0.5 + j * 0.7548777) % 1, (0.5 + j * 0.5698403) % 1]; }, // spread evenly over the area
+        (x, z) => taken.every(q => Math.hypot(q.x - x, q.z - z) > 1.5), 60);
+      w.g.visible = !!p; if (!p) continue;
+      taken.push(p); w.x = w.tx = p.x; w.z = w.tz = p.z; w.y = p.y;
+      w.g.position.set(w.x, w.y, w.z); w.g.rotation.y = Math.atan2(w.z - at.z, at.x - w.x) + (n % 3 ? 0 : Math.PI) + turn;
+      w.legs[0].rotation.z = s; w.legs[1].rotation.z = -s; w.arms[0].rotation.z = -s; w.arms[1].rotation.z = s; w.body.rotation.z = 0;
+    }
+    if (mixer.userData.spin) mixer.userData.spin.rotation.x = 0;
+  }
   function tick(dt) {
     if (FINAL) return;
     dt = Math.min(dt, 0.1);
@@ -689,7 +750,7 @@ export function createSite(opt) {
   }
   void tmp;
   return {
-    group: root, update, tick, setProps, setFinal, fence: F, pit: { topOff, bottom }, crane: crane.position.clone(), height: H,
+    group: root, update, tick, setProps, setFinal, setLook, pose, ready, fence: F, pit: { topOff, bottom }, crane: crane.position.clone(), height: H,
     setEdgeColor(hex, op) { edgeMat.color.setHex(hex); edgeMat.opacity = op; },
   };
 }

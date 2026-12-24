@@ -602,7 +602,7 @@ function initThree() {
   three = { renderer, scene, camera, controls, hemi, sun, edgeMat, edgeGhostMat, selMat, need: true, shadows, coarse, refit: true };
   Object.assign(three, M.gl = modelMeshes(M));
   const pitBox = basementBox();
-  site = createSite({ box: M.box, pit: pitBox, groundY: GROUND, shadows, ...siteContext() });
+  site = createSite({ box: M.box, pit: pitBox, groundY: GROUND, shadows, logo: 'ahb-logo.png', stand: standAt, onChange: () => { three.need = true; }, ...siteContext() });
   scene.add(site.group); three.pitBox = pitBox;
   controls.addEventListener('change', () => { three.need = true; });
   applyTheme3D();
@@ -625,6 +625,7 @@ function initThree() {
   setupPicking(canvas);
   setTimeout(async () => {
     await buildEdges(HOME); paint();
+    await Promise.race([site.ready, new Promise(r => setTimeout(r, 4000))]); // the workers' logo is in the stills too
     three.ready = true; ready3d(true); takeShots();
   }, 60);
 }
@@ -831,7 +832,7 @@ function workAreas(st) { // where people work at this date: on the elements unde
   });
   return [...groups.values()].sort((a, b) => b.n - a.n).slice(0, 3).map(g => {
     const sx = Math.min(1.2, (g.maxX - g.minX) / 4), sz = Math.min(1.2, (g.maxZ - g.minZ) / 4);
-    return { minX: g.minX + sx, maxX: g.maxX - sx, minZ: g.minZ + sz, maxZ: g.maxZ - sz, y: g.y };
+    return { minX: g.minX + sx, maxX: g.maxX - sx, minZ: g.minZ + sz, maxZ: g.maxZ - sz, y: g.y, deck: true };
   });
 }
 function siteState(t) {
@@ -867,38 +868,55 @@ function siteState(t) {
 }
 function updateSite() { if (site && D) { site.update(siteState(S.t)); three.need = true; } }
 
+/* ---------- the faces of the model ---------- */
+function facesOf(e) { // an element's faces that look up and down, as triangles (kept with it)
+  if (e.faces) return e.faces;
+  const P = M.pos, I = M.gidx, up = [], dn = [];
+  for (let j = e.io; j < e.io + e.in; j += 3) {
+    const a = I[j] * 3, b = I[j + 1] * 3, c = I[j + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    if (ny === 0 || Math.abs(ny) < 0.5 * Math.hypot(nx, ny, nz)) continue;
+    (ny > 0 ? up : dn).push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2]);
+  }
+  return (e.faces = { up, dn });
+}
+function faceY(e, x, z, list, lowest, cap = Infinity) { // the height of a face over the point (x, z): the lowest, or the highest one not above cap
+  if (x < e.min[0] || x > e.max[0] || z < e.min[2] || z > e.max[2]) return null;
+  let best = null;
+  for (let k = 0; k < list.length; k += 9) {
+    const x1 = list[k], z1 = list[k + 2], x2 = list[k + 3], z2 = list[k + 5], x3 = list[k + 6], z3 = list[k + 8];
+    const d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3); if (Math.abs(d) < 1e-9) continue;
+    const a = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, b = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, c = 1 - a - b;
+    if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
+    const y = a * list[k + 1] + b * list[k + 4] + c * list[k + 7];
+    if (y <= cap && (best == null || (lowest ? y < best : y > best))) best = y;
+  }
+  return best;
+}
+function standAt(x, z, y) { // the height of the concrete a worker on the level y stands on at this point; null over an opening, at an edge, by a wall or a column
+  const st = S.states; if (!M || !st) return y;
+  const floor = (px, pz) => {
+    let h = null;
+    for (const e of M.els) {
+      if (px < e.min[0] || px > e.max[0] || pz < e.min[2] || pz > e.max[2] || e.max[1] < y - 0.55 || e.min[1] > y + 1.9 || e.hide || (st[e.n] !== 'built' && st[e.n] !== 'prog')) continue;
+      const f = facesOf(e), up = faceY(e, px, pz, f.up, false); if (up == null) continue;
+      if (up > y + 0.3) { if ((faceY(e, px, pz, f.dn, true) ?? e.min[1]) < y + 1.9) return null; } // something stands here, or hangs too low
+      else if (up > y - 0.55 && (h == null || up > h)) h = up;
+    }
+    return h;
+  };
+  const at = floor(x, z); if (at == null) return null;
+  for (const [dx, dz] of [[0.35, 0], [-0.35, 0], [0, 0.35], [0, -0.35]]) { const n = floor(x + dx, z + dz); if (n == null || Math.abs(n - at) > 0.25) return null; }
+  return at;
+}
+
 /* ---------- slab formwork on the model ---------- */
 // A suspended slab keeps its formwork from the programme's carpentry activity to its removal activity. The props are
 // placed from the model: on a grid under the slab, each one down to the floor below. Illustrative, like the site.
 const PROP_STEP = 1.5;
 let PROPS = [];
 function buildProps() {
-  const P = M.pos, I = M.gidx, faces = new Map();
-  const facesOf = e => { // an element's faces that look up and down, as triangles
-    let f = faces.get(e.n); if (f) return f;
-    const up = [], dn = [];
-    for (let j = e.io; j < e.io + e.in; j += 3) {
-      const a = I[j] * 3, b = I[j + 1] * 3, c = I[j + 2] * 3;
-      const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      if (ny === 0 || Math.abs(ny) < 0.5 * Math.hypot(nx, ny, nz)) continue;
-      (ny > 0 ? up : dn).push(P[a], P[a + 1], P[a + 2], P[b], P[b + 1], P[b + 2], P[c], P[c + 1], P[c + 2]);
-    }
-    f = { up, dn }; faces.set(e.n, f); return f;
-  };
-  const faceY = (e, x, z, list, lowest, cap = Infinity) => { // the height of a face over the point (x, z): the lowest, or the highest one not above cap
-    if (x < e.min[0] || x > e.max[0] || z < e.min[2] || z > e.max[2]) return null;
-    let best = null;
-    for (let k = 0; k < list.length; k += 9) {
-      const x1 = list[k], z1 = list[k + 2], x2 = list[k + 3], z2 = list[k + 5], x3 = list[k + 6], z3 = list[k + 8];
-      const d = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3); if (Math.abs(d) < 1e-9) continue;
-      const a = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / d, b = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / d, c = 1 - a - b;
-      if (a < -1e-6 || b < -1e-6 || c < -1e-6) continue;
-      const y = a * list[k + 1] + b * list[k + 4] + c * list[k + 7];
-      if (y <= cap && (best == null || (lowest ? y < best : y > best))) best = y;
-    }
-    return best;
-  };
   const deckEls = keys => keys.flatMap(k => (WORK[k]?.els || []).map(n => M.els[n])).filter(e => e.c === 'Floors' || e.c === 'Structural Framing');
   // one deck of formwork per floor (its slabs, its hordi slab with the blocks, and its beams), and one each for the
   // slab between L00 and L01 and for the ramp slab; the props follow the slab's formwork activities
@@ -1915,6 +1933,10 @@ let PICREP = false, picRun = 0, REL_LINK = null, picFrom = null; // picFrom: the
 let pageTitle = null; // the page's own title, kept while the report is open under its own
 let PROJ; // the project's parties for the summary (releases.json "project", a private file like the design's); undefined until asked, null when there is none
 const reportName = () => (REL ? L(`Report ${REL.no}`, `التقرير ${REL.no}`) : L('Report', 'التقرير'));
+// How a report is laid out, kept in its release (look) so that an issued report stays as it was: 2 since 24 Dec 2026, from
+// Nabhani's comments on Report 2: a plain cover, the logo, the page number and the words straight on a picture, dark or
+// light to suit it (inkPages), and the ahb logo on the workers of the 3D. Report 1 has no look: it keeps the first one.
+const repLook = () => (REL && !(+REL.look >= 2) ? 1 : 2);
 const liveLink = () => REL_LINK || location.origin + location.pathname.replace(/index\.html$/, '');
 let ready3d = null; const READY3D = new Promise(r => { ready3d = r; }); // true once the 3D can draw stills, false when it could not start
 // a browser that can print on a sheet of the report's own size (@page size); without it the report is read on screen
@@ -1979,15 +2001,18 @@ function projStory(n = 6, from = null) { // the structure at n moments from `fro
 }
 function reportShots(story, cover) { // the report's 3D pictures, all from the reports' one view: the structure at the progress date (new since the last update in yellow), the next weeks as planned (their work in yellow), the moments of the story, the cover when there is no photo
   if (!three || !three.ready || !D || !M) return null;
-  const out = { hero: null, cover: null, story: [], next: null }, v = repCam();
-  const take = ([W, H], list) => offscreen(W, H, (grab, mode) => { for (const [t, shot, put] of list) { S.t = t; S.focus = null; S.shot = shot; mode(false); put(grab(v.pos, v.target, 0.9)); } }, { ratio: 2, day: true });
+  const out = { hero: null, cover: null, story: [], next: null }, v = repCam(), ratio = repLook() >= 2 ? 3 : 2; // finer since the workers wear the logo
+  const take = ([W, H], list) => offscreen(W, H, (grab, mode) => { for (const [t, shot, put] of list) { S.t = t; S.focus = null; S.shot = shot; mode(false); if (repLook() >= 2) site.pose(v.pos); put(grab(v.pos, v.target, 0.9)); } }, { ratio, day: true });
   const now = statesBy(D.dd), t0 = lookFrom(), t1 = t0 + REP_AHEAD * DAY, at0 = statesBy(t0), then = statesBy(t1), soon = new Uint8Array(M.els.length);
   for (const e of M.els) if (!e.hide && e.ms && (then[e.n] === 'built' || then[e.n] === 'prog') && at0[e.n] !== 'built') soon[e.n] = 1; // the work planned in the report's three weeks
-  take(REP_SHOT.big, [[D.dd, { states: now }, src => { out.hero = src; }], [t1, { states: then, mark: soon }, src => { out.next = src; }]]);
-  if (cover) take(REP_SHOT.cover, [[D.dd, { states: now, plain: true }, src => { out.cover = src; }]]);
   const moment = s => [s.t, { states: s.st, mark: s.mark }, src => out.story.push(src)], large = story.length === 3 ? 1 : 0; // of three moments the last is shown large
-  if (story.length) take(REP_SHOT.step, story.slice(0, story.length - large).map(moment));
-  if (large) take(REP_SHOT.big, story.slice(-1).map(moment));
+  site.setLook(repLook());
+  try {
+    take(REP_SHOT.big, [[D.dd, { states: now }, src => { out.hero = src; }], [t1, { states: then, mark: soon }, src => { out.next = src; }]]);
+    if (cover) take(REP_SHOT.cover, [[D.dd, { states: now, plain: true }, src => { out.cover = src; }]]);
+    if (story.length) take(REP_SHOT.step, story.slice(0, story.length - large).map(moment));
+    if (large) take(REP_SHOT.big, story.slice(-1).map(moment));
+  } finally { site.setLook(2); }
   return out;
 }
 function reportPhotos() { // the report's site photos, the oldest first: all of them, or 24 spread over the work; the newest goes on the cover (unless the release names one)
@@ -2090,7 +2115,8 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
   const ov = overall(), tm = timeFacts(), all = allWorks(), { cover, pages: photos } = reportPhotos(), hero = villaHero();
   const works = foldStart(all.filter(x => (from == null ? x.st !== 'later' : x.st === 'prog' || (x.st === 'done' && x.t >= from && !(x.before && D.prev.dd === from)))));
   const edited = p => (p.edited ? L('Edited for presentation', 'مُعدّلة للعرض') : '');
-  const logo = '<img class="pr-logo" src="ahb-logo.png" alt="ahb">', ltag = `<span class="pr-ltag">${logo}</span>`;
+  const plain = repLook() >= 2; // the look of the pages (repLook)
+  const logo = '<img class="pr-logo" src="ahb-logo.png" alt="ahb">', ltag = plain ? `<span class="pr-on lg" data-ink="3.2">${logo}</span>` : `<span class="pr-ltag">${logo}</span>`;
   const head = (h, sub) => `<header class="pr-hd"><div><h2>${esc(h)}</h2>${sub ? `<p>${esc(tie(sub))}</p>` : ''}</div>${logo}</header>`;
   const foot = no => `<footer class="pr-ft"><span>ahb</span><span>${esc(title)}</span><span>${esc(villa)}</span><b>${no}</b></footer>`;
   const page = (cls, h, sub, body) => no => `<section class="pr-page pr-in ${cls}">${head(h, sub)}<div class="pr-body">${body}</div>${foot(no)}</section>`;
@@ -2106,11 +2132,14 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
   const newKey = hasPrev() ? L(`New since ${fmtD(D.prev.dd, true)}`, `جديد منذ ${fmtD(D.prev.dd, true)}`) : L('Under way', 'قيد التنفيذ');
   const pages = [], add = (f, sec = null) => pages.push({ f, sec });
 
-  // the cover: the newest site photo (the 3D when there is none), the report's number and the span it covers on the band under it
+  // the cover: plain, the villa's name and the report's number, so the work itself is met inside (Nabhani, 24 Dec 2026: "plain cover with no
+  // information to make the client more excited for the rest of the report")
+  if (plain) add(() => `<section class="pr-page pr-plain">${logo}<div><h1>${esc(villa)}</h1><p>${esc(title)}</p></div></section>`);
+  // Report 1's: the newest site photo (the 3D when there is none), the report's number and the span it covers on the band under it
   const cimg = cover ? cover.file : shots?.cover || shots?.hero || null;
   const ctag = cover ? `<div class="pr-tag sm"><b>${esc(L('Site photo', 'صورة من الموقع'))} · ${esc(fmtD(cover.t, true))}</b><span>${esc(photoCap(cover))}${edited(cover) ? ` · ${esc(edited(cover))}` : ''}</span></div>`
     : cimg ? `<div class="pr-tag sm"><b>${esc(L('The structure in 3D', 'الهيكل ثلاثي الأبعاد'))} · ${esc(fmtD(D.dd, true))}</b></div>` : '';
-  add(() => `<section class="pr-page pr-cover"><figure class="pr-ph">${cimg ? `<img src="${esc(cimg)}" alt="">` : ''}${ctag}</figure>
+  if (!plain) add(() => `<section class="pr-page pr-cover"><figure class="pr-ph">${cimg ? `<img src="${esc(cimg)}" alt="">` : ''}${ctag}</figure>
     <div class="pr-band"><div class="pr-ctitle"><span class="pr-ey">${esc(title)}</span><h1>${esc(villa)}</h1><h2>${esc(from == null ? L('The whole work so far', 'الأعمال كلها حتى الآن') : L(`The work since ${sinceName}`, `الأعمال منذ ${sinceName}`))}</h2><p>${esc(tie(span))}</p></div>
       <div class="pr-cside">${logo}<dl class="pr-cfacts">${[[L('Structural works done', 'المنجز من الأعمال الإنشائية'), ov.txt], [L('Handover', 'التسليم'), fmtD(D.finish, true)], [L('Progress at', 'الإنجاز حتى'), fmtD(D.dd, true)]].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(tie(v))}</dd></div>`).join('')}</dl></div></div></section>`);
 
@@ -2209,9 +2238,10 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     const cw = n <= 2 ? 576 : n === 3 ? 378 : n === 4 ? 280 : n <= 6 ? 340 : n <= 8 ? 280 : n <= 18 ? 176 : 130;
     add(no => `<section class="pr-page pr-div"><header class="pr-hd"><div><h2>${esc(L('Site photos', 'صور الموقع'))}</h2><p>${esc(from == null ? L('From the start', 'من البداية') : L(`Since ${sinceName}`, `منذ ${sinceName}`))} · ${esc(tie(fmtRange(photos[0].t, photos[n - 1].t)))}</p></div>${logo}</header>
       <ol class="pr-phs${n > 8 ? ' many' : ''}" style="--c:${cols};--w:${cw}px">${photos.map((p, i) => `<li><img src="${esc(p.thumb || p.file)}" alt=""><div><b>${esc(tie(fmtD(p.t, true)))}</b><i>${esc(L(`Page ${+no + 1 + i}`, `صفحة ${+no + 1 + i}`))}</i></div><span>${esc(photoCap(p))}</span></li>`).join('')}</ol>${foot(no)}</section>`, L('Site photos', 'صور الموقع'));
+    const on = plain ? ['pr-on cap" data-ink', 'pr-on no" data-ink'] : ['pr-tag"', 'pr-tag2"']; // straight on the photo, or Report 1's black tags
     for (const p of photos) add(no => `<section class="pr-page pr-photo"><img src="${esc(p.file)}" alt="">${ltag}
-      <div class="pr-tag"><b>${MSK[p.milestone] ? `${esc(msShort(MSK[p.milestone]))} · ` : ''}${esc(fmtD(p.t, true))}</b><span>${esc(photoCap(p))}</span></div>
-      <div class="pr-tag2">${edited(p) ? `<span>${esc(edited(p))}</span>` : ''}<b>${no}</b></div></section>`);
+      <div class="${on[0]}><b>${MSK[p.milestone] ? `${esc(msShort(MSK[p.milestone]))} · ` : ''}${esc(fmtD(p.t, true))}</b><span>${esc(photoCap(p))}</span></div>
+      <div class="${on[1]}>${edited(p) ? `<span>${esc(edited(p))}</span>` : ''}<b>${no}</b></div></section>`);
   }
 
   // what comes next (Nabhani, 16 Dec 2026: "the expected work to be done in the coming 3 weeks", "logical with the updates"): every
@@ -2251,7 +2281,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
 
   // the finished villa, from the design, with the way to the live page
   if (hero) add(() => `<section class="pr-page pr-villa"><img src="${esc(hero.file)}" alt="">${ltag}
-    <div class="pr-panel"><span class="pr-ey">${esc(L('From the design', 'من التصميم'))}</span><h2>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</h2><p>${esc(L('A picture from the architectural design, not a photo. Materials and colours may still change.', 'صورة من التصميم المعماري، وليست صورة من الموقع. قد تتغير المواد والألوان.'))}</p></div>
+    <div class="${plain ? 'pr-on pan" data-ink' : 'pr-panel"'}><span class="pr-ey">${esc(L('From the design', 'من التصميم'))}</span><h2>${esc(L('Your villa when it is finished', 'فيلتك عند اكتمالها'))}</h2><p>${esc(L('A picture from the architectural design, not a photo. Materials and colours may still change.', 'صورة من التصميم المعماري، وليست صورة من الموقع. قد تتغير المواد والألوان.'))}</p></div>
     ${qrCard}</section>`, L('Your villa when it is finished', 'فيلتك عند اكتمالها'));
 
   // thank you, and the company
@@ -2259,6 +2289,32 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     <div class="pr-co"><div lang="en" dir="ltr"><b>${esc(AHB_CO.name)}</b>${AHB_CO.addr.map(esc).join('<br>')}</div><div><b>${esc(L('Contact us', 'تواصل معنا'))}</b><span dir="ltr">${esc(AHB_CO.web)}</span><br><span dir="ltr">${esc(AHB_CO.mail)}</span></div></div></div>
     ${hero ? '' : qrCard}</section>`);
   return { n: pages.length, html: pages.map((p, i) => p.f(String(i + 1))).join('') };
+}
+function inkPages(root) { // the logo, the page number and the words on a picture: black or white, by the picture under them
+  // (Nabhani, 24 Dec 2026: "instead of having a background ... adaptive logo so it goes darker or lighter based on the image background").
+  // Black where the picture is light under a mark (less than a third of it too dark for black ink) and white would ask for more help, else
+  // white. Where the picture is too busy for that ink it goes a little lighter, or darker, towards the mark's corner: only as far as the
+  // ink needs (--a), with no edge to it
+  const W = 640, H = 360, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d', { willReadFrequently: true });
+  const lin = Float32Array.from({ length: 256 }, (_, i) => { const v = i / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+  const srgb = l => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+  for (const pg of root.querySelectorAll('.pr-page')) {
+    const marks = [...pg.querySelectorAll('[data-ink]')], img = marks.length ? pg.querySelector(':scope > img') : null; if (!img) continue;
+    let drawn = false; const box = pg.getBoundingClientRect(), nw = img.naturalWidth, nh = img.naturalHeight;
+    try { if (nw && box.width) { const s = Math.max(W / nw, H / nh); g.drawImage(img, (W - nw * s) / 2, (H - nh * s) / 2, nw * s, nh * s); drawn = true; } } catch (e) { /* white, with the shade */ }
+    for (const m of marks) {
+      const r = m.getBoundingClientRect(), k = W / (box.width || 1), x0 = clamp(Math.floor((r.left - box.left) * k) - 3, 0, W - 1), y0 = clamp(Math.floor((r.top - box.top) * k) - 3, 0, H - 1);
+      const w = clamp(Math.ceil(r.width * k) + 6, 1, W - x0), h = clamp(Math.ceil(r.height * k) + 6, 1, H - y0);
+      let dark = false, a = 0.45;
+      if (drawn) try {
+        const d = g.getImageData(x0, y0, w, h).data, l = []; for (let i = 0; i < d.length; i += 4) l.push(0.2126 * lin[d[i]] + 0.7152 * lin[d[i + 1]] + 0.0722 * lin[d[i + 2]]);
+        l.sort((p, q) => p - q); const at = q => srgb(l[Math.floor(l.length * q)]), want = +m.dataset.ink || 4.5; // the contrast asked for
+        const forBlack = Math.max(0, (srgb(0.05 * want - 0.05) - at(0.02)) / (1 - at(0.02))), forWhite = 1 - Math.min(1, srgb(1.05 / want - 0.05) / at(0.95)); // the darkest and the lightest specks left out
+        dark = l.filter(v => v < 0.175).length < l.length / 3 && forBlack <= forWhite; a = dark ? forBlack : forWhite;
+      } catch (e) { /* a picture that cannot be read back: white, with the shade */ }
+      m.classList.toggle('dk', dark); m.style.setProperty('--a', a.toFixed(3));
+    }
+  }
 }
 function fitPicReport() { // the pages take the window's width (a little more than their own size at most)
   const el = $('#picrep'); if (!PICREP) return;
@@ -2310,10 +2366,11 @@ async function openPicReport(no = null, print = false) { // no: a report from th
   await new Promise(r => setTimeout(r, 40)); // the line above is on screen before the 3D pictures are drawn
   if (!PICREP || run !== picRun) return; // closed meanwhile
   const from = repFrom(), story = ok ? projStory(from == null ? 6 : clamp(Math.round((D.dd - from) / (7 * DAY)), 3, 6), from) : []; // a later report: 3 to 6 moments, one a week
-  const rep = picReportHtml(ok ? reportShots(story, !reportPhotos().cover) : null, qr, { story });
+  const rep = picReportHtml(ok ? reportShots(story, repLook() < 2 && !reportPhotos().cover) : null, qr, { story });
   $('#prPages').innerHTML = rep.html;
   $('#prCount').textContent = L(`${rep.n} pages`, `${rep.n} ${rep.n >= 3 && rep.n <= 10 ? 'صفحات' : 'صفحة'}`);
   await Promise.all($$('#prPages img').map(i => i.decode().catch(() => { /* a picture that did not load leaves its place empty */ })));
+  if (PICREP && run === picRun) inkPages($('#prPages'));
   if (PICREP && run === picRun && $('#prPrint')) { $('#prPrint').disabled = false; if (print) printPicReport(); } // every picture is there: ready for paper (Print on its line: at once)
 }
 function closePicReport() {
