@@ -41,6 +41,13 @@ issues the draft as it stands: listed in Reports from then on, with its day, the
 the planner's figures so far, and it does not change any more. The next planner update starts the draft of the one after.
 A milestone that finishes is only said, as a point where he could issue the report.
 
+A new structural model (24 Dec 2026: "Update the models on the client page"), only on his word:
+  python3 -I client/tools/release.py --take-model --model model.json --out <site>/data
+puts it on the pages and in the reports still to come. The reports already issued keep the model they were issued with:
+it stays as model-NNN.json (NNN: the newest of them) and each of them names it (`model`). A release made with another
+model than the page's does the same. The draft takes the new model, with the 3D drawn as the page draws it now (`pours`);
+--keep-draft leaves it the model and the drawing it has, when its PDF is already out for approval.
+
 Only what the client page needs goes in: the data date, the original finish date,
 and per activity its id, name, dates, % done and weight. No money: the weight `w` is
 the activity's share of the plan in points out of 100 (its cost over the total), which
@@ -184,6 +191,37 @@ def client_model(path):
     return json.dumps(slim, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
+def take_model(out, keep, body):
+    """Write the client's copy of the structural model, when it is another one. The releases in keep, the issued reports, stay with the
+    model they have (Nabhani, 21 Dec 2026: "once we issue and approve a report, we fix it with no change"). True when it changed."""
+    dst, old = os.path.join(out, 'model.json'), None
+    if os.path.exists(dst):
+        with open(dst, 'rb') as f:
+            old = f.read()
+    if old == body:
+        return False
+    without = [r for r in keep if not r.get('model')]
+    if old is not None and without:
+        name = f"model-{without[-1]['no']:03d}.json"
+        with open(os.path.join(out, name), 'wb') as f:
+            f.write(old)
+        for r in without:
+            r['model'] = name
+        print(f"{name}: the model of Report{'s' if len(without) > 1 else ''} {', '.join(str(r['no']) for r in without)} ({len(old):,} bytes)")
+    with open(dst, 'wb') as f:
+        f.write(body)
+    print(f'model.json written to {dst} ({len(body):,} bytes)')
+    return True
+
+
+def draw_as_now(rel):
+    """The 3D of this release is drawn as the page draws it now, with the page's model: each pour is cast at once (pourOf in client/app.js,
+    24 Dec 2026). A report issued without the key keeps the drawing it was approved with (startedWhole: the one between the two)."""
+    for k in ('model', 'startedWhole'):
+        rel.pop(k, None)
+    rel['pours'] = True
+
+
 def report_photos(path, before):
     """The photos a report shows, by their files, the oldest first: the ones on the site when it is issued that no report before it
     has. A photo added after a report is issued goes to the next one, whatever day it was taken on (Nabhani, 21 Dec 2026)."""
@@ -270,6 +308,10 @@ def main():
                          "and weekly curve, with the planner's naming of the model's columns")
     ap.add_argument('--targets', metavar='FILE', help='baseline dates per activity, JSON {"dates": {id: [start, finish]}}, where the programme has none')
     ap.add_argument('--model', default='model.json')
+    ap.add_argument('--take-model', action='store_true',
+                    help='only put the model given with --model on the page: the issued reports keep the one they were issued with, the draft takes it')
+    ap.add_argument('--keep-draft', action='store_true',
+                    help='with --take-model: the draft keeps the model and the drawing it has too (when its PDF is out for approval)')
     ap.add_argument('--out', default='client/data')
     ap.add_argument('--replace', action='store_true', help='rewrite the latest release instead of adding one')
     ap.add_argument('--follow', action='store_true',
@@ -295,6 +337,28 @@ def main():
             sys.exit('--issue takes the draft as it stands: give it alone, with --date and --out at most.')
         issue(a.out, date)
         return
+    if a.take_model:
+        if a.follow or a.replace or a.dashboard or a.weekly:
+            sys.exit('--take-model changes the model only: give it with --model and --out at most.')
+        idx_path = os.path.join(a.out, 'releases.json')
+        with open(idx_path, encoding='utf-8') as f:
+            idx = json.load(f)
+        body, rels = client_model(a.model), idx.get('releases', [])
+        if not take_model(a.out, [r for r in rels if a.keep_draft or not r.get('draft')], body):
+            sys.exit('The page has this model already.')
+        if rels and rels[-1].get('draft'):
+            if not a.keep_draft:
+                draw_as_now(rels[-1])
+            path = os.path.join(a.out, rels[-1]['file'])
+            with open(path, encoding='utf-8') as f:
+                doc = json.load(f)
+            with open(path, 'w', encoding='utf-8') as f:
+                json.dump({**doc, 'release': rels[-1]}, f, ensure_ascii=False, separators=(',', ':'))
+        with open(idx_path, 'w', encoding='utf-8') as f:
+            json.dump({**idx, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)
+        return
+    if a.keep_draft:
+        sys.exit('--keep-draft goes with --take-model.')
     if a.weeks is None:
         sys.exit('--weeks is needed: the weeks to the next client update.')
     if a.headline_ar and not a.headline:
@@ -431,7 +495,7 @@ def main():
         rel['photos'] = photos  # a draft shows every photo no report before it has: its own list is made when it is issued
     if a.follow:
         rel['draft'] = True
-    rel['startedWhole'] = True  # its 3D shows a started work item whole (started in client/app.js, 24 Dec 2026)
+    draw_as_now(rel)
     finished = closed_ms(acts, prev, dd) if a.follow else []  # said only: a report is issued when Nabhani says so (16 Dec 2026)
     doc = {'release': rel, 'meta': meta, 'activities': acts, 'prev': prev}
     if a.follow and since and since['meta']['dataDateISO'] != prev['meta']['dataDateISO']:
@@ -440,16 +504,8 @@ def main():
         json.dump(doc, f, ensure_ascii=False, separators=(',', ':'))
     rels.append(rel)
 
-    mdst = os.path.join(a.out, 'model.json')
     body = client_model(a.model)
-    old = None
-    if os.path.exists(mdst):
-        with open(mdst, 'rb') as f:
-            old = f.read()
-    if old != body:
-        with open(mdst, 'wb') as f:
-            f.write(body)
-        print(f'model.json written to {mdst} ({len(body):,} bytes)')
+    take_model(a.out, [r for r in rels[:-1] if not r.get('draft')], body)
     with open(idx_path, 'w', encoding='utf-8') as f:
         json.dump({**idx, 'releases': rels, 'modelBytes': len(body)}, f, ensure_ascii=False, indent=1)  # other keys (finalLook) stay
     how = '' if not a.follow else ', draft, rewritten' if base else ', draft, started'

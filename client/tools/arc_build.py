@@ -25,6 +25,7 @@ def drop_element(r):
     if cat == 'Floors' and 'PATHWAY' in u: return True       # the pavement: the page draws it
     if cat == 'Doors' and ('WITH EXTRUSION' in u or ' D2.' in u): return True   # room doors
     if cat == 'Railings': return True
+    if cat == 'Planting': return True                        # drawn leaf by leaf in the model: plants_build.py makes light copies
     return False
 
 def drop_material(name):

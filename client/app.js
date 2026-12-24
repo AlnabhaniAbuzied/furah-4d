@@ -98,7 +98,6 @@ function pc(v) { if (v == null || isNaN(v)) return '—'; if (v >= 99.95) return
 function days(n) { n = Math.abs(Math.round(n)); if (!AR()) return `${n} day${n === 1 ? '' : 's'}`; if (n === 1) return 'يوم واحد'; if (n === 2) return 'يومان'; if (n <= 10) return `${n} أيام`; return `${n} يومًا`; }
 
 /* ---------- the seven parts of the plan ---------- */
-let NEXT_WEEKS = 2; // the time between client updates (set by the release): "new in the 2 weeks before"
 const AHEAD_WEEKS = 3; // the look-ahead the client reads: the next three weeks, from today (Nabhani, 16 Dec 2026)
 const riyadhDay = () => { const d = new Date(Date.now() + 3 * 3600e3); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
 // the look-ahead starts today, never before the day after the progress date: work the plan has finished before today is not shown as
@@ -194,11 +193,14 @@ const WORK = {
   'RF/COL': { acts: range('RF', 1, 4) }, 'RF/BEAM': { acts: range('RF', 5, 8) }, 'RF/SLAB': { acts: range('RF', 9, 12) }, 'RF/HRD': { acts: range('RF', 13, 16) },
   'RF/BLK': { acts: [SP('RF', 13)] }, 'RF/PAR': { acts: range('RF', 17, 20) }, 'RF/WP': { acts: [], hide: true }, '2ND/WPPL': { acts: [], hide: true },
   'RF/LIFT': { acts: range('RF', 17, 20) }, // the planner's naming only: the lift walls above the roof go up with the parapet
+  'RF/PARL2': { acts: range('RF', 17, 20) }, // and the low parapet on the second floor slab (groupOf)
+  'GF/ENT': { acts: [] }, 'GF/SLABX': { acts: [] }, // in the model since 22 Dec 2026, with no activity in the plan yet: planned, without a date, until the handover (statesBy)
 };
 for (const [k, w] of Object.entries(WORK)) { w.key = k; w.pkg = k.split('/')[0]; w.els = []; w.ms = MS_OF_PKG[w.pkg]; }
 // as the team 5D v13 (8 Dec 2026): the 180 mm slab at +2.45 belongs with the beams between L00 and L01, two stair landing
 // beams belong with their stairs, and the L02 planter membranes are a finish outside the structural programme
-const REGROUP = { 5019836: 'GF/UB', 5148990: 'GF/STR', 5148998: '1ST/STR' };
+const REGROUP = { 5019836: 'GF/UB', 5148990: 'GF/STR', 5148998: '1ST/STR',
+  5886013: 'GF/ENT', 5906719: 'GF/SLABX' }; // the entrance steps, and a 40 cm strip of the ground floor slab at the back (as the team 5D v20)
 // the model export files the sump pit with the water tank; the plan gives it activities of its own from revision 3 (8 Dec 2026)
 const SUMP = { 'SB/WTF': 'SB/SPF', 'SB/WTW': 'SB/SPW', 'SB/WTS': 'SB/SPS' };
 const groupBoq = e => REGROUP[e.id] || (/SUMP PIT/i.test(e.t || '') && SUMP[e.w]) || (e.w === 'RF/WP' || (e.w === 'SB/WPPL' && e.l === 'L02') ? '2ND/WPPL' : e.w);
@@ -207,19 +209,31 @@ const groupBoq = e => REGROUP[e.id] || (/SUMP PIT/i.test(e.t || '') && SUMP[e.w]
 // L02, RF = L02 to the roof); the basement columns are the ramp columns; the stair from B00 goes with the ground floor,
 // each stair above with the floor it reaches, the beams and slab between L00 and L01 with the first floor's beams, and
 // the lift walls above the roof with the parapet. The same lists as the team 5D's.
+// low: the low parapet on the second floor slab is on its own (Nabhani, 24 Dec 2026: "the parapet columns at L02 will be separated from the
+// columns at L02 to TRL"). It is the columns and low walls there that stop at +9.55 or lower, well under the roof's beams, with the beams on
+// top of the columns (the second floor's own beams stop at +7.70). The plan has no date for it, so it goes with the plan's parapet, after
+// the roof slab (his card, 24 Dec 2026). A report issued before that keeps them where they were (reportModel)
 const RAMP_COLS = new Set([4939126, 4939190, 4939227, 4939249, 4949069, 4971741, 4940060, 4940152, 4940179, 4939401]);
 const MAIN_STAIR_B00 = new Set([5789630, 5789697]);
 const COL_FLOOR = { B00: 'GF', L00: '1ST', L01: '2ND', L02: 'RF' };
 const UP_ONE = { 'GF/UB': '1ST/UB', '1ST/UB': '2ND/BEAM', 'GF/STR': '1ST/STR', '1ST/STR': '2ND/STR' };
-function groupOf(e) {
+function groupOf(e, low) {
   const g = groupBoq(e);
   if (NAMING !== 'planner') return g;
   if (RAMP_COLS.has(e.id)) return 'B1/COL';
   if (MAIN_STAIR_B00.has(e.id)) return 'GF/STR';
   if (g === 'RF/COL') return 'RF/LIFT';
-  if (/\/COL$/.test(g)) { const f = COL_FLOOR[e.b || e.l]; return f ? `${f}/COL` : g; }
-  return UP_ONE[g] || g;
+  const f = /\/COL$/.test(g) && COL_FLOOR[e.b || e.l], w = f ? `${f}/COL` : UP_ONE[g] || g;
+  return low && (w === 'RF/COL' ? e.max[1] < 10 : w === '2ND/BEAM' && e.max[1] > 9) ? 'RF/PARL2' : w;
 }
+/* What is cast together (Nabhani, 24 Dec 2026, on the 4D: "the work is not cast at once, which is wrong; all columns from L01 to L02 are
+   cast at once / then the slab and beams of L02 at once"; for this page and the team 5D, which has the same groups). Each pour shows as one,
+   on every floor: under way from its first activity, built when its last casting activity is done. A work item is a pour. A floor's beams,
+   slabs, hordi slab and its blocks are one pour together, its deck (the first floor's with the beams and slab between L00 and L01): the plan
+   casts them on days of their own, and the deck is cast on the last of these. A report issued before this keeps the drawing it was
+   approved with: pours in its release says that it has this one */
+const DECK = ['BEAM', 'SLAB', 'HRD', 'BLK'];
+const pourOf = k => { const [p, g] = k.split('/'); return DECK.includes(g) || (k === '1ST/UB' && NAMING === 'planner') ? `${p}/DECK` : k; };
 const PART = { // what the client reads in "Finished since": plain words, no trade terms
   'SB/PCC': ['concrete base layer', 'خرسانة النظافة'], 'SB/FND': ['foundation slab', 'اللبشة'], 'SB/BLKF': ['foundation edge protection', 'حماية أطراف اللبشة'], 'SB/GB': ['ground beams', 'الميدات'],
   'SB/SWALL': ['basement walls', 'جدران القبو'], 'SB/BLKW': ['wall protection', 'حماية الجدران'], 'SB/SOG': ['basement floor', 'أرضية القبو'], 'SB/RAMP': ['ramp', 'المنحدر'],
@@ -229,6 +243,7 @@ const PART = { // what the client reads in "Finished since": plain words, no tra
   COL: ['columns and walls', 'الأعمدة والجدران'], BEAM: ['beams', 'الكمرات'], UB: ['beams', 'الكمرات'], SLAB: ['slab', 'البلاطة'], HRD: ['slab', 'البلاطة'],
   BLK: ['slab blocks', 'بلوك السقف'], STR: ['stairs', 'الدرج'], PAR: ['parapet', 'الدروة'], RBM: ['ramp beams', 'كمرات المنحدر'], WALL: ['walls and lift shaft', 'الجدران وبئر المصعد'],
   RSLB: ['ramp slab', 'بلاطة المنحدر'], 'RF/COL': ['lift walls', 'جدران المصعد'], 'GF/UB': ['mid-level beams and slab', 'الكمرات والبلاطة الوسطية'],
+  'GF/ENT': ['entrance steps', 'درج المدخل'], 'GF/SLABX': ['slab edge at the back', 'حافة البلاطة الخلفية'],
 };
 const PART_PL = { // the same under the planner's naming, where it differs; a third item 1: the words say where the part is, so no floor name goes before them
   'B1/COL': ['ramp columns', 'أعمدة المنحدر'], 'RF/LIFT': ['lift walls', 'جدران المصعد'], '1ST/UB': PART['GF/UB'],
@@ -272,12 +287,13 @@ const LEVELS = { B00: ['Basement', 'القبو'], 'STREET LEVEL': ['Street level
 function elName(e) {
   const t = String(e.t || ''), c = e.c, dim = (/(\d{2,4})\s*X\s*(\d{2,4})/i.exec(t) || []).slice(1), mm = (/(\d{2,4})\s*mm/i.exec(t) || [])[1];
   const size = dim.length ? ` ${dim[0]} × ${dim[1]}` : mm ? ` ${mm} mm` : '';
-  if (c === 'Structural Columns') return L(`Column${size}`, `عمود${size}`);
-  if (c === 'Structural Framing') { if (/_RB/.test(t)) return L(`Hordi rib${size}`, `عصب هوردي${size}`); if (/_HB/.test(t)) return L(`Hidden beam${size}`, `كمرة مخفية${size}`); return L(`Beam${size}`, `كمرة${size}`); }
+  const par = e.w === 'RF/PARL2';
+  if (c === 'Structural Columns') return par ? L(`Parapet column${size}`, `عمود الدروة${size}`) : L(`Column${size}`, `عمود${size}`);
+  if (c === 'Structural Framing') { if (par) return L(`Parapet beam${size}`, `كمرة الدروة${size}`); if (/_RB/.test(t)) return L(`Hordi rib${size}`, `عصب هوردي${size}`); if (/_HB/.test(t)) return L(`Hidden beam${size}`, `كمرة مخفية${size}`); return L(`Beam${size}`, `كمرة${size}`); }
   if (c === 'Floors') { if (/SIPOREX/i.test(t)) return L(`Hordi blocks${size}`, `بلوك هوردي${size}`); if (/HORDI/i.test(t)) return L(`Hordi slab${size}`, `بلاطة هوردي${size}`); if (/RAMP/i.test(t)) return L(`Ramp slab${size}`, `بلاطة منحدر${size}`); return L(`Slab${size}`, `بلاطة${size}`); }
   if (c === 'Walls') { if (/LIFT/i.test(t)) return L(`Lift wall${size}`, `جدار مصعد${size}`); if (/UPSTAND/i.test(t)) return L(`Upstand wall${size}`, `جدار قائم${size}`); if (/BLOCK/i.test(t)) return L('Protection blockwork', 'بلوك حماية'); if (/LEAN/i.test(t)) return L('Lean concrete protection', 'حماية بالخرسانة العادية'); if (/SUB STRUCTURE|SUMP/i.test(t)) return L(`Basement wall${size}`, `جدار قبو${size}`); return L(`Wall${size}`, `جدار${size}`); }
   if (c === 'Structural Foundations') { if (/RAFT/i.test(t)) return L(`Raft foundation${size}`, `لبشة${size}`); return L('Blinding (lean concrete)', 'خرسانة النظافة'); }
-  if (c === 'Stairs') return L('Stair', 'درج');
+  if (c === 'Stairs') return e.w === 'GF/ENT' ? L('Entrance steps', 'درج المدخل') : L('Stair', 'درج');
   if (/MANHOLE/i.test(t)) return L('Manhole cover', 'غطاء غرفة التفتيش');
   return L('Structure', 'عنصر إنشائي');
 }
@@ -343,8 +359,17 @@ function prep(P, prevP) {
     m.endsOnStrip = list.length > 0 && list.filter(a => a.f === m.f).some(a => a.stage === 'strip');
   }
   const casts = acts.filter(a => a.stage === 'cast');
-  D.castStart = Math.min(...casts.map(a => a.s)); D.castEnd = Math.max(...casts.map(a => a.f)) + DAY;
-  D.casts = casts; D.lastPour = Math.max(...casts.map(a => a.f));
+  D.castStart = Math.min(...casts.map(a => a.s)); D.castEnd = Math.max(...casts.map(a => a.f)) + DAY; D.lastPour = Math.max(...casts.map(a => a.f));
+  // the pours (pourOf): per work item the activities of its pour (pour; null in a report with the drawing before, where each part of a floor
+  // follows its own), and all of them with their day. Of a deck's casting activities the last one is its pour
+  const atOnce = !AWAY || !!REL?.pours, together = new Map(), castBy = new Map();
+  for (const w of Object.values(WORK)) { const k = pourOf(w.key); together.set(k, new Set([...(together.get(k) || []), ...linked(w)])); }
+  for (const w of Object.values(WORK)) w.pour = atOnce ? [...together.get(pourOf(w.key))] : null;
+  for (const a of casts) { const k = (atOnce && itemsOfAct(a.id).map(w => pourOf(w.key)).find(x => x.endsWith('/DECK'))) || a.id; castBy.set(k, [...(castBy.get(k) || []), a]); }
+  D.pours = [...castBy.values()].map(list => {
+    const f = Math.max(...list.map(a => a.f)), last = list.filter(a => a.f === f);
+    return { last, s: Math.min(...last.map(a => a.s)), f, done: list.every(a => a.act >= 100) };
+  });
   // a revision of the programme: the date and one line on what changed (programme.json meta, in both languages)
   const note = String(meta.revisionNote || '').trim();
   D.rev = note ? { date: parseIso(meta.revisionDate), note, noteAr: String(meta.revisionNoteAr || '').trim() || note } : null;
@@ -368,7 +393,11 @@ function planAt(a, t) { const e = a.tF + DAY; return t >= e ? 100 : t <= a.tS ? 
 const valueSum = (list, t) => sum(list, a => a.cost * valueAt(a, t) / 100);
 
 /* ---------- model ---------- */
-let M = null;
+// M: the structural model the 3D shows. The page has its own (HOME, data/model.json). A report is drawn with the model it was issued
+// with: its release names that file (model) once the page has taken a newer one (tools/release.py --take-model), because an issued
+// report does not change (Nabhani, 21 Dec 2026). What is worked out from a model stays with it: its elements by work item (work), its
+// meshes (gl), its formwork props (props) and what was selected on it (hold)
+let M = null, HOME = null;
 async function fetchJsonProgress(url, expected, onp) {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url} (${r.status})`);
@@ -380,8 +409,7 @@ async function fetchJsonProgress(url, expected, onp) {
   onp(1);
   return JSON.parse(new TextDecoder().decode(all));
 }
-async function loadModel(onp) {
-  const mj = await fetchJsonProgress(FILES.model, modelExpect, onp);
+function readModel(mj, { at = null, low = true } = {}) { // at: the centre it is placed by; a report's model goes by the page's own, so the two stand on the same spot of the site. low: see groupOf
   const raw = atob(mj.bin); const u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
   const H = mj.header, [ox, oy, oz] = H.origin;
   const q = new Uint16Array(u8.buffer, 0, H.vertexCount * 3), li = new Uint16Array(u8.buffer, H.posBytes, H.indexCount);
@@ -392,29 +420,58 @@ async function loadModel(onp) {
     pos[3 * i] = x; pos[3 * i + 1] = z; pos[3 * i + 2] = -y;
     if (x < minX) minX = x; if (x > maxX) maxX = x; if (z < minY) minY = z; if (z > maxY) maxY = z; if (-y < minZ) minZ = -y; if (-y > maxZ) maxZ = -y;
   }
-  const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2;
+  const { cx, cz } = at || { cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2 };
   for (let i = 0; i < H.vertexCount; i++) { pos[3 * i] -= cx; pos[3 * i + 2] -= cz; }
   const gidx = new Uint32Array(H.indexCount);
-  const els = mj.elements;
+  const els = mj.elements, work = Object.fromEntries(Object.keys(WORK).map(k => [k, { els: [] }]));
   els.forEach((e, n) => {
     for (let j = 0; j < e.in; j++) gidx[e.io + j] = e.vo + li[e.io + j];
     const a = [1e9, 1e9, 1e9], b = [-1e9, -1e9, -1e9];
     for (let v = e.vo; v < e.vo + e.vn; v++) for (let k = 0; k < 3; k++) { const c = pos[3 * v + k]; if (c < a[k]) a[k] = c; if (c > b[k]) b[k] = c; }
-    e.min = a; e.max = b; e.n = n; e.w = groupOf(e);
+    e.min = a; e.max = b; e.n = n; e.w = groupOf(e, low);
     const w = WORK[e.w]; e.ms = w ? w.ms : null; e.hide = !w || !!w.hide || /WATER ?PROOF|MEMBRANE/i.test(e.t || '');
-    if (w && !e.hide) w.els.push(n);
+    if (w && !e.hide) work[e.w].els.push(n);
   });
-  return { info: mj.info, pos, gidx, els, centre: { cx, cz }, box: { minX: minX - cx, maxX: maxX - cx, minY, maxY, minZ: minZ - cz, maxZ: maxZ - cz } };
+  const m = { info: mj.info, pos, gidx, els, work, centre: { cx, cz }, box: { minX: minX - cx, maxX: maxX - cx, minY, maxY, minZ: minZ - cz, maxZ: maxZ - cz }, gl: null, props: null, hold: null };
+  sweep(m);
+  return m;
+}
+function holdModel(m) { // the work items take this model's elements
+  M = m;
+  for (const [k, w] of Object.entries(WORK)) Object.assign(w, { els: m.work[k].els, band: m.work[k].band, pos: m.work[k].pos });
+}
+function useModel(m) { // the 3D shows this model from now on: a report's own while it is open, the page's when it closes
+  if (M === m) return;
+  M.hold = { sel: S.sel, hl: S.hl }; // element numbers, which mean nothing in the other model
+  for (const o of M.gl.all) o.visible = false;
+  holdModel(m); Object.assign(three, m.gl, { shown: null, finalN: -1 });
+  for (const o of m.gl.all) o.visible = true;
+  S.sel = m.hold ? m.hold.sel : -1; S.hl = m.hold ? m.hold.hl : null; S.states = S.fresh = null;
+  if (m.props) { PROPS = m.props; relinkProps(); site.setProps(PROPS); } else buildProps();
+}
+const REPMODELS = new Map(); // the reports' own models, by file and grouping: read once
+function reportModel(rel) { // the model a report is drawn with, ready to use; null when its file could not be read
+  const f = typeof rel?.model === 'string' && /^[\w-]+\.json$/.test(rel.model) ? `data/${rel.model}` : null;
+  if (!f) return HOME;
+  const k = `${f}|${!!rel.pours}`;
+  if (!REPMODELS.has(k)) REPMODELS.set(k, (async () => {
+    const r = await fetch(f, { cache: 'no-store' }); if (!r.ok) throw new Error(`${f} (${r.status})`);
+    const m = readModel(await r.json(), { at: HOME.centre, low: !!rel.pours });
+    m.gl = modelMeshes(m, false); await buildEdges(m, false);
+    return m;
+  })().catch(e => { console.warn('The model of this report is not available:', e); REPMODELS.delete(k); return null; })); // asked again the next time
+  return REPMODELS.get(k);
 }
 const linked = w => w.acts.map(id => D.byId.get(id)).filter(Boolean);
-/* Inside each work item an activity at p% has reached the first p% of its elements (by volume) along the building's
-   long side, so a part-done floor shows part of its elements done (as in the team 5D). From the progress date on, an
-   element of a started item that is not built shows as under way (started). */
-function prepSweep() {
-  const b = M.box, alongX = b.maxX - b.minX >= b.maxZ - b.minZ;
-  for (const w of Object.values(WORK)) {
+/* The drawing before the pours (pourOf), which Report 1 keeps: inside each work item an activity at p% has reached the
+   first p% of its elements (by volume) along the building's long side, so a part-done floor shows part of its elements
+   done. A report with startedWhole in its release shows the whole of a started item as under way from its progress date
+   on (Nabhani, 24 Dec 2026, on the second floor columns: "Show all started columns"). */
+function sweep(m) {
+  const b = m.box, alongX = b.maxX - b.minX >= b.maxZ - b.minZ;
+  for (const w of Object.values(m.work)) {
     if (!w.els.length) continue;
-    const o = w.els.map((n, j) => { const e = M.els[n], x = (e.min[0] + e.max[0]) / 2, z = (e.min[2] + e.max[2]) / 2; return { j, u: Math.round((alongX ? x : z) / 0.6), v: alongX ? z : x, m: Math.max(0, +e.v || 0) }; })
+    const o = w.els.map((n, j) => { const e = m.els[n], x = (e.min[0] + e.max[0]) / 2, z = (e.min[2] + e.max[2]) / 2; return { j, u: Math.round((alongX ? x : z) / 0.6), v: alongX ? z : x, m: Math.max(0, +e.v || 0) }; })
       .sort((p, q) => p.u - q.u || p.v - q.v);
     const byVol = o.every(x => x.m > 0), tot = byVol ? sum(o, x => x.m) : o.length;
     let acc = 0; w.band = new Array(w.els.length);
@@ -422,15 +479,15 @@ function prepSweep() {
     w.pos = new Map(w.els.map((n, j) => [n, j]));
   }
 }
-// The plan gives one % for a whole work item and does not say which of its elements are done, so from the progress date on, once an item has
-// started, all of it shows as under way until it is built: no column of a started floor looks missing (Nabhani, 24 Dec 2026, on the second
-// floor columns, as the team 5D's Site now: "Show all started columns"). The days before still fill in across the floor, as the slider
-// plays. A report issued with the old drawing keeps it: startedWhole in its release says it has this one
-const started = (w, t) => t >= D.dd && (!AWAY || !!REL?.startedWhole) && linked(w).some(a => valueAt(a, D.dd) > 0);
+const started = (w, t) => t >= D.dd && !!REL?.startedWhole && linked(w).some(a => valueAt(a, D.dd) > 0);
 function elemStates(w, valueOf, whole = false) { // whole: the item has started, so none of it is still to come
-  const acts = linked(w); if (!acts.length) return null;
+  const acts = w.pour || linked(w); if (!acts.length) return null;
   const vals = acts.map(a => ({ a, p: clamp(valueOf(a), 0, 100) / 100 }));
   const def = vals.filter(v => DEFINING.includes(v.a.stage)), set = def.length ? def : vals;
+  if (w.pour) { // one pour, one state
+    const st = { s: set.every(v => v.p >= 0.995) ? 'built' : vals.some(v => v.p > 0) ? 'prog' : 'none' };
+    return w.els.map(() => st);
+  }
   return w.els.map((n, j) => {
     const [b0, b1] = w.band?.[j] || [0, 1];
     const reach = p => (p >= 0.995 || p >= b1 - 1e-9 ? 2 : p > b0 + 1e-9 ? 1 : 0);
@@ -446,16 +503,19 @@ function statesBy(t, soon) { // on day t, from the programme, per element: built
   for (const w of Object.values(WORK)) {
     if (!w.els.length) continue;
     const st = elemStates(w, now, started(w, t)), nx = soon != null ? elemStates(w, then, started(w, soon)) : null;
+    if (!st) { for (const n of w.els) out[n] = t > D.finish ? 'built' : 'later'; continue; } // no activity in the plan yet: planned, and there when the villa is handed over
     w.els.forEach((n, j) => {
-      const s = st ? st[j].s : 'none';
+      const s = st[j].s;
       out[n] = s === 'built' ? 'built' : s === 'prog' ? 'prog' : nx && nx[j].s !== 'none' ? 'next' : 'later';
     });
   }
   return out;
 }
 function statesAt(t) { return statesBy(t, t + AHEAD_WEEKS * 7 * DAY); }
-function freshAt(t) { // per element, 1 while it was not yet built one update earlier: what the model shows as new. At the progress date that is the last update's own progress; on any other day, the plan one look-ahead before it
-  const at = t === D.dd && D.prev && D.prev.dd != null && D.prev.dd < D.dd ? a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd) : a => valueAt(a, t - NEXT_WEEKS * 7 * DAY);
+const showsNew = t => t === D.dd && !S.playing && hasPrev(); // the yellow at the progress date: new since the last update. On any other day, and while the slider plays, it is the work under way, so each pour is seen to turn to concrete on its day
+function freshAt(t) { // per element, 1 while it was not yet built at the last update: what the model shows as new (null: nothing is)
+  if (!showsNew(t)) return null;
+  const at = a => D.prev.act.get(a.id) ?? valueAt(a, D.prev.dd);
   const out = new Uint8Array(M.els.length);
   for (const w of Object.values(WORK)) {
     if (!w.els.length) continue;
@@ -464,11 +524,12 @@ function freshAt(t) { // per element, 1 while it was not yet built one update ea
   }
   return out;
 }
-function elemWhen(n) { // the day an element starts and the day it is built, from the programme (searched day by day)
+function elemWhen(n) { // the plan's day an element starts and the day it is built (searched day by day: the work of a day shows from the next one)
   const e = M.els[n], w = WORK[e.w], j = w.pos.get(n);
   const at = t => { const s = elemStates(w, a => valueAt(a, t), started(w, t)); return s ? s[j].s : 'none'; };
   const find = ok => { let lo = D.T0, hi = D.T1 + 60 * DAY; if (!ok(hi)) return null; while (hi - lo > DAY) { const mid = lo + Math.floor((hi - lo) / 2 / DAY) * DAY; if (ok(mid)) hi = mid; else lo = mid; } return hi; };
-  return { start: find(t => at(t) !== 'none'), built: find(t => at(t) === 'built') };
+  const day = (t, k) => (t == null || (t === D.dd && linked(w).some(a => a[k] === t)) ? t : t - DAY); // work of the progress date itself already shows on it
+  return { start: day(find(t => at(t) !== 'none'), 's'), built: day(find(t => at(t) === 'built'), 'f') };
 }
 
 /* ---------- state ---------- */
@@ -494,7 +555,7 @@ function skyTexture(dark) {
   x.fillStyle = g; x.fillRect(0, 0, 4, 256);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
-function siteContext() { // SURVEY in the scene's metres (x = X - cx, z = -Y - cz, as loadModel places the model)
+function siteContext() { // SURVEY in the scene's metres (x = X - cx, z = -Y - cz, as readModel places the model)
   const { cx, cz } = M.centre, sx = X => X - cx, sz = Y => -Y - cz, P = SURVEY.plot, Sd = SURVEY.side, St = SURVEY.street;
   return {
     plot: { minX: sx(P.x0), maxX: sx(P.x1), minZ: sz(P.y1), maxZ: sz(P.y0) },
@@ -535,33 +596,14 @@ function initThree() {
     sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
   }
   const fill = new THREE.DirectionalLight(0xffffff, 0.45); fill.position.set(-40, 25, -30); scene.add(fill);
-  // the structure: one set of vertices, four meshes (solid, coming next, context, later)
-  const base = new THREE.BufferGeometry();
-  base.setAttribute('position', new THREE.BufferAttribute(M.pos, 3));
-  base.setIndex(new THREE.BufferAttribute(M.gidx, 1)); base.computeVertexNormals();
-  const colors = new Float32Array(M.pos.length), colAttr = new THREE.BufferAttribute(colors, 3); colAttr.setUsage(THREE.DynamicDrawUsage);
-  const layer = (mat, cast, order) => {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', base.getAttribute('position')); g.setAttribute('normal', base.getAttribute('normal')); g.setAttribute('color', colAttr);
-    const ix = new THREE.BufferAttribute(new Uint32Array(M.gidx.length), 1); ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(ix); g.setDrawRange(0, 0);
-    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.renderOrder = order;
-    if (shadows) { m.castShadow = cast; m.receiveShadow = cast; }
-    scene.add(m);
-    const o = { m, g, ix, owner: new Int32Array(M.gidx.length / 3), n: 0 }; m.userData.layer = o; return o;
-  };
-  const po = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, vertexColors: true, flatShading: true };
-  const solid = layer(new THREE.MeshLambertMaterial(po), true, 0);
-  const next = layer(new THREE.MeshLambertMaterial({ ...po, transparent: true, opacity: 0.55, depthWrite: false }), false, 2);
-  const ctx = layer(new THREE.MeshLambertMaterial({ ...po, transparent: true, opacity: 0.3, depthWrite: false }), false, 3);
-  const ghost = layer(new THREE.MeshLambertMaterial({ ...po, transparent: true, opacity: 0.1, depthWrite: false }), false, 4);
   const edgeMat = new THREE.LineBasicMaterial({ color: 0x1b1d1f, transparent: true, opacity: 0.36 });
   const edgeGhostMat = new THREE.LineBasicMaterial({ color: 0x1b1d1f, transparent: true, opacity: 0.08, depthWrite: false });
-  const selGeo = new THREE.BufferGeometry(); selGeo.setAttribute('position', base.getAttribute('position')); selGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(0), 1));
-  const selMesh = new THREE.Mesh(selGeo, new THREE.MeshBasicMaterial({ color: 0x111316, transparent: true, opacity: 0.42, depthTest: false })); selMesh.renderOrder = 10; scene.add(selMesh);
+  const selMat = new THREE.MeshBasicMaterial({ color: 0x111316, transparent: true, opacity: 0.42, depthTest: false });
+  three = { renderer, scene, camera, controls, hemi, sun, edgeMat, edgeGhostMat, selMat, need: true, shadows, coarse, refit: true };
+  Object.assign(three, M.gl = modelMeshes(M));
   const pitBox = basementBox();
   site = createSite({ box: M.box, pit: pitBox, groundY: GROUND, shadows, ...siteContext() });
-  scene.add(site.group);
-  three = { renderer, scene, camera, controls, hemi, sun, colors, colAttr, solid, next, ctx, ghost, edgeMat, edgeGhostMat, selMesh, selGeo, edges: null, need: true, shadows, coarse, pitBox, refit: true };
+  scene.add(site.group); three.pitBox = pitBox;
   controls.addEventListener('change', () => { three.need = true; });
   applyTheme3D();
   const ro = new ResizeObserver(resize); ro.observe($('#stage')); ro.observe($('#tl')); ro.observe($('#fbar')); resize();
@@ -581,17 +623,44 @@ function initThree() {
   };
   requestAnimationFrame(loop);
   setupPicking(canvas);
-  setTimeout(buildEdges, 60);
+  setTimeout(async () => {
+    await buildEdges(HOME); paint();
+    three.ready = true; ready3d(true); takeShots();
+  }, 60);
+}
+function modelMeshes(m, on = true) { // a structural model in the scene: one set of vertices, four meshes (solid, coming next, context, later) and the selection; its edges follow (buildEdges)
+  const { scene, shadows, selMat } = three, all = [];
+  const base = new THREE.BufferGeometry();
+  base.setAttribute('position', new THREE.BufferAttribute(m.pos, 3));
+  base.setIndex(new THREE.BufferAttribute(m.gidx, 1)); base.computeVertexNormals();
+  const colors = new Float32Array(m.pos.length), colAttr = new THREE.BufferAttribute(colors, 3); colAttr.setUsage(THREE.DynamicDrawUsage);
+  const layer = (mat, cast, order) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', base.getAttribute('position')); g.setAttribute('normal', base.getAttribute('normal')); g.setAttribute('color', colAttr);
+    const ix = new THREE.BufferAttribute(new Uint32Array(m.gidx.length), 1); ix.setUsage(THREE.DynamicDrawUsage); g.setIndex(ix); g.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(g, mat); mesh.frustumCulled = false; mesh.renderOrder = order; mesh.visible = on;
+    if (shadows) { mesh.castShadow = cast; mesh.receiveShadow = cast; }
+    scene.add(mesh); all.push(mesh);
+    const o = { m: mesh, g, ix, owner: new Int32Array(m.gidx.length / 3), n: 0 }; mesh.userData.layer = o; return o;
+  };
+  const po = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, vertexColors: true, flatShading: true };
+  const solid = layer(new THREE.MeshLambertMaterial(po), true, 0);
+  const next = layer(new THREE.MeshLambertMaterial({ ...po, transparent: true, opacity: 0.55, depthWrite: false }), false, 2);
+  const ctx = layer(new THREE.MeshLambertMaterial({ ...po, transparent: true, opacity: 0.3, depthWrite: false }), false, 3);
+  const ghost = layer(new THREE.MeshLambertMaterial({ ...po, transparent: true, opacity: 0.1, depthWrite: false }), false, 4);
+  const selGeo = new THREE.BufferGeometry(); selGeo.setAttribute('position', base.getAttribute('position')); selGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(0), 1));
+  const selMesh = new THREE.Mesh(selGeo, selMat); selMesh.renderOrder = 10; selMesh.visible = on; scene.add(selMesh); all.push(selMesh);
+  return { all, colors, colAttr, solid, next, ctx, ghost, selGeo, selMesh, edges: null, eGeo: null, eIdx: null, edgeRange: null };
 }
 const RM = matchMedia('(prefers-reduced-motion: reduce)'), reducedMotion = () => RM.matches;
-async function buildEdges() {
-  const edgePos = [], edgeRange = new Array(M.els.length);
+async function buildEdges(m, on = true) { // the edges of a model's elements, a few at a time so the page stays quick
+  const edgePos = [], edgeRange = new Array(m.els.length);
   let ev = 0, t = performance.now();
-  for (const e of M.els) {
+  for (const e of m.els) {
     if (e.hide) continue;
     const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(M.pos.subarray(e.vo * 3, (e.vo + e.vn) * 3), 3));
-    const local = new Uint32Array(e.in); for (let j = 0; j < e.in; j++) local[j] = M.gidx[e.io + j] - e.vo;
+    sg.setAttribute('position', new THREE.BufferAttribute(m.pos.subarray(e.vo * 3, (e.vo + e.vn) * 3), 3));
+    const local = new Uint32Array(e.in); for (let j = 0; j < e.in; j++) local[j] = m.gidx[e.io + j] - e.vo;
     sg.setIndex(new THREE.BufferAttribute(local, 1));
     const eg = new THREE.EdgesGeometry(sg, 28), p = eg.getAttribute('position').array;
     edgeRange[e.n] = [ev, p.length / 3];
@@ -602,11 +671,10 @@ async function buildEdges() {
   const eGeo = new THREE.BufferGeometry();
   eGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(edgePos), 3));
   const eIdx = new THREE.BufferAttribute(new Uint32Array(ev), 1); eIdx.setUsage(THREE.DynamicDrawUsage); eGeo.setIndex(eIdx);
-  const edges = new THREE.LineSegments(eGeo, [three.edgeMat, three.edgeGhostMat]); edges.frustumCulled = false; edges.raycast = () => {};
-  three.scene.add(edges);
-  Object.assign(three, { edges, eGeo, eIdx, edgeRange });
-  paint();
-  three.ready = true; ready3d(true); takeShots();
+  const edges = new THREE.LineSegments(eGeo, [three.edgeMat, three.edgeGhostMat]); edges.frustumCulled = false; edges.raycast = () => {}; edges.visible = on;
+  three.scene.add(edges); m.gl.all.push(edges);
+  Object.assign(m.gl, { edges, eGeo, eIdx, edgeRange });
+  if (M === m) Object.assign(three, m.gl);
 }
 const SKIES = {};
 function sceneTheme(dark) { // the sky, the haze and the light of the scene, by day or by night
@@ -619,7 +687,7 @@ function applyTheme3D() {
   if (!three) return;
   const dark = THEME === 'dark';
   sceneTheme(dark);
-  three.selMesh.material.color.set(dark ? 0xffffff : 0x111316);
+  three.selMat.color.set(dark ? 0xffffff : 0x111316);
   colorCache.clear();
   if (S.final) finalLights(true);
   paint();
@@ -792,7 +860,7 @@ function siteState(t) {
     excavator: (excav > 0 && excav < 1) || filling ? 'dig' : excav >= 1 && t <= D.castEnd ? 'park' : null,
     tipper: (excav > 0 && excav < 1) || filling,
     mixer: t >= D.castStart && t <= D.castEnd,
-    pour: D.casts.some(a => t >= a.s && t < a.f + DAY),
+    pour: D.pours.some(p => t >= p.s && t < p.f + DAY),
     areas, travelY: top,
     craneTarget: big ? { x: (big.minX + big.maxX) / 2, y: big.y, z: (big.minZ + big.maxZ) / 2 } : null,
   };
@@ -867,7 +935,7 @@ function buildProps() {
       out.push({ x: q.x, z: q.z, y0: q.y0, y1: q.y1, hx0: nb(-1) ? s / 2 : 0.3, hx1: nb(1) ? s / 2 : 0.3, u: hi > lo ? ((alongX ? q.x : q.z) - lo) / (hi - lo) : 0, form: q.form, strip: q.strip, ms: q.ms, w: q.w });
     }
   }
-  PROPS = out; site.setProps(out);
+  PROPS = M.props = out; site.setProps(out);
 }
 function relinkProps() { // the props follow the formwork activities of the update in D: a report opened from the list brings its own (buildProps keeps the activities)
   for (const q of PROPS || []) { q.form = D.byId.get(q.form.id) || q.form; q.strip = D.byId.get(q.strip.id) || q.strip; }
@@ -979,7 +1047,7 @@ function paintFinal() { // the structure in plain concrete: today's, and above i
     : M.els.filter(e => !e.hide && e.ms && (st[e.n] === 'built' || st[e.n] === 'prog' || e.min[1] < hS));
   if (lv) FIN.setCut(lv.cut); else { FIN.setCut(null); FIN.setReveal(ease((v - 0.3) / 0.7)); }
   cutStructure(!!lv);
-  site.setFinal(true, v > 0.75 && !lv); // a floor's plan: no trees over it
+  finalGarden(v, !!lv);
   if (three.edges) three.edges.visible = false;
   const key = `${lv ? lv.k : ''}|${list.length}`;
   if (key !== three.finalN) { // the set only grows with the slider, so its size (and the floor) says whether it changed
@@ -996,6 +1064,10 @@ function paintFinal() { // the structure in plain concrete: today's, and above i
     three.colAttr.needsUpdate = true; three.shown = shown;
   }
   three.need = true;
+}
+function finalGarden(v, plan) { // the planting of the finished villa: the design's own (it comes with the finishes, and a floor's plan has it cut with the villa), else the page's few trees, never over a plan
+  const own = FIN?.garden; if (own) own.visible = v > 0.75 || plan;
+  site.setFinal(true, !own && v > 0.75 && !plan);
 }
 function finalView(aspect = three.camera.aspect, dist = $('#stage').clientWidth < 560 ? 35 : 40) { // from the side street opposite, facing the front, as on the renders; nearer on a phone
   const narrow = aspect < 1.15 ? Math.min(1.9, 1.15 / aspect) : 1;
@@ -1255,17 +1327,17 @@ function renderCard() {
   const lv = LEVELS[e.l] ? L(...LEVELS[e.l]) : '';
   const word = { built: L('Built', 'تم التنفيذ'), prog: L('Under construction', 'قيد الإنشاء'), next: L(`Coming in the next ${AHEAD_WEEKS} weeks`, ['', 'خلال الأسبوع القادم', 'خلال الأسبوعين القادمين', 'خلال الأسابيع الثلاثة القادمة', 'خلال الأسابيع الأربعة القادمة'][AHEAD_WEEKS] || 'قريبًا'), later: L('Planned', 'مخطط') }[s];
   const sw = { built: S.fresh?.[S.sel] ? 'var(--k-prog)' : 'var(--built)', prog: 'var(--k-prog)', next: 'transparent', later: 'transparent' }[s];
-  const when = s === 'built' ? (w.built ? L(`on ${fmtD(w.built - DAY, true)}`, `في ${fmtD(w.built - DAY, true)}`) : '')
+  const when = s === 'built' ? (w.built ? L(`on ${fmtD(w.built, true)}`, `في ${fmtD(w.built, true)}`) : '')
     : s === 'prog' ? (w.built ? L(`to finish by ${fmtD(w.built, true)}`, `ينتهي بحلول ${fmtD(w.built, true)}`) : '')
       : w.start ? L(`starts ${fmtD(w.start, true)}`, `يبدأ ${fmtD(w.start, true)}`) : '';
   card.innerHTML = `<button class="x" type="button" aria-label="${esc(L('Close', 'إغلاق'))}">×</button>
     <h3>${esc(elName(e))}</h3><div class="k">${esc(lv)}</div>
     <div class="st"><i style="background:${sw};box-shadow:inset 0 0 0 1px var(--edge)"></i>${esc(word)} <span class="k" style="font-weight:400">${esc(when)}</span></div>
-    <div class="k" style="margin-top:8px;display:flex;gap:8px;align-items:center;--c:var(${m.c});--ct:var(${m.c}t)">${badge(m)}<span>${esc(L('Part of', 'ضمن'))} <b style="color:var(--ink)">${esc(msName(m))}</b></span></div>
-    <div class="row"><button class="btn" type="button" data-go="${m.k}">${esc(L('Show this milestone', 'عرض هذه المرحلة'))}</button></div>`;
+    ${linked(WORK[e.w]).length ? `<div class="k" style="margin-top:8px;display:flex;gap:8px;align-items:center;--c:var(${m.c});--ct:var(${m.c}t)">${badge(m)}<span>${esc(L('Part of', 'ضمن'))} <b style="color:var(--ink)">${esc(msName(m))}</b></span></div>
+    <div class="row"><button class="btn" type="button" data-go="${m.k}">${esc(L('Show this milestone', 'عرض هذه المرحلة'))}</button></div>` : ''}`; // no activity in the plan yet: no milestone counts it
   card.hidden = false;
   card.querySelector('.x').onclick = () => select(-1);
-  card.querySelector('[data-go]').onclick = () => { select(-1); focusMilestone(m.k, true); };
+  const go = card.querySelector('[data-go]'); if (go) go.onclick = () => { select(-1); focusMilestone(m.k, true); };
 }
 
 /* ---------- the panel ---------- */
@@ -1382,7 +1454,7 @@ function nextPlain() { // the look-ahead in plain words: one line per milestone 
   return MS.filter(m => m.k !== 'S').map(m => {
     const acts = D.acts.filter(a => a.ms === m.k && a.act < 100 && Math.max(a.s, from) <= to && a.f + DAY > from);
     if (!acts.length) return null;
-    const pours = [...new Set(acts.filter(a => a.stage === 'cast' && a.f >= from && a.f <= to).map(a => a.f))].sort((x, y) => x - y);
+    const pours = [...new Set(D.pours.filter(p => p.f >= from && p.f <= to && p.last.some(a => acts.includes(a))).map(p => p.f))].sort((x, y) => x - y);
     const said = [];
     if (m.s >= from && m.s <= to) said.push(L(`work starts ${fmtD(m.s)}`, `تبدأ الأعمال ${fmtD(m.s)}`));
     if (pours.length) said.push(L(`concrete pour${pours.length > 1 ? 's' : ''} ${dayList(pours)}`, `صب الخرسانة ${dayList(pours)}`));
@@ -1483,9 +1555,7 @@ function renderStamp() {
   st.innerHTML = `<span class="ey">${esc(ey)}</span><b>${esc(title)}</b>${sub ? `<span class="s2">${esc(sub)}</span>` : ''}<div class="k">${key}</div>${fm || S.hl ? `<button class="x" type="button">${esc(L('Show the whole building', 'عرض المبنى كاملاً'))}</button>` : ''}`;
   const x = st.querySelector('.x'); if (x) x.onclick = () => { if (S.hl) clearHighlight(); else focusMilestone(null, true); };
 }
-// the yellow on the model: at the progress date, what is new since the last update; on another day, what the plan adds in the look-ahead before it
-const freshWord = t => (t === D.dd && hasPrev() ? L(`New since ${fmtD(D.prev.dd)}`, `الجديد منذ ${fmtD(D.prev.dd)}`)
-  : L(`New in the ${NEXT_WEEKS === 1 ? 'week' : `${NEXT_WEEKS} weeks`} before`, `الجديد خلال ${{ 1: 'الأسبوع السابق', 2: 'الأسبوعين السابقين', 3: 'الأسابيع الثلاثة السابقة', 4: 'الأسابيع الأربعة السابقة' }[NEXT_WEEKS] || 'الفترة السابقة'}`));
+const freshWord = t => (showsNew(t) ? L(`New since ${fmtD(D.prev.dd)}`, `الجديد منذ ${fmtD(D.prev.dd)}`) : L('Under way', 'قيد التنفيذ')); // the yellow on the model
 // a floor whose concrete is all cast and that only waits for its formwork to come out
 const waitsOnFormwork = (m, t) => { const p = valueSum(m.acts, t) / m.cost; return p > 0.0005 && p < 0.9995 && m.acts.every(a => a.stage === 'strip' || valueAt(a, t) >= 100); };
 function nowText(t) { // what is happening on site on day t: [headline, second line]
@@ -1614,7 +1684,7 @@ function headline() {
   }
   const { from, to } = D.next, inWin = t => t >= from && t <= to, open = MS.filter(m => m.k !== 'S' && m.st !== 'done');
   const starts = open.filter(m => m.k !== 'H' && m.pct < 0.05 && inWin(m.s))[0], hand = open.find(m => m.k === 'H' && inWin(m.f));
-  const pours = [...new Set(D.casts.filter(c => c.act < 100 && inWin(c.f)).map(c => c.f))].sort((x, y) => x - y), ends = open.filter(m => m.k !== 'H' && inWin(m.f))[0];
+  const pours = [...new Set(D.pours.filter(p => !p.done && inWin(p.f)).map(p => p.f))].sort((x, y) => x - y), ends = open.filter(m => m.k !== 'H' && inWin(m.f))[0];
   let b = null;
   if (starts) b = L(`${theMs(starts)} starts on ${fmtD(starts.s)}`, `تبدأ أعمال ${theMs(starts)} في ${fmtD(starts.s)}`);
   else if (hand) b = L(`handover is on ${fmtD(hand.f)}`, `التسليم في ${fmtD(hand.f)}`);
@@ -1784,19 +1854,19 @@ const SHOTS = { today: null, final: null, fresh: false }; // fresh: the picture 
 // the picture. opt.ratio: device pixels to a picture pixel; opt.day: by day also on a dark page (a picture for paper).
 function offscreen(W, H, draw, opt = {}) {
   const { renderer, scene } = three, src = renderer.domElement, ratio = renderer.getPixelRatio(), dark = three.dark;
-  const keep = { t: S.t, focus: S.focus, hl: S.hl, sel: S.sel, bare: S.bare, col: S.col, final: S.final, reveal: S.reveal, floor: S.floor, shot: S.shot };
+  const keep = { t: S.t, focus: S.focus, hl: S.hl, sel: S.sel, bare: S.bare, col: S.col, final: S.final, reveal: S.reveal, floor: S.floor, shot: S.shot, playing: S.playing };
   const cam = new THREE.PerspectiveCamera(36, W / H, 0.3, 900);
   const grab = (pos, target, q = 0.86) => {
     cam.position.copy(pos); cam.lookAt(target); renderer.render(scene, cam);
     const c = document.createElement('canvas'); c.width = src.width; c.height = src.height; c.getContext('2d').drawImage(src, 0, 0);
     return c.toDataURL('image/jpeg', q);
   };
-  const mode = fin => { S.final = fin; if (FIN) FIN.setShown(fin); site.setFinal(fin, fin && S.reveal > 0.75 && !S.floor); finalLights(fin); three.finalN = -1; paint(); };
+  const mode = fin => { S.final = fin; if (FIN) FIN.setShown(fin); if (fin) finalGarden(S.reveal, !!S.floor); else site.setFinal(false); finalLights(fin); three.finalN = -1; paint(); };
   if (opt.day && dark) sceneTheme(false);
   if (opt.ratio) renderer.setPixelRatio(opt.ratio);
   renderer.setSize(W, H, false);
   if (three.roomsG) three.roomsG.visible = false;
-  Object.assign(S, { t: D.dd, focus: null, hl: null, sel: -1, bare: false, col: 'progress', floor: null, reveal: 1, shot: null });
+  Object.assign(S, { t: D.dd, focus: null, hl: null, sel: -1, bare: false, col: 'progress', floor: null, reveal: 1, shot: null, playing: false });
   try { draw(grab, mode); } finally {
     Object.assign(S, keep);
     if (opt.day && dark) sceneTheme(true);
@@ -1898,7 +1968,7 @@ function projStory(n = 6, from = null) { // the structure at n moments from `fro
   const ts = [...new Set([...Array.from({ length: n - 1 }, (_, i) => find(base + (all - base) * (i + 1) / n)), D.dd])].sort((a, b) => a - b);
   const els = M.els.filter(e => !e.hide && e.ms && MSK[e.ms]?.model).map(e => e.n);
   const lastDay = g => Math.max(...g.acts.map(a => a.f)), groups = groupLines(acts), whole = (g, t) => g.acts.every(a => (at0 && t === from ? at0(a) : valueAt(a, t)) >= 99.95);
-  let t0 = t00, was = statesBy(t0); if (at0) { const f = freshAt(D.dd); was = was.map((s, k) => (f[k] ? (s === 'built' ? 'prog' : s) : s && 'built')); }
+  let t0 = t00, was = statesBy(t0); if (at0) { const f = freshAt(D.dd) || []; was = was.map((s, k) => (f[k] ? (s === 'built' ? 'prog' : s) : s && 'built')); }
   return ts.map(t => {
     const st = statesBy(t), mark = new Uint8Array(M.els.length);
     for (const k of els) if ((st[k] === 'built' || st[k] === 'prog') && was[k] !== 'built') mark[k] = 1;
@@ -2057,7 +2127,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
 
   // the work so far: the figure, the milestones under way and finished, and the whole structure at the progress date
   {
-    const pours = D.acts.filter(a => a.stage === 'cast'), poured = pours.filter(a => a.act >= 100).length, fin = all.filter(x => x.st === 'done').length;
+    const pours = D.pours, poured = pours.filter(p => p.done).length, fin = all.filter(x => x.st === 'done').length;
     const nums = [[ov.txt, L('of the whole structure done', 'من الهيكل كاملًا منجز')], [L(`${fin} of ${all.length}`, `${fin} من ${all.length}`), L('parts finished', 'أجزاء مكتملة')]];
     if (pours.length) nums.push([L(`${poured} of ${pours.length}`, `${poured} من ${pours.length}`), L('concrete pours', 'صبات الخرسانة')]);
     const was = from == null ? null : wholeWas();
@@ -2167,7 +2237,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
       <tbody>${c.map(l => (l.h ? `<tr class="pr-wkh"><td colspan="4">${esc(tie(l.h))}${l.more ? esc(L(' (continued)', ' (تابع)')) : ''}</td></tr>` : row(l.x))).join('')}</tbody></table>`),
       k === 0 ? L('What comes next', 'ما القادم') : null));
     // the structure as planned at the end of the three weeks, what they hold in brief, and where the next report starts
-    const pours = [...new Set(D.acts.filter(a => a.stage === 'cast' && a.act < 100 && a.f >= t0 && a.f < tEnd).map(a => a.f))].sort((a, b) => a - b);
+    const pours = [...new Set(D.pours.filter(p => !p.done && p.f >= t0 && p.f < tEnd).map(p => p.f))].sort((a, b) => a - b);
     const ends = MS.filter(m => m.st !== 'done' && m.f >= t0 && m.f < tEnd), starts = MS.filter(m => !ends.includes(m) && m.s >= t0 && m.s < tEnd);
     const facts = [...(rows.length ? [[L('Works planned', 'الأعمال المخططة'), String(rows.length)]] : []), ...(pours.length ? [[L(pours.length > 1 ? 'Concrete pours' : 'Concrete pour', 'صب الخرسانة'), dayList(pours)]] : []),
       ...ends.map(m => [msShort(m), m.k === 'H' ? L(`handover ${fmtD(m.f, true)}`, `التسليم ${fmtD(m.f, true)}`) : L(`finishing ${fmtD(m.f, true)}`, `ينتهي ${fmtD(m.f, true)}`)]),
@@ -2225,11 +2295,17 @@ async function openPicReport(no = null, print = false) { // no: a report from th
     const data = await fetch(`data/${want.file}`, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
     if (!PICREP || run !== picRun) return; // closed meanwhile
     if (!data) { $('#prPages').innerHTML = `<p class="pr-wait">${esc(L('This report could not be opened. Please try again.', 'تعذّر فتح هذا التقرير. حاول مرة أخرى.'))}</p>`; return; }
-    AWAY = { rel: REL, data: RELDATA, weeks: NEXT_WEEKS, t: S.t };
-    REL = want; RELDATA = data; NEXT_WEEKS = want.weeks || NEXT_WEEKS; prep(data, data.since || data.prev); relinkProps(); // since: where the report before it stopped (prev: the planner update before)
+    AWAY = { rel: REL, data: RELDATA, t: S.t };
+    REL = want; RELDATA = data; prep(data, data.since || data.prev); relinkProps(); // since: where the report before it stopped (prev: the planner update before)
   } else if (REL && RELDATA && !AWAY) { // the page's own report: the same figures, looked at from the day it was issued (lookFrom); the page goes on from today
-    AWAY = { rel: REL, data: RELDATA, weeks: NEXT_WEEKS, t: S.t };
+    AWAY = { rel: REL, data: RELDATA, t: S.t };
     prep(RELDATA, RELDATA.since || RELDATA.prev); relinkProps();
+  }
+  if (ok && REL) { // and the model it was issued with
+    const m = await reportModel(REL);
+    if (!PICREP || run !== picRun) return; // closed meanwhile
+    if (!m) { $('#prPages').innerHTML = `<p class="pr-wait">${esc(L('This report could not be opened. Please try again.', 'تعذّر فتح هذا التقرير. حاول مرة أخرى.'))}</p>`; return; }
+    useModel(m);
   }
   await new Promise(r => setTimeout(r, 40)); // the line above is on screen before the 3D pictures are drawn
   if (!PICREP || run !== picRun) return; // closed meanwhile
@@ -2250,7 +2326,7 @@ function closePicReport() {
 function backHome() { // a report opened from the list has closed: the page's own update, as it was, from today
   if (!AWAY) return;
   const a = AWAY; AWAY = null;
-  REL = a.rel; RELDATA = a.data; NEXT_WEEKS = a.weeks; prep(a.data, a.data.prev); relinkProps(); S.t = a.t;
+  REL = a.rel; RELDATA = a.data; prep(a.data, a.data.prev); if (three) useModel(HOME); relinkProps(); S.t = a.t;
   renderPanel(); renderTimeline(); updateTimeline(); paint(); updateSite(); takeShots(); saveHash();
   if (three) three.need = true;
 }
@@ -2333,13 +2409,14 @@ function startPlay() {
   S.playRate = S.playTo ? Math.max(2 * DAY, (S.playTo - S.t) / 12) : (D.T1 - D.T0) / 28; // days per second: a milestone in 12 s, the whole job in 28 s
   S.playing = true; playAcc = S.t; updateTimeline();
 }
-function stopPlay() { if (!S.playing) return; S.playing = false; S.playTo = null; updateTimeline(); saveHash(); }
+function playOver() { S.playing = false; S.playTo = null; if (S.t === D.dd) { paint(); renderStamp(); } updateTimeline(); saveHash(); } // stopped on the progress date: what is new shows again (showsNew)
+function stopPlay() { if (S.playing) playOver(); }
 function stepPlay(dt) {
   const end = S.playTo ?? D.T1;
   playAcc = Math.min(end, playAcc + S.playRate * dt);
   const t = Math.round(playAcc / DAY) * DAY;
   if (t !== S.t) setT(t, { keepHash: true });
-  if (playAcc >= end) { S.playing = false; S.playTo = null; updateTimeline(); saveHash(); if (S.present >= 0) presentPlayDone(); }
+  if (playAcc >= end) { playOver(); if (S.present >= 0) presentPlayDone(); }
 }
 
 /* ---------- present mode ---------- */
@@ -2991,7 +3068,7 @@ async function main() {
   const msgP = $('#msgP'), lbar = $('#lbar');
   try {
     const [got] = await Promise.all([loadRelease(), loadPhotos()]);
-    if (got) { REL = got.rel; RELDATA = got.data; NEXT_WEEKS = REL.weeks || NEXT_WEEKS; prep(got.data, got.data.prev); }
+    if (got) { REL = got.rel; RELDATA = got.data; prep(got.data, got.data.prev); }
     else { // no release yet: the team programme as it is
       FILES.model = FILES.teamModel;
       const [P, prev] = await Promise.all([
@@ -3011,9 +3088,9 @@ async function main() {
   playIntro().then(() => firstSite());
   const ctxP = FILES.context ? fetch(FILES.context, { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null) : Promise.resolve(null);
   try {
-    M = await loadModel(p => { lbar.style.width = `${Math.round(p * 100)}%`; msgP.textContent = `${Math.round(p * 100)}%`; });
+    HOME = readModel(await fetchJsonProgress(FILES.model, modelExpect, p => { lbar.style.width = `${Math.round(p * 100)}%`; msgP.textContent = `${Math.round(p * 100)}%`; }));
+    holdModel(HOME);
     CTX = await ctxP;
-    prepSweep();
     initThree();
     buildProps();
     paint(); updateTimeline(); renderStamp();
@@ -3027,6 +3104,6 @@ async function main() {
     console.error(e);
     ready3d(false);
   }
-  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, rooms: () => ROOMS, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal, setFloor, openRoom, setView, view: () => VIEW, takeShots, shots: () => SHOTS, openPicReport, closePicReport, reportShots, projStory, REP_CAM, repCam, statesBy, valueAt, picrep: () => PICREP };
+  window.__client = { S, D: () => D, M: () => M, three: () => three, site: () => site, props: () => PROPS, fin: () => FIN, rooms: () => ROOMS, setT, focusMilestone, enterPresent, showStep, exitPresent, enterFinal, exitFinal, setReveal, setFloor, openRoom, setView, view: () => VIEW, takeShots, shots: () => SHOTS, openPicReport, closePicReport, reportShots, projStory, REP_CAM, repCam, statesBy, valueAt, select, elemWhen, picrep: () => PICREP };
 }
 main();

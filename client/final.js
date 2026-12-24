@@ -74,6 +74,50 @@ function screenTexture(anisotropy) {
   return texOf(cv, anisotropy);
 }
 
+// The design's planting (tools/plants_build.py): each kind of plant once, light, and every plant of it by its place and turn. It is cut
+// and revealed with the villa; the page shows it when the villa is finished, and on a floor's plan
+function planting(P, { cx, cz, env, plane, shadows }) {
+  const raw = atob(P.bin), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+  const garden = new THREE.Group(), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide, envMap: env, envMapIntensity: ENV, clippingPlanes: [plane], clipShadows: true });
+  garden.name = 'garden';
+  mat.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '')); }; // a leaf's two sides are lit alike
+  const m4 = new THREE.Matrix4(), c3 = new THREE.Color();
+  P.kinds.forEach((K, k) => {
+    const list = P.at.filter(a => a[0] === k); if (!list.length) return;
+    const q = new Uint16Array(u8.buffer, K.vb, K.vn * 3), pos = new Float32Array(K.vn * 3), nor = new Float32Array(K.vn * 3), col = new Float32Array(K.vn * 3);
+    let top = 0;
+    for (let i = 0; i < K.vn; i++) { // the kind's own metres, from the middle of the plant: x, height, -y
+      pos[3 * i] = q[3 * i] * P.unit + K.o[0]; pos[3 * i + 1] = q[3 * i + 2] * P.unit + K.o[2]; pos[3 * i + 2] = -(q[3 * i + 1] * P.unit + K.o[1]);
+      top = Math.max(top, pos[3 * i + 1]);
+    }
+    const up = y => Math.max(y + top * 0.6, top * 0.2); // outwards is never downwards: a trunk is lit from the side, not from below
+    const ix = new Uint16Array(u8.buffer, P.posBytes + K.ib, K.in), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), out = new THREE.Vector3(), far = Math.max(...K.o.map(Math.abs));
+    // the light on the foliage: each leaf's own face, turned outwards, and the plant as one mass; darker inside the plant than at its edge
+    for (let i = 0; i < K.in; i += 3) {
+      const [a, b, c] = [ix[i] * 3, ix[i + 1] * 3, ix[i + 2] * 3];
+      e1.set(pos[b] - pos[a], pos[b + 1] - pos[a + 1], pos[b + 2] - pos[a + 2]); e2.set(pos[c] - pos[a], pos[c + 1] - pos[a + 1], pos[c + 2] - pos[a + 2]); e1.cross(e2).normalize();
+      out.set(pos[a], up(pos[a + 1]), pos[a + 2]); if (e1.dot(out) < 0) e1.negate();
+      for (const j of [a, b, c]) { nor[j] += e1.x; nor[j + 1] += e1.y; nor[j + 2] += e1.z; }
+    }
+    for (let i = 0; i < K.vn; i++) {
+      const j = 3 * i; e1.set(nor[j], nor[j + 1], nor[j + 2]).normalize(); out.set(pos[j], up(pos[j + 1]), pos[j + 2]).normalize(); e1.lerp(out, 0.45).normalize();
+      nor[j] = e1.x; nor[j + 1] = e1.y; nor[j + 2] = e1.z;
+    }
+    let v = 0; for (const [n, hex] of K.c) {
+      c3.setHex(hex);
+      for (const e = v + n; v < e; v++) { const s = 0.42 + 0.4 * Math.min(1, Math.hypot(pos[3 * v], pos[3 * v + 1], pos[3 * v + 2]) / far); col[3 * v] = c3.r * s; col[3 * v + 1] = c3.g * s; col[3 * v + 2] = c3.b * s; }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    g.setIndex(new THREE.BufferAttribute(ix, 1));
+    const m = new THREE.InstancedMesh(g, mat, list.length); m.name = 'plants'; m.frustumCulled = false; m.raycast = () => {};
+    list.forEach(([, X, Y, Z, deg], j) => m.setMatrixAt(j, m4.makeRotationY(deg * Math.PI / 180).setPosition(X - cx, Z, -Y - cz)));
+    m.castShadow = m.receiveShadow = shadows;
+    garden.add(m);
+  });
+  return garden;
+}
+
 export function createFinal(mj, { centre, renderer, scene, shadows }) {
   const H = mj.header, [ox, oy, oz] = H.origin, cx = centre.cx, cz = centre.cz;
   const raw = atob(mj.bin), u8 = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
@@ -121,9 +165,11 @@ export function createFinal(mj, { centre, renderer, scene, shadows }) {
     if (CAP.has(c.k)) { const cm = new THREE.Mesh(geo, capMat); cm.name = 'cut'; cm.visible = false; group.add(cm); caps.push({ m, cm }); }
     geo.computeBoundingBox(); box.union(geo.boundingBox);
   }
+  const garden = mj.plants ? planting(mj.plants, { cx, cz, env, plane, shadows }) : null;
+  if (garden) group.add(garden);
   scene.add(group);
   return {
-    group, minY, maxY, box, plane, capMat,
+    group, minY, maxY, box, plane, capMat, garden,
     setReveal(v) { plane.constant = minY - 0.02 + (maxY - minY + 0.06) * Math.min(1, Math.max(0, v)); },
     setCut(y) { // y: show the villa up to this height, as in a plan, the cut walls dark; null: back to setReveal
       const on = y != null;

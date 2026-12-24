@@ -26,13 +26,19 @@ open large it closes the picture or the report. Every place shows the latest upd
 - **The look-ahead** (Today's "Next 3 weeks", Site's "Coming in the next 3 weeks" and the report's What comes next) is
   the three weeks from today (Riyadh day), never before the day after the progress date; an issued report
   counts from the day it was issued (`AHEAD_WEEKS`, `lookFrom()` in `app.js`). It is fixed at three weeks (Nabhani, 16 Dec 2026), apart
-  from the time between updates (`weeks` of a release, `--weeks`), which only words "new in the N weeks before".
-- **Site**: the 3D in three states only: built (grey), new (yellow: built since the last update, or under way; on
-  another day of the slider, what the plan adds in the look-ahead before it) and still to come (outline). From the
-  progress date on, the whole of a started work item is yellow until it is built: the plan gives one % for the item, not
-  for each element (Nabhani, 24 Dec 2026). The days before it still fill in across the floor. The photos
+  from the time between updates (`weeks` of a release, `--weeks`), which the page does not read any more.
+- **Site**: the 3D in three states only: built (grey), yellow and still to come (outline). On the progress date yellow is
+  what is new: built since the last update, or under way. On every other day of the slider, and while it plays, yellow is
+  what is under way on that day, so each pour is seen turning to concrete on its own day. The photos
   taken in the three weeks up to the slider's date sit under it, with all photos month by month behind one button.
   The first time Site is opened the structure goes up from the first day to the progress date.
+  **A pour is cast at once** (Nabhani, 24 Dec 2026: "all columns from L01 to L02 are cast at once, then the slab and beams of
+  L02 at once", the parapet columns on L02 "separated from the columns at L02 to TRL"): no day shows a pour half done, on any
+  floor, past or to come. A floor's columns are one pour, with its lift walls and small upstands. Its deck is one pour
+  (`DECK`: beams, slab, hordi ribs and blocks), cast on the day of its last casting activity. The low parapet on the
+  second floor slab is a work of its own (`RF/PARL2`, `groupOf`), after the roof slab with the plan's parapet step (his
+  choice, 24 Dec). The stairs keep their own dates. The team 5D's 4D follows the same rule. `D.pours` holds the pours;
+  the pour days and counts in words come from it.
 - **Your villa** (only with the private design files, below): the pictures large, in groups (outside, then each floor
   with the rooms its pictures show, from `rooms.json`), in rows of one height; after the first group the Final look
   with its slider and its floors. The one 3D window moves here while this place is open, and back to Site after.
@@ -145,8 +151,10 @@ The client sees a new update only when one is released, after Nabhani's OK, whil
   **A report does not change once it is issued** (Nabhani, 21 Dec 2026): its three weeks count from its `date`, and its
   `photos` lists the site photos it was issued with (`--issue` sets both). A photo added later, whatever day it was taken
   on, shows on the page at once and in the draft, which has no list: it shows every photo no issued report has.
-  `startedWhole` (`release.py` sets it, since 24 Dec 2026): its 3D shows the whole of a started work item, as the page
-  does; a report issued without it keeps the drawing it was issued with.
+  How a report's 3D is drawn is kept with it, so that it stays as it was issued: `pours` (`release.py` sets it, since 24 Dec
+  2026): a pour is cast at once, as on the page (above); `startedWhole` (for a day before that): the whole of a started
+  work item shows; neither: a started item fills in across the floor (Report 1). `model`: the report's own model file,
+  when the page has taken a newer model since.
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and
   `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
@@ -155,6 +163,9 @@ The client sees a new update only when one is released, after Nabhani's OK, whil
   figures, so a change of theirs later on does not reach it. A work already done in the release before keeps the day it
   was done there, whatever later finish the planner's file still has on it (`keep_done`).
 - `data/model.json`: the releases' copy of `../model.json`, cut down to what the page reads (no project number, file names, family names or BOQ codes).
+  A new model goes on the pages only on Nabhani's word: `release.py --take-model --model model.json`. The reports already
+  issued keep theirs, saved as `data/model-NNN.json` (NNN: the newest of them) and named by each (`model`). The draft
+  takes the new one; with `--keep-draft` it keeps the model and the drawing it has, when its PDF is already out for approval.
 
 Make one from the repo root with `python3 -I client/tools/release.py --weeks 2` (or `--weeks 4`): it takes the team's
 current `programme.json`, refuses a release with no new progress, and copies the model when it changed. `--replace`
@@ -166,6 +177,8 @@ With no `data/releases.json` the page falls back to the team's files below.
 - `data/` (above), and while there is no release: `../programme.json` and `../programme-prev.json`, the team 5D
   programme with costs.
 - `data/model.json` (or `../model.json`): the structural model, shared with the team 4D/5D (same work item codes, `w`).
+  Two parts of the model of 22 Dec 2026 have no activity in the plan yet, so they show as planned, without a date, until the
+  handover: the entrance steps (`GF/ENT`) and a 40 cm strip of the ground floor slab at the back (`GF/SLABX`).
   The export files the sump pit with the water tank; the page gives it work items of its own (`SB/SPF`, `SB/SPW`,
   `SB/SPS`), built by the sump pit activities `SB.CW.42` to `.49` once the programme has them (plan revision 3).
   The roof hordi blocks (`RF/BLK`) follow `SP.RF.21` once the programme has it (plan revision 4), else `SP.RF.13`.
@@ -189,7 +202,7 @@ is the difference between the two updates' whole percentages, as the client saw 
 ## Dates in a milestone
 Opened, a milestone shows the dates a client follows: its start, its last concrete pour and its finish (for a floor,
 the day its last formwork comes out). The handover also shows the date first planned (`meta.blFinishISO`). A pour day
-is the day a casting activity finishes.
+is the day the pour's last casting activity finishes: a floor's deck has one, however many casting activities it has.
 
 When `programme.json` carries a revision (`meta.revisionDate`, `meta.revisionNote`, `meta.revisionNoteAr`), the page
 shows that one line to the client: under the key figures while the revision is newer than the last update (also when
@@ -224,9 +237,11 @@ site keeps its plain neighbours. The script that makes the file is kept with the
 ## Final look
 The villa as designed, from the architectural Revit model, on the same site without the works: stone cladding with
 its pentagon joints, the gate's white screen in the same pattern, glass, frames, roof, paving and the planters
-(palms, a tree in the entrance court). It is the 3D of Your villa (until v4 a circle on the model opened it); a slider
-goes from today's structure to the finished villa (the frame grows to its full height, then the finishes follow from
-the ground up) and plays it once when it first comes into view. At night (dark theme) the windows glow warm.
+with the design's own trees, shrubs and ground cover (`plants` in arc.json, made by `tools/plants_build.py`; without them
+the page puts palms and a tree in the planters). An opened floor cuts them with the walls. It is the 3D of Your villa
+(until v4 a circle on the model opened it); a slider goes from today's structure to the finished villa (the frame grows
+to its full height, then the finishes follow from the ground up) and plays it once when it first comes into view. At night
+(dark theme) the windows glow warm.
 `final.js` draws it.
 
 The architectural design is the client's: its model file is not public. `tools/arc_build.py` makes it (arc.json)
@@ -300,7 +315,8 @@ public server without a web licence from Dinamo, so Inter and IBM Plex Sans Arab
 ## Files
 - `index.html`, `app.js`: the page (three.js from jsDelivr, as the team 4D).
 - `site.js`: the building site and its animation, on the real plot.
-- `final.js`: the Final look (the architectural model in its finishes). `tools/arc_build.py`: makes its model file.
+- `final.js`: the Final look (the architectural model in its finishes). `tools/arc_build.py`: makes its model file;
+  `tools/plants_build.py` adds the planting to it.
 - `qr.js`: draws the report's QR code (byte mode, level M, up to 106 characters of address), no library.
 - `photos.json`: the photo list. `ahb-logo.png`: the official ahb logomark (white) from the brand guidelines; print turns it black.
   The client always sees ahb.
