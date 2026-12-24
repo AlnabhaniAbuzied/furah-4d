@@ -2239,10 +2239,10 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     const cw = n <= 2 ? 576 : n === 3 ? 378 : n === 4 ? 280 : n <= 6 ? 340 : n <= 8 ? 280 : n <= 18 ? 176 : 130;
     add(no => `<section class="pr-page pr-div"><header class="pr-hd"><div><h2>${esc(L('Site photos', 'صور الموقع'))}</h2><p>${esc(from == null ? L('From the start', 'من البداية') : L(`Since ${sinceName}`, `منذ ${sinceName}`))} · ${esc(tie(fmtRange(photos[0].t, photos[n - 1].t)))}</p></div>${logo}</header>
       <ol class="pr-phs${n > 8 ? ' many' : ''}" style="--c:${cols};--w:${cw}px">${photos.map((p, i) => `<li><img src="${esc(p.thumb || p.file)}" alt=""><div><b>${esc(tie(fmtD(p.t, true)))}</b><i>${esc(L(`Page ${+no + 1 + i}`, `صفحة ${+no + 1 + i}`))}</i></div><span>${esc(photoCap(p))}</span></li>`).join('')}</ol>${foot(no)}</section>`, L('Site photos', 'صور الموقع'));
-    const on = plain ? ['pr-on cap"', 'pr-on no"'] : ['pr-tag"', 'pr-tag2"'], shade = plain ? '<i class="pr-shade"></i>' : ''; // white on one shade over the photo, or Report 1's black tags
+    const on = plain ? ['pr-on cap"', 'pr-on no"'] : ['pr-tag"', 'pr-tag2"'], shade = plain ? `<i class="pr-shade"><img src="${shadePng()}" alt=""></i>` : ''; // white on one shade over the photo, or Report 1's black tags
     for (const p of photos) add(no => `<section class="pr-page pr-photo"><img src="${esc(p.file)}" alt="">${shade}${ltag}
       <div class="${on[0]}><b>${MSK[p.milestone] ? `${esc(msShort(MSK[p.milestone]))} · ` : ''}${esc(fmtD(p.t, true))}</b><span>${esc(photoCap(p))}</span></div>
-      <div class="${on[1]}>${edited(p) ? `<span>${esc(edited(p))}</span>` : ''}<b>${no}</b></div></section>`);
+      <div class="${on[1]}>${edited(p) && !plain ? `<span>${esc(edited(p))}</span>` : ''}<b>${no}</b></div></section>`);
   }
 
   // what comes next (Nabhani, 16 Dec 2026: "the expected work to be done in the coming 3 weeks", "logical with the updates"): every
@@ -2290,6 +2290,21 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     <div class="pr-co"><div lang="en" dir="ltr"><b>${esc(AHB_CO.name)}</b>${AHB_CO.addr.map(esc).join('<br>')}</div><div><b>${esc(L('Contact us', 'تواصل معنا'))}</b><span dir="ltr">${esc(AHB_CO.web)}</span><br><span dir="ltr">${esc(AHB_CO.mail)}</span></div></div></div>
     ${hero ? '' : qrCard}</section>`);
   return { n: pages.length, html: pages.map((p, i) => p.f(String(i + 1))).join('') };
+}
+let shadeSrc = null;
+function shadePng() { // the black shade of a photo page (.pr-shade) as a picture: black, its strength in the alpha, 54% at the bottom and
+  // clear by the top third. A picture and not a CSS gradient, because Chrome writes a gradient with see-through stops into a saved PDF as a
+  // shading that PDF.js cannot draw: the viewer of the Claude app, of Firefox and others paint it pink (Nabhani, 24 Dec 2026: "Why is the
+  // shade pink? It should be black"). client-tests/pdf_pink.py finds such a shading in a PDF
+  if (shadeSrc) return shadeSrc;
+  const at = [[0, 0], [0.35, 0.014], [0.415, 0.045], [0.48, 0.08], [0.545, 0.12], [0.61, 0.165], [0.675, 0.215], [0.74, 0.27], [0.805, 0.33], [0.87, 0.395], [0.935, 0.465], [1, 0.54]];
+  const w = 64, h = 720, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), d = g.createImageData(w, h);
+  for (let y = 0, i = 0; y < h; y++) {
+    const t = (y + 0.5) / h; while (t > at[i + 1][0]) i++;
+    const [a, p] = at[i], [b, q] = at[i + 1], v = Math.round(255 * (p + (q - p) * (t - a) / (b - a)));
+    for (let x = 0; x < w; x++) d.data[4 * (y * w + x) + 3] = v;
+  }
+  g.putImageData(d, 0, 0); return (shadeSrc = c.toDataURL('image/png'));
 }
 function inkPages(root) { // the logo on a picture, and the words on the finished villa: black or white, by the picture under them
   // (Nabhani, 24 Dec 2026: "instead of having a background ... adaptive logo so it goes darker or lighter based on the image background").

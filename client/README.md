@@ -101,9 +101,12 @@ is, so that the reports compare picture by picture.
   finish first planned.
 - **Site photos**: first a black page with all of the photos from the start at a glance (date, caption and the page
   each is on), then a photo to a page (24 at most, spread over the work), each with its milestone, date and caption,
-  and "Edited for presentation" where the photo list says `edited`. The caption and the page number are white on one black
-  shade over the whole photo, darkest at the bottom and clear by the top third (`.pr-shade`; Nabhani, 24 Dec 2026: "it should be
-  black shading, and it should start from the bottom to the top, black to white", with a PowerPoint example). The logo stands
+  and in Report 1 "Edited for presentation" where the photo list says `edited`; from Report 2 on the pages carry no such label
+  (Nabhani, 24 Dec 2026: "remove this edited for presentation"). The caption and the page number are white on one black
+  shade over the whole photo, darkest at the bottom and clear by the top third (`.pr-shade`; same day: "it should be
+  black shading, and it should start from the bottom to the top, black to white", with a PowerPoint example). The shade is a
+  small picture and not a CSS gradient (`shadePng`): Chrome saves a gradient with see-through stops as a kind that PDF.js, the
+  viewer of the Claude app and of Firefox, paints pink. The logo stands
   straight on the picture, black where it is light and white where it is dark (`inkPages`; same day: "instead of having a
   background ... adaptive logo"). The photos show no workers (his choice, same
   day, after a try with painted vests); a photo with someone taken out is `edited`.
