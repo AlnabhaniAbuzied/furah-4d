@@ -101,15 +101,19 @@ function days(n) { n = Math.abs(Math.round(n)); if (!AR()) return `${n} day${n =
 let NEXT_WEEKS = 2; // the time between client updates (set by the release): "new in the 2 weeks before"
 const AHEAD_WEEKS = 3; // the look-ahead the client reads: the next three weeks, from today (Nabhani, 16 Dec 2026)
 const riyadhDay = () => { const d = new Date(Date.now() + 3 * 3600e3); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()); };
-// the look-ahead starts today (an older report: on its own day), never before the day after the progress date: work the plan has
-// finished before today is not shown as coming (Nabhani, 16 Dec 2026: "we want to follow the plan dashboard but also ... be logical")
-const lookFrom = (dd = D.dd) => Math.max(dd + DAY, isLatest() ? riyadhDay() : (parseIso(REL?.date) ?? 0));
+// the look-ahead starts today, never before the day after the progress date: work the plan has finished before today is not shown as
+// coming (Nabhani, 16 Dec 2026: "we want to follow the plan dashboard but also ... be logical"). A report's starts on the day the report
+// was issued, the newest one's too: a report does not change once it is issued (Nabhani, 21 Dec 2026: "once we issue and approve a
+// report, we fix it with no change, and we move to the report after"). AWAY: a report is open over the page.
+const lookFrom = (dd = D.dd) => Math.max(dd + DAY, isLatest() && !AWAY ? riyadhDay() : (parseIso(REL?.date) ?? 0));
+const repCut = r => Math.max(parseIso(r.date) ?? 0, parseIso(r.dataDate) ?? 0) + DAY; // the last day of the photos of a report without its own list (reportPhotos)
 const prevRep = () => (REL && RELS.length ? RELS.filter(r => r.no < REL.no).pop() || null : null); // the report before this one
 const repFrom = () => { const p = prevRep(); return p ? parseIso(p.dataDate) : null; }; // Report 1 tells the work from its start; each later one from where the one before it ended (Nabhani, 16 Dec 2026)
 let NAMING = 'boq'; // how the model's columns are grouped: by the BOQ sections, or the planner's way (release meta.naming 'planner', from 15 Dec 2026)
 let REL = null, RELS = [], PLANHIST = []; // the client update shown, and all of them (client/data/releases.json); the planner's figures by date (its "planner")
-// RELDATA: the file of the update the page shows. AWAY: while a report opened from Reports shows over the page, the page's own update, to come
-// back to when it closes (Nabhani, 21 Dec 2026: a report opens from the list at once, the page does not change)
+// RELDATA: the file of the update the page shows. AWAY: while a report opened from Reports shows over the page (its own newest one too, drawn
+// as on the day it was issued), the page's own update, to come back to when it closes (Nabhani, 21 Dec 2026: a report opens from the list
+// at once, the page does not change)
 let RELDATA = null, AWAY = null;
 const MS = [
   { k: 'S', name: 'Site set-up, design and procurement', ar: 'تجهيز الموقع والتصاميم والمشتريات', short: 'Start-up', shortAr: 'البدء',
@@ -1608,8 +1612,7 @@ function headline() {
 }
 const eyebrowHtml = () => esc(REL ? L(`Update ${REL.no} · progress at ${fmtD(D.dd, true)}`, `التحديث ${REL.no} · الإنجاز حتى ${fmtD(D.dd, true)}`) : L(`Progress update · ${fmtD(D.dd, true)}`, `تحديث الإنجاز · ${fmtD(D.dd, true)}`))
   + (REL && isLatest() && parseIso(REL.next) + DAY > Date.now() ? ` <span class="nextu">· ${esc(L(`next update ${fmtD(parseIso(REL.next))}`, `التحديث القادم ${fmtD(parseIso(REL.next))}`))}</span>` : '');
-const relCut = () => (REL && !isLatest() ? Math.max(parseIso(REL.date) ?? 0, D.dd) + DAY : Infinity); // an older update shows the photos it had
-const photosNow = () => PHOTOS.filter(p => p.t != null && p.t <= relCut());
+const photosNow = () => PHOTOS.filter(p => p.t != null); // the page shows every photo; a report, the ones it was issued with (reportPhotos)
 const picHtml = (p, attr, cls = '') => `<button type="button" class="pic${cls}" ${attr} style="background-image:url('${esc(p.thumb || p.file)}')" aria-label="${esc(`${photoCap(p) || L('Site photo', 'صورة من الموقع')}, ${fmtD(p.t, true)}`)}"><span class="cap">${cls ? '' : `<span>${esc(photoCap(p))}</span>`}<small>${esc(fmtD(p.t))}</small></span></button>`;
 const STRIP = { S: ['Start', 'البدء'], 1: ['Basement', 'القبو'], 2: ['Ground', 'الأرضي'], 3: ['First', 'الأول'], 4: ['Second', 'الثاني'], 5: ['Roof', 'السطح'], H: ['Handover', 'التسليم'] };
 const fmtDM = t => (AR() ? `${new Date(t).getUTCDate()}/${new Date(t).getUTCMonth() + 1}` : fmtD(t));
@@ -1674,7 +1677,7 @@ function renderTodayPics() { // the newest site photo on top (before any photo: 
 /* ---------- Site: the photos near the slider's date, and all of them ---------- */
 function photosNear(t) { // the photos of the three weeks up to day t, newest first; at the progress date also the ones taken since
   if (t > D.dd) return null; // ahead of the progress date: the plan, no photos yet
-  const to = t >= D.dd ? relCut() : t + DAY;
+  const to = t >= D.dd ? Infinity : t + DAY;
   return PHOTOS.filter(p => p.t != null && p.t <= to && p.t > t - 21 * DAY).reverse().slice(0, 8);
 }
 let wkKey = null, wkAt = 0, wkHold = false; // wkHold: while the structure first goes up, the newest photos stay
@@ -1812,7 +1815,7 @@ function repCam() {
   return { target, pos: target.clone().add(new THREE.Vector3(0, Math.sin(r), Math.cos(r)).multiplyScalar(REP_CAM.dist)) };
 }
 const REP_SHOT = { big: [704, 396], step: [384, 216], cover: [1280, 720] }; // the pictures' sizes, all 16:9
-const REP_AHEAD = AHEAD_WEEKS * 7; // "What comes next": the days it looks at, from today (lookFrom)
+const REP_AHEAD = AHEAD_WEEKS * 7; // "What comes next": the days it looks at, from the day the report was issued (lookFrom)
 
 /* ---------- the report ---------- */
 // Report 1, 2, 3 … (Nabhani, 16 Dec 2026, in place of one report per finished milestone): each report tells the whole
@@ -1894,17 +1897,18 @@ function reportShots(story, cover) { // the report's 3D pictures, all from the r
   const out = { hero: null, cover: null, story: [], next: null }, v = repCam();
   const take = ([W, H], list) => offscreen(W, H, (grab, mode) => { for (const [t, shot, put] of list) { S.t = t; S.focus = null; S.shot = shot; mode(false); put(grab(v.pos, v.target, 0.9)); } }, { ratio: 2, day: true });
   const now = statesBy(a => valueAt(a, D.dd)), t0 = lookFrom(), t1 = t0 + REP_AHEAD * DAY, at0 = statesBy(a => valueAt(a, t0)), then = statesBy(a => valueAt(a, t1)), soon = new Uint8Array(M.els.length);
-  for (const e of M.els) if (!e.hide && e.ms && (then[e.n] === 'built' || then[e.n] === 'prog') && at0[e.n] !== 'built') soon[e.n] = 1; // the work planned in the three weeks from today
+  for (const e of M.els) if (!e.hide && e.ms && (then[e.n] === 'built' || then[e.n] === 'prog') && at0[e.n] !== 'built') soon[e.n] = 1; // the work planned in the report's three weeks
   take(REP_SHOT.big, [[D.dd, { states: now }, src => { out.hero = src; }], [t1, { states: then, mark: soon }, src => { out.next = src; }]]);
   if (cover) take(REP_SHOT.cover, [[D.dd, { states: now, plain: true }, src => { out.cover = src; }]]);
   if (story.length) take(REP_SHOT.step, story.map(s => [s.t, { states: s.st, mark: s.mark }, src => out.story.push(src)]));
   return out;
 }
-function reportPhotos() { // the site photos of the report's time (Report 1: from the start; a later one: after the report before it) up to its day, the oldest first: all of them, or 24 spread over the work; the newest goes on the cover (unless the release names one)
-  // the report before it kept the photos up to and including its cut (relCut there); this one starts the day after, so no
-  // photo shows in both (21 Dec 2026: Report 1 kept its 16 Dec photos, Report 2 starts with the 17 Dec ones)
-  const p = prevRep(), cut0 = p ? Math.max(parseIso(p.date) ?? 0, parseIso(p.dataDate) ?? 0) + DAY : -Infinity;
-  const all = photosNow().filter(x => (x.t ?? 0) > cut0), N = 24;
+function reportPhotos() { // the report's site photos, the oldest first: all of them, or 24 spread over the work; the newest goes on the cover (unless the release names one)
+  // the ones it was issued with (photos: their files, set by release.py), so a photo added later goes to the next report, whatever day it
+  // was taken on, and none shows in two (Nabhani, 21 Dec 2026: an issued report does not change). A release without the list: by their
+  // days, after the report before it (Report 1: from the start) up to its own
+  const own = Array.isArray(REL?.photos) ? new Set(REL.photos) : null, p = prevRep(), cut0 = p ? repCut(p) : -Infinity, cut1 = REL ? repCut(REL) : Infinity;
+  const all = photosNow().filter(x => (own ? own.has(x.file) : x.t > cut0 && x.t <= cut1)), N = 24;
   const pages = all.length <= N ? all : Array.from({ length: N }, (_, i) => all[Math.round(i * (all.length - 1) / (N - 1))]);
   const pin = REL?.cover ? all.find(p => p.file === REL.cover || p.file.split('/').pop() === String(REL.cover)) : null; // the release may name the cover photo (cover)
   return { cover: pin || all[all.length - 1] || null, pages };
@@ -2110,8 +2114,8 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
       <div class="pr-tag2">${edited(p) ? `<span>${esc(edited(p))}</span>` : ''}<b>${no}</b></div></section>`);
   }
 
-  // what comes next (Nabhani, 16 Dec 2026: "the expected work to be done in the coming 3 weeks", counted from today, "logical with the
-  // updates"): every work the plan has in the three weeks from today (an older report: from its own day), under the week it is due, on as
+  // what comes next (Nabhani, 16 Dec 2026: "the expected work to be done in the coming 3 weeks", "logical with the updates"): every
+  // work the plan has in the three weeks from the day the report was issued (the page counts from today), under the week it is due, on as
   // many pages as it takes; then the structure as planned at their end, the work of those weeks in yellow
   {
     const t0 = lookFrom(), tEnd = t0 + REP_AHEAD * DAY, last = tEnd - DAY, rows = nextWorks(t0, tEnd), nextNo = (REL?.no || 1) + 1;
@@ -2192,6 +2196,9 @@ async function openPicReport(no = null, print = false) { // no: a report from th
     if (!data) { $('#prPages').innerHTML = `<p class="pr-wait">${esc(L('This report could not be opened. Please try again.', 'تعذّر فتح هذا التقرير. حاول مرة أخرى.'))}</p>`; return; }
     AWAY = { rel: REL, data: RELDATA, weeks: NEXT_WEEKS, t: S.t };
     REL = want; RELDATA = data; NEXT_WEEKS = want.weeks || NEXT_WEEKS; prep(data, data.prev); relinkProps();
+  } else if (REL && RELDATA && !AWAY) { // the page's own report: the same figures, looked at from the day it was issued (lookFrom); the page goes on from today
+    AWAY = { rel: REL, data: RELDATA, weeks: NEXT_WEEKS, t: S.t };
+    prep(RELDATA, RELDATA.prev); relinkProps();
   }
   await new Promise(r => setTimeout(r, 40)); // the line above is on screen before the 3D pictures are drawn
   if (!PICREP || run !== picRun) return; // closed meanwhile
@@ -2209,7 +2216,7 @@ function closePicReport() {
   const back = picFrom && $(picFrom); picFrom = null; if (back) back.focus(); // the list may be drawn again (backHome): its button for the same report
   if (backPic) { backPic = false; history.back(); }
 }
-function backHome() { // a report opened from the list over another update has closed: the page's own update, as it was
+function backHome() { // a report opened from the list has closed: the page's own update, as it was, from today
   if (!AWAY) return;
   const a = AWAY; AWAY = null;
   REL = a.rel; RELDATA = a.data; NEXT_WEEKS = a.weeks; prep(a.data, a.data.prev); relinkProps(); S.t = a.t;

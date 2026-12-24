@@ -161,6 +161,19 @@ def client_model(path):
     return json.dumps(slim, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
 
 
+def report_photos(path, before):
+    """The photos a report shows, by their files, the oldest first: the ones on the site when it is made that no report before it
+    has. A photo added after a report is issued goes to the next one, whatever day it was taken on (Nabhani, 21 Dec 2026)."""
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        photos = [p for p in json.load(f).get('photos', []) if p.get('file') and p.get('date')]
+    had = {name for r in before for name in r.get('photos', [])}
+    # a report without its list has the photos up to the day after its own (repCut in client/app.js)
+    cut = max([(dt.date.fromisoformat(max(r['date'], r['dataDate'])) + dt.timedelta(days=1)).isoformat() for r in before if 'photos' not in r], default='')
+    return [p['file'] for p in sorted(photos, key=lambda p: p['date']) if p['file'] not in had and p['date'][:10] > cut]
+
+
 def read_weekly(path):
     """The figures of a weekly progress report's data file: its date (the period's last day), actual and planned %, report number."""
     with open(path, encoding='utf-8') as f:
@@ -349,6 +362,9 @@ def main():
         rel['cover'] = a.cover.strip()
     elif kept.get('cover'):
         rel['cover'] = kept['cover']
+    photos = report_photos(os.path.join(a.out, '..', 'photos.json'), rels)
+    if photos is not None:
+        rel['photos'] = photos
     finished = closed_ms(acts, prev, dd) if a.follow else []  # said only: a new report starts when Nabhani says so (16 Dec 2026)
     if shut:  # the report closed as it stands: its own file says so too
         sp = os.path.join(a.out, shut['file'])

@@ -24,8 +24,8 @@ open large it closes the picture or the report. Every place shows the latest upd
   figure, the seven stages in one line (a tap opens that milestone in Site), what was finished, the next 3 weeks, the
   newest photo (before any photo: a still of the 3D) and the ways on. The foot says once how the % is counted.
 - **The look-ahead** (Today's "Next 3 weeks", Site's "Coming in the next 3 weeks" and the report's What comes next) is
-  the three weeks from today (Riyadh day), never before the day after the progress date; an older update counts from
-  its own day (`AHEAD_WEEKS`, `lookFrom()` in `app.js`). It is fixed at three weeks (Nabhani, 16 Dec 2026), apart
+  the three weeks from today (Riyadh day), never before the day after the progress date; a report, the newest one too,
+  counts from the day it was issued (`AHEAD_WEEKS`, `lookFrom()` in `app.js`). It is fixed at three weeks (Nabhani, 16 Dec 2026), apart
   from the time between updates (`weeks` of a release, `--weeks`), which only words "new in the N weeks before".
 - **Site**: the 3D in three states only: built (grey), new (yellow: built since the last update, or under way; on
   another day of the slider, what the plan adds in the look-ahead before it) and still to come (outline). The photos
@@ -78,9 +78,9 @@ is, so that the reports compare picture by picture.
 - **Site photos**: first a black page with all of the photos from the start at a glance (date, caption and the page
   each is on), then a photo to a page (24 at most, spread over the work), each with its milestone, date and caption,
   and "Edited for presentation" where the photo list says `edited`.
-- **What comes next**: every work the plan has in the three weeks from today (an older report: from its own day;
-  never before the day after the progress date), under the week it is due, with what is still to do on it; work the
-  plan finishes before today is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
+- **What comes next**: every work the plan has in the three weeks from the day the report was issued (never before the
+  day after the progress date), under the week it is due, with what is still to do on it; work the
+  plan finishes before that day is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
   Then **In three weeks**: the 3D as planned at their end (their work in yellow), the works, concrete pours and
   milestones finishing or starting in them, and a line that the next report picks up from here.
 - **Your villa when it is finished** (only with the design's pictures): the first outside picture, marked as a picture
@@ -125,6 +125,10 @@ open now, and a new report (Report 2, 3 ...) starts only when he says so (16 Dec
   (an old link's `#r=N` shows the latest).
   An entry may also carry `headline` and `headlineAr`: Today's sentence for that update, in place of the page's own.
   An entry may carry its report's own facts: `progress`, `remarks`, `remarksAr`, `cover`, and `closed` (above).
+  `photos` lists the site photos its report shows, by their files (`release.py` sets it: the ones no report before it has).
+  **A report does not change once it is issued** (Nabhani, 21 Dec 2026), the newest one too: its three weeks count from
+  its `date`, and a photo added later, whatever day it was taken on, shows on the page at once and in the next report.
+  When photos are added to a report that is not issued yet, add their files to its `photos`, here and in its own file.
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and
   `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
