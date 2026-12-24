@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v20'; // v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
+const VERSION = 'v21'; // v21 (24 Dec 2026): Site now shows the whole of a work item once its work has started: the plan gives one % for the item, not for each element. v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -797,6 +797,14 @@ function elemStates(w, valueOf) { // one state per element of the work item, in 
     return cur ? { s: 'prog', stage: cur.a.stage, a: cur.a, full: cur.r === 2 } : { s: 'none' };
   });
 }
+/* v21: Site now does not spread started work across the floor. The plan gives one % for the whole work item and does not say
+   which of its elements are done, so once the work has started every element not cast yet shows as started. The 4D timeline,
+   Cost and Rebar tracking still fill in across the floor. */
+function siteStates(w) {
+  const sts = elemStates(w, a => a.act); if (!sts || itemState(w, a => a.act).s === 'none') return sts;
+  return sts.map(st => st.s === 'none' ? { s: 'prog' } : st);
+}
+const sweeps = () => S.mode === 'time' || S.mode === 'cost'; // the views that colour a part-done work item element by element
 const stKey = st => st.s === 'prog' ? (st.stage === 'rebar' ? 'rebar' : st.stage === 'cast' || st.stage === 'strip' ? 'cast' : 'form') : st.s;
 function itemsOfAct(id) { return Object.values(WORK).filter(w => w.acts.includes(id)); }
 function castM3(a) { return a.stage === 'cast' ? sum(itemsOfAct(a.id), w => w.m3) : 0; }
@@ -1403,7 +1411,7 @@ function classOf(w) { // the legend key of a work item for the current view: one
     const to = windows().three.to + DAY, nx = linked(w).map(a => plannedAt(a, to) / 100);
     return sts.map((st, j) => st.s === 'built' ? 'cbuilt' : st.s === 'prog' ? 'cprog' : nx.some(p => p > (w.band?.[j]?.[0] ?? 0) + 1e-9) ? 'cnext' : 'clater');
   }
-  if (S.mode === 'status') { const sts = elemStates(w, a => a.act); return sts ? sts.map(st => st.s === 'built' ? 'built' : st.s === 'prog' ? 'notcast' : 'none') : 'none'; }
+  if (S.mode === 'status') { const sts = siteStates(w); return sts ? sts.map(st => st.s === 'built' ? 'built' : st.s === 'prog' ? 'notcast' : 'none') : 'none'; }
   const t = S.mode === 'time' ? S.t : null;
   const sts = elemStates(w, a => t == null ? a.act : valueAt(a, t));
   if (!sts) return 'nolink';
@@ -2747,11 +2755,12 @@ function renderLegend() {
   }).join('');
   const tabName = L('Summary', 'الملخص');
   const across = L(" Each work item fills in across the floor in step with its activities' %, so a part-done floor shows part of its elements done; which elements are done on site may differ.", ' يمتلئ كل بند عبر الدور بحسب نسبة إنجاز أنشطته، فيظهر الدور المنفّذ جزئياً بجزء من عناصره؛ وقد تختلف العناصر المنفّذة فعلاً في الموقع.');
+  const whole = L(' Once work starts on a work item, all of it shows as not cast yet: the plan gives one % for the item, not for each element. A part-cast item turns green across the floor in step with its casting %.', ' عند بدء العمل في أي بند يظهر كله غير مصبوب بعد: تعطي الخطة نسبة واحدة للبند لا لكل عنصر. والبند المصبوب جزئياً يتلوّن بالأخضر عبر الدور بحسب نسبة صبّه.');
   $('#legHint').textContent = weekOn() && S.win === 'three' ? L(`Each piece of work takes the colour of the week its concrete is cast in, or the week it starts if it is not cast within these 3 weeks. Numbers on the model match the list in the ${tabName} tab.`, `يأخذ كل عمل لون الأسبوع الذي تُصب فيه خرسانته، أو أسبوع بدئه إن لم يُصب خلال هذه الأسابيع الثلاثة. الأرقام على النموذج تطابق القائمة في قسم «${tabName}».`)
     : svSoonOn() ? L('Sleeves are drawn larger than real size so they can be seen. Only the sleeves for the pours of the next 3 weeks are shown, in the pours they go in; the numbers match the list. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. تظهر فقط جلب صبات الأسابيع الثلاثة القادمة، داخل الصبات التي تُركَّب فيها؛ والأرقام تطابق القائمة. اضغط على جلبة لعرض تفاصيلها.')
     : sleeveOn() ? L('Sleeves are drawn larger than real size so they can be seen. Numbers mark the pours that still have sleeves to confirm. Tap a sleeve for its details.', 'تُرسم الجلب أكبر من حجمها الحقيقي لتظهر بوضوح. الأرقام تشير إلى الصبات التي ما زالت فيها جلب بانتظار التأكيد. اضغط على جلبة لعرض تفاصيلها.')
     : pinsOn() ? L(`Numbers on the model match the list in the ${tabName} tab. Tap a number to see that work alone.`, `الأرقام على النموذج تطابق القائمة في قسم «${tabName}». اضغط على رقم لعرض ذلك العمل وحده.`) : {
-    status: L(`From each activity's % complete in the programme${DATA.siteUsed.length ? ', updated with the site updates' : ''}.`, `من نسبة إنجاز كل نشاط في البرنامج الزمني${DATA.siteUsed.length ? '، مع تحديثات الموقع' : ''}.`) + across,
+    status: L(`From each activity's % complete in the programme${DATA.siteUsed.length ? ', updated with the site updates' : ''}.`, `من نسبة إنجاز كل نشاط في البرنامج الزمني${DATA.siteUsed.length ? '، مع تحديثات الموقع' : ''}.`) + whole,
     pva: L('Compares the plan\'s baseline % with the dashboard\'s actual % at its data date. Site updates are not included here.', 'يقارن نسبة الخطة الأساسية بالنسبة الفعلية في لوحة المتابعة بتاريخ البيانات. لا تُحتسب تحديثات الموقع هنا.'),
     time: L(`Drag the date bar or press play. Each activity's progress is spread evenly over its dates.`, `اسحب شريط التاريخ أو اضغط تشغيل. يُوزَّع إنجاز كل نشاط بالتساوي على مدته.`) + across,
   }[S.mode];
@@ -3130,7 +3139,9 @@ function stateText(w, n) { // the element's own state, with the work item's when
   const it = itemStateText(w), t = cardT();
   const j = n != null ? w.bandOf?.get(n) : null, sts = j != null && w.els.length > 1 ? elemStates(w, cardVal()) : null, st = sts ? sts[j] : null;
   let r = it;
-  if (st && st.s !== 'nolink' && !(st.s === it.s && st.s !== 'prog')) {
+  if (st && it.s === 'prog' && st.s !== 'built' && !sweeps()) { // v21: one % for the whole work item
+    r = { ...it, item: L(`the plan gives one % for all ${w.els.length} elements, not for each one`, `تعطي الخطة نسبة واحدة لكل العناصر (${w.els.length})، لا لكل عنصر على حدة`) };
+  } else if (st && st.s !== 'nolink' && !(st.s === it.s && st.s !== 'prog')) {
     const el = st.s === 'built' ? { label: L('Built here: concrete cast', 'منفّذ هنا: تم صب الخرسانة'), c: '--built' }
       : st.s === 'none' ? { label: t != null ? L('Not started here', 'لم يبدأ هنا') : L('Not started here yet', 'لم يبدأ هنا بعد'), c: '--ghost' }
       : { label: st.full ? L(`${sLabel(st.stage)} done here`, `${sLabel(st.stage)}: منتهية هنا`) : L(`${sLabel(st.stage)} under way here`, `${sLabel(st.stage)}: جارية هنا`), c: STAGES[st.stage].color };

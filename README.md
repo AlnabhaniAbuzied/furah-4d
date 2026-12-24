@@ -4,6 +4,12 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+## v21, 24 Dec 2026: Site now shows the whole of a started floor
+
+- With the plan of 24 Dec, the columns from L01 to L02 are at 60% formwork and 60% steel fixing, none cast. **Site now** coloured the first 60% of them from the north side and left the south side as **Not started**, so 16 of the 32 columns and walls looked missing. The plan gives one % for the whole work item and does not say which of its elements are done.
+- **Site now** now shows every element of a work item as **Not built (not cast yet)** once its work has started, until it is cast. Tap an element for its work item's % by stage. A part-cast work item still turns green across the floor in step with its casting %.
+- The 4D timeline, Cost (5D) and Rebar tracking still fill in across the floor. No figure changes, and no data file changes.
+
 ## v20, 23 Dec 2026: the design models of 21 and 22 Dec
 
 - **Structure** from `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` saved on 22 Dec 2026 (the 5D had the export of 25 Nov): 902 elements, 8 new, 2 removed and about 100 resized or moved. Element ids are kept, so the links to the plan, the rebar and the WIRs stay. Concrete 809.6 m³ (was 805.1); some elements already cast are smaller in the new model, so the concrete cast is 561.6 m³ (was 562.6) on the same plan.
@@ -99,7 +105,7 @@ It is written for three kinds of reader:
 - **The site team** gets **Site now** (what is built today), **Next week** (only next week's work, numbered) and **Next 3 weeks** at the top of the model. **More views** holds **Last week**, **MEP sleeves** (sleeves still to provide before each pour), **Plan vs actual**, the **4D timeline** and **Coordination**.
 - **The designer** can tap any element for its activities, dates, progress and linked WIR, MIR and photos, and **Coordination** (under **More views**) shows the structure with the MEP models (see "Coordination" below).
 
-The side panel has three tabs, so the first view stays short: **Summary** (the three figures, Problems and the list for the view on the model), **Progress** (the S-curve, what changed this week and concrete cast by floor) and **Details** (data and model, the colour list, view options, site updates, search, how the link stays up to date and how the model is linked to the dashboard). A colour key sits on the model itself in every view; tap a colour to show only those elements. In **Site now** the key has three colours: **Built (cast)**, **Not built (not cast yet)** for work started on site (formwork, blocks or steel) whose concrete is not cast, and **Not started**.
+The side panel has three tabs, so the first view stays short: **Summary** (the three figures, Problems and the list for the view on the model), **Progress** (the S-curve, what changed this week and concrete cast by floor) and **Details** (data and model, the colour list, view options, site updates, search, how the link stays up to date and how the model is linked to the dashboard). A colour key sits on the model itself in every view; tap a colour to show only those elements. In **Site now** the key has three colours: **Built (cast)**, **Not built (not cast yet)** for work started on site (formwork, blocks or steel) whose concrete is not cast, and **Not started**. Since v21 a work item that has started shows as a whole.
 
 **Problems**, in the Summary, puts what needs looking at in plain words, the most urgent first. **Act now** (red) is for overdue work, a late forecast finish, sleeves to check in concrete already cast, or a programme that cannot be read. **To check** (amber) is for site records ahead of the programme, missing activities and file mistakes. **Coming up** (since v13) lists the sleeves to fix before the pours of the next 3 weeks: a reminder, not a problem; its **Show** opens the sleeves view with only those sleeves (v13.1). **Show** puts each one on the model, or opens its view. Under them, **For the planner** (folded) lists the programme's own points, such as a floor's columns planned before the slab they stand on, with ways to fix them in P6, and **Other checks: all fine** lists the checks that passed.
 
@@ -146,7 +152,10 @@ The 5D follows the dashboard's dates as they are, so it always matches the dashb
 
 ## How the colours fill in
 
-Inside each work item (for example, ground floor beams at L00), the elements change colour one by one as the activity's % goes up, in a sweep along the long side of the building: at 50% formwork, about half of the beams (by volume) show formwork. So a part-done floor shows part of its elements done. The share follows the dashboard's %; which elements are actually done on site may differ. Tap an element to see its own state and the work item's.
+The plan gives one % for each stage of a work item (for example, formwork of the ground floor beams at L00). It does not say which of the item's elements are done.
+
+- **Site now** (since v21): once work has started on a work item, all of its elements show as **Not built (not cast yet)**. As the pour goes in, they turn green across the floor in step with the casting %. Tap an element for the work item's % by stage.
+- **4D timeline**, **Cost (5D)** and **Rebar tracking**: the elements change colour one by one as the activity's % goes up, in a sweep along the long side of the building, from north to south: at 50% formwork, about half of the beams (by volume) show formwork. The share follows the plan's %; which elements are actually done on site may differ. Tap an element to see its own state and the work item's.
 
 ## Site updates (when site is ahead of the dashboard)
 
