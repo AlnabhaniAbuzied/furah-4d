@@ -83,7 +83,8 @@ is, so that the reports compare picture by picture.
   own (no `look`, below): its `cover` photo, else its newest site photo, the villa, the span it covers, the % done, the handover.
 - **Summary**: the project and its parties (the owner and the project manager only from the private `project` file,
   below), the key dates (start, finish as first planned, handover as now expected, progress date, days passed) and
-  the contents.
+  the contents. From Report 3 on (`look: 3`) 17 Feb 2027 is named for what it is, the **recovery baseline finish** (Nabhani,
+  31 Dec 2026: "not as first planned"), here, on the curve and under the programme; the pages say the same.
 - **The work so far**: where the whole structure stands, each milestone with its state, the % done, the parts
   finished and the concrete pours; the 3D at the progress date, the work new since the last update (a later report: since
   the report before it) in yellow.
@@ -95,11 +96,12 @@ is, so that the reports compare picture by picture.
 - **Overall progress**: the whole structure: the figure (the planner's `progress` when the release gives it, beside
   the planned figure and how far ahead or behind; else the page's own), the time passed, the seven milestones, what
   was finished since the last update (a later report: since the report before it, and of a part that is still in
-  progress, which of its stages), and the team's `remarks`.
+  progress, which of its stages), and the team's `remarks` (Reports 1 and 2; from Report 3 on they stand under the
+  milestones programme, one line each, such as the reason a milestone's finish moved).
 - **Progress over time**: the curve as built up to the progress date, then as planned up to handover, with the
   milestones on it. With the planner's figure: the progress reports' figures (actual, and planned where given) up to the
   progress date, dotted before the first report, then the plan's own course from that figure to the finish. **Milestones programme**: the seven milestones as bars over the months, the progress date and the
-  finish first planned.
+  finish first planned (the recovery baseline's finish and the forecast finish from Report 3 on), then the `remarks`.
 - **Site photos**: first a black page with all of the photos from the start at a glance (date, caption and the page
   each is on), then a photo to a page (24 at most, spread over the work), each with its milestone, date and caption,
   and in Report 1 "Edited for presentation" where the photo list says `edited`; from Report 2 on the pages carry no such label
@@ -114,6 +116,9 @@ is, so that the reports compare picture by picture.
 - **What comes next**: every work the plan has in the three weeks from the day the report was issued (a draft: from today; never before the
   day after the progress date), under the week it is due, with what is still to do on it; work the
   plan finishes before that day is not listed (Nabhani, 16 Dec 2026: "the coming 3 weeks", "logical with the updates").
+  From Report 3 on a floor's beams and slab are one line, as they are one pour, here and in the lists of the works, and the
+  beams' own formwork removal is not told while the slab beside it still stands: the plan takes it off on the day the slab
+  over it is cast (6 and 14 January 2027 in the plan of 31 Dec 2026).
   Then **In three weeks**: the 3D as planned at their end (their work in yellow), the works, concrete pours and
   milestones finishing or starting in them, and a line that the next report picks up from here.
 - **Your villa when it is finished** (only with the design's pictures): the first outside picture, marked as a picture
@@ -125,7 +130,7 @@ The release's own facts for its report (`release.py` options, in its entry in `d
 planner's overall figures in %: `--weekly <file>`, the weekly progress report's data file of the same date, format
 `ahb-weekly-report-1`, or `--actual` and `--planned`; `--dashboard` takes them from the planner's plan dashboard),
 `remarks` and `remarksAr` (`--remark`, `--remark-ar`: up to five sentences, written for the client) and `cover`
-(`--cover`: a photo's file name). At the top of
+(`--cover`: a photo's file name). `--amend` sets the remarks and the handover's date of the draft without a new plan. At the top of
 `data/releases.json`, `"project": "<file>"` names a private file with the parties (`{ "owner": "", "ownerAr": "",
 "pm": "", "pmAr": "" }`; `designer` and `contractor` default to ahb): it holds names, so it stays out of this
 repository (`client/.gitignore`) and is published only behind the client code.
@@ -214,9 +219,15 @@ plan's budgeted cost (in a release the share itself, `w`, out of 100). A part's 
 activities at the data date; after the data date the rest is spread over the forecast dates. "Since the last update"
 is the difference between the two updates' whole percentages, as the client saw them.
 
+## The handover's date
+A release's `handover: "baseline"` (`release.py --handover baseline`; the releases after it keep it) gives the handover the
+day the recovery baseline finishes on, with the day the plan now ends on beside it as the **forecast finish** (Nabhani,
+31 Dec 2026: "Keep all handovers at 17", "and add a forecasting line saying 8"), on the pages and in the report. Without it
+(Reports 1 and 2) the handover is the plan's own last day. Once the handover's works are done it is the day they ended.
+
 ## Dates in a milestone
 Opened, a milestone shows the dates a client follows: its start, its last concrete pour and its finish (for a floor,
-the day its last formwork comes out). The handover also shows the date first planned (`meta.blFinishISO`). A pour day
+the day its last formwork comes out). The handover also shows the recovery baseline's finish (`meta.blFinishISO`). A pour day
 is the day the pour's last casting activity finishes: a floor's deck has one, however many casting activities it has.
 
 When `programme.json` carries a revision (`meta.revisionDate`, `meta.revisionNote`, `meta.revisionNoteAr`), the page

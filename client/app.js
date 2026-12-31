@@ -339,7 +339,11 @@ function prep(P, prevP) {
   const start = Math.min(...acts.map(a => Math.min(a.s, a.tS)));
   const finish = Math.max(...acts.map(a => a.f)), tFinish = Math.max(...acts.map(a => a.tF));
   const bl = parseIso(meta.blFinishISO) ?? parseActDate(meta.blFinish);
-  D = { meta, dd, acts, byId, total, start, finish, tFinish, bl, T0: start - 4 * DAY, T1: Math.max(finish, tFinish, bl ?? 0) + 6 * DAY, prev: null };
+  // the handover's day (Nabhani, 31 Dec 2026: "Keep all handovers at 17 / and add a forecasting line saying 8"): with handover: 'baseline' in the
+  // release it is the baseline's finish, and the day the plan now ends on stands beside it as the forecast (handNote). Without the key, as in
+  // Reports 1 and 2, it is the plan's last day
+  const hand = REL?.handover === 'baseline' && bl != null && acts.some(a => a.ms === 'H' && a.act < 100) ? bl : finish;
+  D = { meta, dd, acts, byId, total, start, finish, hand, tFinish, bl, T0: start - 4 * DAY, T1: Math.max(finish, tFinish, bl ?? 0) + 6 * DAY, prev: null };
   if (prevP?.activities) D.prev = { dd: parseActDate(prevP.meta?.dataDate) ?? parseIso(prevP.meta?.dataDateISO), act: new Map(prevP.activities.map(r => [r.id, clamp(+r.act || 0, 0, 100)])) };
   D.del = sum(acts, a => a.cost * a.act / 100);
   D.plan = sum(acts, a => a.cost * planAt(a, dd) / 100);
@@ -349,7 +353,7 @@ function prep(P, prevP) {
   for (const m of MS) {
     const list = acts.filter(a => a.ms === m.k);
     m.acts = list; m.cost = sum(list, a => a.cost); m.del = sum(list, a => a.cost * a.act / 100); m.pct = m.cost ? 100 * m.del / m.cost : 0;
-    m.s = Math.min(...list.map(a => a.s)); m.f = Math.max(...list.map(a => a.f)); m.tF = Math.max(...list.map(a => a.tF));
+    m.s = Math.min(...list.map(a => a.s)); m.f = m.k === 'H' ? hand : Math.max(...list.map(a => a.f)); m.tF = Math.max(...list.map(a => a.tF));
     m.st = m.pct >= 99.95 ? 'done' : m.pct > 0.05 ? 'prog' : m.s < wEnd ? 'next' : 'later';
     // its concrete: the day of the last pour (and that day in the programme as issued), and whether the milestone
     // ends on the removal of formwork
@@ -503,7 +507,7 @@ function statesBy(t, soon) { // on day t, from the programme, per element: built
   for (const w of Object.values(WORK)) {
     if (!w.els.length) continue;
     const st = elemStates(w, now, started(w, t)), nx = soon != null ? elemStates(w, then, started(w, soon)) : null;
-    if (!st) { for (const n of w.els) out[n] = t > D.finish ? 'built' : 'later'; continue; } // no activity in the plan yet: planned, and there when the villa is handed over
+    if (!st) { for (const n of w.els) out[n] = t > D.hand ? 'built' : 'later'; continue; } // no activity in the plan yet: planned, and there when the villa is handed over
     w.els.forEach((n, j) => {
       const s = st[j].s;
       out[n] = s === 'built' ? 'built' : s === 'prog' ? 'prog' : nx && nx[j].s !== 'none' ? 'next' : 'later';
@@ -1364,7 +1368,7 @@ function renderHeader() {
   $('#hDate').textContent = fmtD(D.dd, true);
   const rep = $('#hRep'); if (rep) { rep.textContent = REL ? L('Progress report', 'تقرير الإنجاز') : ''; $('.brand').classList.toggle('hasrep', !!REL); } // printed: the page is live, so it has no report number
   $('#hDone').innerHTML = `<i></i>${esc(wholeTxt(pct))}`;
-  $('#hFin').textContent = fmtD(D.finish, true);
+  $('#hFin').textContent = fmtD(D.hand, true);
 }
 function renderHero() {
   const pct = wholePct();
@@ -1376,13 +1380,11 @@ function renderHero() {
   const was = wholeWas(), hasPrev = was != null; // the figure at the last update, counted the same way
   const up = !hasPrev ? 0 : byPlanner() ? Math.round((pct - was) * 10) / 10 : (parseInt(pc(pct), 10) || 0) - (parseInt(pc(was), 10) || 0); // as the two updates show them
   const nDone = MS.filter(m => m.st === 'done').length, onNow = MS.filter(m => m.st === 'prog');
-  const early = D.bl != null ? Math.round((D.bl - D.finish) / DAY) : null;
-  const finSub = early == null ? '' : early === 0 ? L('As first planned', 'كما خُطط من البداية') : L(`First planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`);
   $('#kpis').innerHTML = [
     hasPrev ? [L('Since the last update', 'منذ التحديث السابق'), up > 0 ? `+${byPlanner() ? up.toFixed(1) : up}%` : pct > was + 0.05 ? '+<1%' : '0%', L(`up from ${wholeTxt(was)} on ${fmtD(D.prev.dd)}`, `ارتفاعًا من ${wholeTxt(was)} في ${fmtD(D.prev.dd)}`)]
       : [L('Done so far', 'المنجز حتى الآن'), wholeTxt(pct), L('of the structural works', 'من الأعمال الإنشائية')],
     [L('Milestones done', 'المراحل المنجزة'), L(`${nDone} of ${MS.length}`, `${nDone} من ${MS.length}`), onNow.length ? L(`Under way: ${onNow.map(msShort).join(', ')}`, `قيد التنفيذ: ${onNow.map(msShort).join('، ')}`) : ''],
-    [L('Handover', 'التسليم'), fmtD(D.finish, true), finSub],
+    [L('Handover', 'التسليم'), fmtD(D.hand, true), handNote()],
   ].map(([k, v, sub]) => `<div class="kpi"><span class="kl">${esc(k)}</span><b>${esc(v)}</b><span class="ks">${esc(sub)}</span></div>`).join('');
   // what is new at this update: the work finished since the last one, one plain line per milestone
   let news = '';
@@ -1402,14 +1404,23 @@ function renderHero() {
   $('#since').innerHTML = news;
   $$('#since [data-nph]').forEach(b => b.addEventListener('click', () => openList(recent, +b.dataset.nph)));
 }
-function groupLines(list) { // activities -> one line per milestone and part, with their stages, biggest first
+// From Report 3 on a floor's beams and its slab are one line, as they are one pour (pourOf), and their formwork is off once the last of it is
+// down. The plan takes the beams' own formwork off on the very day the slab over them is cast (6 and 14 January in the plan of 31 Dec 2026, which
+// Nabhani asked to check), so that removal gets no day of its own (nextWorks). apart: each part by itself, as the reports count them
+const deckOf = a => { const [p, k] = (itemsOfAct(a.id)[0]?.key || '').split('/'); return k === 'BEAM' ? { p, beam: true } : k === 'SLAB' || k === 'HRD' ? { p, beam: false } : null; };
+function groupLines(list, apart = false) { // activities -> one line per milestone and part, with their stages, biggest first
   const by = new Map();
   for (const a of list) {
     const part = actPart(a), k = a.ms + '|' + part;
     if (!by.has(k)) by.set(k, { ms: a.ms, part, acts: [], cost: 0 });
     const g = by.get(k); g.acts.push(a); g.cost += a.cost;
   }
-  return [...by.values()].map(g => {
+  let lines = [...by.values()];
+  if (!apart && repLook() >= 3) {
+    const deck = new Map(); for (const g of lines) { const k = deckOf(g.acts[0]); if (k) deck.set(k.p, [...(deck.get(k.p) || []), g]); }
+    for (const [x, y] of deck.values()) if (y) lines = lines.filter(g => g !== y).map(g => (g === x ? { ms: x.ms, part: L('beams and slab', 'الكمرات والبلاطة'), acts: [...x.acts, ...y.acts], cost: x.cost + y.cost } : g));
+  }
+  return lines.map(g => {
     const st = [...new Set(g.acts.map(a => a.stage))].filter(s => s !== 'other' && !(s === 'wp' && /waterproof|عزل/i.test(g.part))).sort((x, y) => STAGE[x].o - STAGE[y].o);
     return { ...g, st, stages: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')) };
   }).sort((x, y) => MSK[x.ms].i - MSK[y.ms].i || y.cost - x.cost);
@@ -1448,9 +1459,9 @@ function msDateRows(m) { // the dates a client follows: the start, the last conc
   rows.push([m.st === 'done' ? L('Finished', 'اكتمل') : L('Finishes', 'ينتهي'), m.f]);
   return rows;
 }
-function msDates(m) { // the dates a client follows (for the handover also the date first planned)
+function msDates(m) { // the dates a client follows (for the handover also the forecast, or the baseline's finish)
   const rows = msDateRows(m);
-  if (m.k === 'H' && m.st !== 'done' && D.bl != null && D.bl !== m.f) rows[2].push(L(`first planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`));
+  if (m.k === 'H' && m.st !== 'done' && D.bl != null && (D.hand !== D.finish || D.bl !== m.f)) rows[2].push(handNote().replace(/^./, c => c.toLowerCase()));
   const why = m.k === 'H' && D.rev && m.st !== 'done' ? `<p class="why">${esc(revLead(true))}: ${esc(revNote())}</p>` : '';
   return `<table class="dates"><tbody>${rows.map(([k, d, note]) => `<tr><th scope="row">${esc(k)}</th><td class="d">${esc(fmtD(d, true))}</td><td class="v">${note ? `<span>${esc(note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>${why}`;
 }
@@ -1589,7 +1600,7 @@ function nowText(t) { // what is happening on site on day t: [headline, second l
   const waiting = wait.length ? L(`Supports in place: ${names(wait)}${until}`, `بانتظار فك الشدات: ${names(wait)}${until}`) : '';
   if (work.length) return [L(`Under way: ${names(work)}`, `قيد التنفيذ: ${names(work)}`), waiting];
   if (wait.length) return [waiting, ''];
-  if (t >= D.finish + DAY) return [L('Structure complete and handed over', 'اكتمل الهيكل وتم التسليم'), ''];
+  if (t >= D.hand + DAY) return [L('Structure complete and handed over', 'اكتمل الهيكل وتم التسليم'), ''];
   if (t >= D.structFinish + DAY) return [L('Structure complete', 'اكتمل الهيكل'), ''];
   return [L('The structure so far', 'الهيكل حتى الآن'), ''];
 }
@@ -1721,7 +1732,7 @@ const STRIP = { S: ['Start', 'البدء'], 1: ['Basement', 'القبو'], 2: ['
 const fmtDM = t => (AR() ? `${new Date(t).getUTCDate()}/${new Date(t).getUTCMonth() + 1}` : fmtD(t));
 // the two facts under the sentence, each as [name, figure, note]
 function factHandover() {
-  return [L('Handover', 'التسليم'), fmtD(D.finish, true), D.bl == null ? '' : D.bl === D.finish ? L('As first planned', 'كما خُطط من البداية') : L(`First planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`)];
+  return [L('Handover', 'التسليم'), fmtD(D.hand, true), handNote()];
 }
 function factDone() {
   const pct = wholePct(), was = wholeWas();
@@ -1942,6 +1953,13 @@ const reportName = () => (REL ? L(`Report ${REL.no}`, `التقرير ${REL.no}`
 // names first what moved (projStory), a list of the coming weeks that is one or two lines too long stays on its page, and on
 // "Progress over time" no milestone's number stands between the progress date's point and its % done (curveSvg).
 const repLook = () => (REL ? clamp(+REL.look || 1, 1, 3) : 3);
+// The plan's own finish, by its name: 17 Feb 2027 is the finish of the recovery baseline, not "as first planned" (Nabhani, 31 Dec 2026). So the
+// pages and the reports from Report 3 on; Reports 1 and 2 are issued and keep their words. The day the plan now ends on is the forecast
+const BLFIN = () => L('Recovery baseline finish', 'نهاية خطة التعافي الأساسية'), FCFIN = () => L('Forecast finish', 'النهاية المتوقعة');
+function handNote() { // beside the handover's day (D.hand): the forecast when the plan now ends on another day, else the baseline's finish
+  if (repLook() >= 3) return D.hand !== D.finish ? `${FCFIN()} ${fmtD(D.finish, true)}` : D.bl == null ? '' : D.bl === D.hand ? BLFIN() : `${BLFIN()} ${fmtD(D.bl, true)}`;
+  return D.bl == null ? '' : D.bl === D.finish ? L('As first planned', 'كما خُطط من البداية') : L(`First planned for ${fmtD(D.bl, true)}`, `الموعد الأول ${fmtD(D.bl, true)}`);
+}
 const liveLink = () => REL_LINK || location.origin + location.pathname.replace(/index\.html$/, '');
 let ready3d = null; const READY3D = new Promise(r => { ready3d = r; }); // true once the 3D can draw stills, false when it could not start
 // a browser that can print on a sheet of the report's own size (@page size); without it the report is read on screen
@@ -1965,16 +1983,19 @@ function timeFacts() { // the days from the start to the finish first planned, a
   return { all, past, left: all - past, pct: 100 * past / all };
 }
 const stageWord = a => (a.stage === 'other' || (a.stage === 'wp' && !/waterproof|membrane/i.test(a.name)) ? null : a.stage); // a work's stage, when its name says one
-function msWorks(m) { // a milestone's works, one row per part, in the order they finish: part, stages, last day, state
-  return groupLines(m.acts).map(g => {
+const workRow = g => { // a part of the works as a row: part, stages, last day, state
     const st = [...new Set(g.acts.map(stageWord).filter(Boolean))].filter(s => !(s === 'wp' && /waterproof|عزل/i.test(g.part))).sort((x, y) => STAGE[x].o - STAGE[y].o);
-    return { ms: m, part: capFirst(g.part), works: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')), t: Math.max(...g.acts.map(a => a.f)),
+    return { ms: MSK[g.ms], part: capFirst(g.part), acts: g.acts, works: st.map(s => L(STAGE[s].en, STAGE[s].ar)).join(L(', ', '، ')), t: Math.max(...g.acts.map(a => a.f)),
       st: g.acts.every(a => a.act >= 100) ? 'done' : g.acts.some(a => a.act > 0) ? 'prog' : 'later', before: hasPrev() && g.acts.every(a => prevPct(a) >= 100) }; // before: done already at the progress it is compared with
-  }).sort((x, y) => x.t - y.t);
-}
-const allWorks = () => MS.flatMap(msWorks); // every part of the work, milestone by milestone
+};
+const allWorks = () => MS.flatMap(m => groupLines(m.acts, true).map(workRow).sort((x, y) => x.t - y.t)); // every part of the work, milestone by milestone, in the order they finish
+const workRows = acts => groupLines(acts).map(workRow).sort((x, y) => MSK[x.ms.k].i - MSK[y.ms.k].i || x.t - y.t); // these works as the report lists them
 function nextWorks(t0, t1) { // the works planned between day t0 and t1 as the plan now stands, one row per part: the stages still to do in those days, and when they end
-  const acts = D.acts.filter(a => a.act < 100 && a.f >= t0 && a.s < t1); // an activity the plan ends before t0 is taken as done
+  let acts = D.acts.filter(a => a.act < 100 && a.f >= t0 && a.s < t1); // an activity the plan ends before t0 is taken as done
+  if (repLook() >= 3) { // the beams' formwork is not told while the slab's beside it comes off only after these days (groupLines)
+    const stands = p => D.acts.some(a => a.stage === 'strip' && a.act < 100 && a.s >= t1 && deckOf(a)?.p === p);
+    acts = acts.filter(a => { const k = a.stage === 'strip' ? deckOf(a) : null; return !(k?.beam && stands(k.p)); });
+  }
   return groupLines(acts).map(g => {
     const st = [...new Set(g.acts.map(stageWord).filter(Boolean))].filter(x => !(x === 'wp' && /waterproof|عزل/i.test(g.part))).sort((x, y) => STAGE[x].o - STAGE[y].o);
     return { ms: MSK[g.ms], part: capFirst(g.part), works: st.map(x => L(STAGE[x].en, STAGE[x].ar)).join(L(', ', '، ')), t: Math.max(...g.acts.map(a => a.f)) };
@@ -2072,7 +2093,7 @@ function plannerLines() { // the planner's figures up to the progress date, from
 }
 function curveSvg(me) { // the whole structure, day by day: as built to the progress date, then as planned to handover, with the milestones' finish days on it
   const later = repLook() >= 3, W = 1168, H = later ? 460 : 452, l = 52, r = 178, t = later ? 38 : 30, b = 40, w = W - l - r, h = H - t - b; // the marks clear of the page's heading
-  const t0 = monthStart(D.start), t1 = monthStart(Math.max(D.finish, D.bl ?? 0) + DAY, 1);
+  const t0 = monthStart(D.start), t1 = monthStart(Math.max(D.finish, D.bl ?? 0) + DAY, 1), fcast = D.hand !== D.finish; // fcast: the line ends on the forecast, the handover has a day of its own
   const X = d => l + w * (d - t0) / (t1 - t0), Y = v => t + h * (1 - v / 100);
   // with the planner's figure: the progress reports' figures up to the progress date, then the plan's own course from that figure to the finish
   const own = d => 100 * valueSum(D.acts, d) / D.total, PL = byPlanner() ? plannerLines() : null, vd0 = own(D.dd), a0 = PL ? wholePct() : vd0;
@@ -2098,7 +2119,7 @@ function curveSvg(me) { // the whole structure, day by day: as built to the prog
   const leftOf = (x, wide, y0, y1) => { for (let q; (q = under(x - wide, x, y0, y1)).length;) x = Math.min(...q.map(m => m.cx)) - 17; return x; };
   const dLab = L(`Progress date ${fmtD(D.dd, true)}`, `تاريخ الإنجاز ${fmtD(D.dd, true)}`), dW = dLab.length * L(6.8, 5.8), dLeft = under(xd + 6, xd + 6 + dW, t - 22, t - 12).length > 0;
   out.push(`<line x1="${xd}" x2="${xd}" y1="${t - 8}" y2="${t + h}" class="dd"/><text x="${dLeft ? leftOf(xd - 6, dW, t - 22, t - 12) : xd + 6}" y="${t - 12}" class="lbl"${dLeft ? ' text-anchor="end"' : ''}>${tx(dLab)}</text>`);
-  const xe = X(D.finish + DAY), cross = later && xb > xe + 6 && xb < xe + 96; // the finish first planned falls on the handover's words: its line starts under them
+  const xe = X(D.finish + DAY), cross = later && !fcast && xb > xe + 6 && xb < xe + 96; // the baseline's finish falls on the handover's words: its line starts under them
   if (xb != null) out.push(`<line x1="${xb}" x2="${xb}" y1="${cross ? t + 34 : t}" y2="${t + h}" class="bl"/>`);
   // the planner's lines: dotted from the start to the first report (no figure before it), then through each report's figure
   const dot = (list, cls) => list.map(([d, v]) => `<circle cx="${X(d).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" class="${cls}"/>`).join('');
@@ -2107,7 +2128,9 @@ function curveSvg(me) { // the whole structure, day by day: as built to the prog
   out.push(`<path d="${path(pts.filter(d => d >= D.dd))}" class="fc"/>${PL ? line(PL.act.slice(0, 2), 'ab0') + line(PL.act.slice(1), 'ab') + dot(PL.act.slice(1, -1), 'hp') : `<path d="${path(pts.filter(d => d <= D.dd))}" class="ab"/>`}`);
   const vd = val(D.dd), ve = val(D.finish + DAY), xl = leftOf(xd - 10, 92, Y(vd) - 26, Y(vd) - 8), low = later && xl < xd - 10; // a mark between the point and its figure: the figure goes under the point, not beside a milestone's number
   out.push(`<circle cx="${xd}" cy="${Y(vd)}" r="5" class="pt"/><text x="${low ? xd + 12 : xl}" y="${Y(vd) + (low ? 24 : -12)}" class="vl"${low ? '' : ' text-anchor="end"'}>${tx(L(`${wholeTxt(vd)} done`, `المنجز ${wholeTxt(vd)}`))}</text>`);
-  out.push(`<circle cx="${xe}" cy="${Y(ve)}" r="5" class="pe"/><text x="${xe + 12}" y="${Y(ve) + 5}" class="vl">${tx(L('Handover', 'التسليم'))}</text><text x="${xe + 12}" y="${Y(ve) + 23}" class="lbl">${tx(fmtD(D.finish, true))}</text>`);
+  const xh = fcast ? X(D.hand + DAY) : xe; // the forecast's words stand under the end of the line, the handover's beside its own day
+  out.push(`<circle cx="${xe}" cy="${Y(ve)}" r="5" class="pe"/><text x="${xh + 12}" y="${Y(ve) + 5}" class="vl">${tx(L('Handover', 'التسليم'))}</text><text x="${xh + 12}" y="${Y(ve) + 23}" class="lbl">${tx(fmtD(D.hand, true))}</text>`);
+  if (fcast) out.push(`<text x="${xe + 5}" y="${Y(ve) + 32}" class="lbl" text-anchor="end">${tx(FCFIN())}</text><text x="${xe + 5}" y="${Y(ve) + 49}" class="lbl" text-anchor="end">${tx(fmtD(D.finish, true))}</text>`);
   for (const { x, cx, cy, y } of marks) {
     const done = x.f < D.dd, cls = `mk${done ? ' done' : ''}${x === me ? ' me' : ''}`;
     out.push(`<line x1="${cx}" x2="${cx}" y1="${cy}" y2="${y + 11}" class="ld"/><g class="${cls}"><circle cx="${cx}" cy="${y}" r="11"/>${x.n ? `<text x="${cx}" y="${y + 4.5}">${x.n}</text>` : `<path d="M${cx - 4} ${y - 6}h1.4v12H${cx - 4}zM${cx - 2} ${y - 5.5}h7l-1.8 2.6L${cx + 5} ${y - 0.4}H${cx - 2}z"/>`}</g>`);
@@ -2115,7 +2138,7 @@ function curveSvg(me) { // the whole structure, day by day: as built to the prog
   const fit = REL?.no !== 1 && !AR() ? ' one' : ''; // English is the wider: its keys sit a little closer, each on one line, clear of the page's foot (not in Report 1, which is issued)
   const keyRow = MS.filter(q => q.model || q.k === 'H').map(x => `<span class="${x === me ? 'me' : ''}"><i class="pr-num${x.f < D.dd ? ' done' : ''}">${x.n || ICON.flag}</i>${esc(msShort(x))} · ${esc(tie(fmtD(x.f, true)))}</span>`).join('');
   return `<figure class="pr-curve" dir="ltr"><svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(L('Progress over time', 'الإنجاز عبر الزمن'))}">${out.join('')}</svg></figure>
-    <div class="pr-ckey${fit}"><span><i class="ab"></i>${esc(PL ? L('Actual, from the progress reports', 'الفعلي من تقارير الإنجاز') : L('As built', 'كما نُفّذ'))}</span>${PL?.plan ? `<span><i class="pl"></i>${esc(L('Planned, from the progress reports', 'المخطط من تقارير الإنجاز'))}</span>` : ''}<span><i class="fc"></i>${esc(PL ? L('As now planned from here', 'حسب الخطة الحالية من هنا') : L('As planned from here', 'حسب الخطة من هنا'))}</span>${PL ? `<span><i class="ab0"></i>${esc(L('Before the first report', 'قبل أول تقرير'))}</span>` : ''}${xb != null ? `<span><i class="bl"></i>${esc(L(`Finish first planned ${fmtD(D.bl, true)}`, `النهاية حسب الخطة الأولى ${fmtD(D.bl, true)}`))}</span>` : ''}</div>
+    <div class="pr-ckey${fit}"><span><i class="ab"></i>${esc(PL ? L('Actual, from the progress reports', 'الفعلي من تقارير الإنجاز') : L('As built', 'كما نُفّذ'))}</span>${PL?.plan ? `<span><i class="pl"></i>${esc(L('Planned, from the progress reports', 'المخطط من تقارير الإنجاز'))}</span>` : ''}<span><i class="fc"></i>${esc(fcast ? L(`Forecast, finish ${fmtD(D.finish, true)}`, `المتوقع، ينتهي ${fmtD(D.finish, true)}`) : PL ? L('As now planned from here', 'حسب الخطة الحالية من هنا') : L('As planned from here', 'حسب الخطة من هنا'))}</span>${PL ? `<span><i class="ab0"></i>${esc(L('Before the first report', 'قبل أول تقرير'))}</span>` : ''}${xb != null ? `<span><i class="bl"></i>${esc(later ? `${BLFIN()} ${fmtD(D.bl, true)}` : L(`Finish first planned ${fmtD(D.bl, true)}`, `النهاية حسب الخطة الأولى ${fmtD(D.bl, true)}`))}</span>` : ''}</div>
     <div class="pr-ckey pr-mkey${fit}">${keyRow}</div>`;
 }
 function ganttHtml(me) { // the seven milestones on one time line: the bar from start to finish, its done part in olive; the progress date and the finish first planned across
@@ -2123,7 +2146,8 @@ function ganttHtml(me) { // the seven milestones on one time line: the bar from 
   const months = []; for (let d = t0; d < t1; d = monthStart(d, 1)) months.push(d);
   const mon = (d, i) => { const y = new Date(d).getUTCFullYear() % 100; return i === 0 || new Date(d).getUTCMonth() === 0 ? `${fmtMon(d)} ${y}` : fmtMon(d); };
   const grid = months.map(d => `<i class="mg" style="left:${P(d)}"></i>`).join('');
-  const lines = `<i class="dd" style="left:${P(D.dd)}"></i>${D.bl != null ? `<i class="cf" style="left:${P(D.bl + DAY)}"></i>` : ''}`;
+  const later = repLook() >= 3, fcast = D.hand !== D.finish; // fcast: the handover on the baseline's day, a line for the forecast
+  const lines = `<i class="dd" style="left:${P(D.dd)}"></i>${fcast ? `<i class="ff" style="left:${P(D.finish + DAY)}"></i>` : ''}${D.bl != null ? `<i class="cf" style="left:${P(D.bl + DAY)}"></i>` : ''}`;
   const cls = x => ({ done: 'done', prog: 'prog', next: 'later', later: 'later' })[x.st];
   const rows = MS.map(x => `<tr${x === me ? ' class="me"' : ''}><td><span class="pr-nm"><i class="pr-num${x.st === 'done' ? ' done' : ''}">${x.n || (x.k === 'S' ? ICON.check : ICON.flag)}</i><span>${esc(msName(x))}</span></span></td>
     <td class="s-${cls(x)}">${esc(L(...CHIP[chipKey(x)]))}</td><td class="d">${esc(tie(fmtD(x.s, true)))}</td><td class="d">${esc(tie(fmtD(x.f, true)))}</td><td class="v">${esc(pc(x.pct))}</td>
@@ -2131,14 +2155,15 @@ function ganttHtml(me) { // the seven milestones on one time line: the bar from 
   return `<table class="pr-tb pr-gantt"><colgroup><col class="c1"><col class="c2"><col class="c3"><col class="c3"><col class="c4"><col></colgroup>
     <thead><tr><th>${esc(L('Milestone', 'المرحلة'))}</th><th>${esc(L('Status', 'الحالة'))}</th><th>${esc(L('Start', 'البداية'))}</th><th>${esc(L('Finish', 'النهاية'))}</th><th>${esc(L('Done', 'المنجز'))}</th>
     <th class="pr-tlc"><div class="pr-mon" dir="ltr">${months.map((d, i) => `<span style="left:${P(d)}">${esc(mon(d, i))}</span>`).join('')}</div></th></tr></thead><tbody>${rows}</tbody></table>
-    <div class="pr-ckey"><span><i class="bd"></i>${esc(L('Done', 'المنجز'))}</span><span><i class="bt"></i>${esc(L('Still to do', 'المتبقي'))}</span><span><i class="dd"></i>${esc(L(`Progress date ${fmtD(D.dd, true)}`, `تاريخ الإنجاز ${fmtD(D.dd, true)}`))}</span>${D.bl != null ? `<span><i class="dia"></i>${esc(L(`Finish first planned ${fmtD(D.bl, true)}`, `النهاية حسب الخطة الأولى ${fmtD(D.bl, true)}`))}</span>` : ''}</div>`;
+    <div class="pr-ckey"><span><i class="bd"></i>${esc(L('Done', 'المنجز'))}</span><span><i class="bt"></i>${esc(L('Still to do', 'المتبقي'))}</span><span><i class="dd"></i>${esc(L(`Progress date ${fmtD(D.dd, true)}`, `تاريخ الإنجاز ${fmtD(D.dd, true)}`))}</span>${fcast ? `<span><i class="ff"></i>${esc(`${FCFIN()} ${fmtD(D.finish, true)}`)}</span>` : ''}${D.bl != null ? `<span><i class="dia"></i>${esc(later ? `${BLFIN()} ${fmtD(D.bl, true)}` : L(`Finish first planned ${fmtD(D.bl, true)}`, `النهاية حسب الخطة الأولى ${fmtD(D.bl, true)}`))}</span>` : ''}</div>`;
 }
 const tie = s => String(s).replace(/(?<!\d)(\d{1,2}) (\p{L}+)(?: (\d{4}))?/gu, (x, d, w, y) => `${d} ${w}${y ? ` ${y}` : ''}`); // a date keeps to one line
 function picReportHtml(shots, qr, R) { // R: the story (the moments)
   const { story } = R, title = reportName(), villa = L(...T.app), sep = L(', ', '، ');
   const prev = prevRep(), from = repFrom(), sinceName = prev ? L(`Report ${prev.no}`, `التقرير ${prev.no}`) : ''; // a later report tells the time after the report before it
   const ov = overall(), tm = timeFacts(), all = allWorks(), { cover, pages: photos } = reportPhotos(), hero = villaHero();
-  const works = foldStart(all.filter(x => (from == null ? x.st !== 'later' : x.st === 'prog' || (x.st === 'done' && x.t >= from && !(x.before && D.prev.dd === from)))));
+  const later = repLook() >= 3, shown = all.filter(x => (from == null ? x.st !== 'later' : x.st === 'prog' || (x.st === 'done' && x.t >= from && !(x.before && D.prev.dd === from))));
+  const works = foldStart(later ? workRows(shown.flatMap(x => x.acts)) : shown);
   const edited = p => (p.edited ? L('Edited for presentation', 'مُعدّلة للعرض') : '');
   const plain = repLook() >= 2; // the look of the pages (repLook)
   const logo = '<img class="pr-logo" src="ahb-logo.png" alt="ahb">', ltag = plain ? `<span class="pr-on lg" data-ink="3.2">${logo}</span>` : `<span class="pr-ltag">${logo}</span>`;
@@ -2151,10 +2176,13 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
   const stWord = { done: L('Done', 'مُنجز'), prog: L('In progress', 'قيد التنفيذ'), later: L('Planned', 'مخطط') };
   const link = liveLink(), code = qr ? qr.qrSvg(link) : null;
   const qrCard = `<div class="pr-qr">${code || ''}<div><b>${esc(L('Follow the work as it goes', 'تابع الأعمال أولًا بأول'))}</b><span>${esc(code ? L('Scan the code to open the live page', 'امسح الرمز لفتح الصفحة المباشرة') : L('The live page', 'الصفحة المباشرة'))}</span><small dir="ltr">${esc(link.replace(/^https?:\/\//, ''))}</small></div></div>`;
-  const firstPlanned = fmtD(D.bl ?? D.finish, true), dateRows = [[L('Start', 'البداية'), fmtD(D.start, true)], [L('Finish, as first planned', 'النهاية حسب الخطة الأولى'), firstPlanned], [L('Handover, as now expected', 'التسليم المتوقع الآن'), fmtD(D.finish, true)]];
+  const firstPlanned = fmtD(D.bl ?? D.finish, true), fcast = D.hand !== D.finish; // fcast: the handover stands on the baseline's day, the plan's own last day beside it
+  const dateRows = [[L('Start', 'البداية'), fmtD(D.start, true)], [later ? BLFIN() : L('Finish, as first planned', 'النهاية حسب الخطة الأولى'), firstPlanned],
+    [fcast ? L('Handover', 'التسليم') : L('Handover, as now expected', 'التسليم المتوقع الآن'), fmtD(D.hand, true)], ...(fcast ? [[FCFIN(), fmtD(D.finish, true)]] : [])];
   const span = from == null ? L(`From the start, ${fmtD(D.start, true)}, to ${fmtD(D.dd, true)}`, `من البداية في ${fmtD(D.start, true)} حتى ${fmtD(D.dd, true)}`)
     : L(`From ${fmtD(from, true)}, where ${sinceName} ended, to ${fmtD(D.dd, true)}`, `من ${fmtD(from, true)} حيث انتهى ${sinceName}، حتى ${fmtD(D.dd, true)}`);
   const newKey = hasPrev() ? L(`New since ${fmtD(D.prev.dd, true)}`, `جديد منذ ${fmtD(D.prev.dd, true)}`) : L('Under way', 'قيد التنفيذ');
+  const saysOf = (AR() ? REL?.remarksAr || REL?.remarks : REL?.remarks) || [], remarks = Array.isArray(saysOf) ? saysOf.slice(0, 5) : []; // the team's remarks, when the release has them
   const pages = [], add = (f, sec = null) => pages.push({ f, sec });
 
   // the cover: plain, the villa's name and the report's number, so the work itself is met inside (Nabhani, 24 Dec 2026: "plain cover with no
@@ -2166,7 +2194,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     : cimg ? `<div class="pr-tag sm"><b>${esc(L('The structure in 3D', 'الهيكل ثلاثي الأبعاد'))} · ${esc(fmtD(D.dd, true))}</b></div>` : '';
   if (!plain) add(() => `<section class="pr-page pr-cover"><figure class="pr-ph">${cimg ? `<img src="${esc(cimg)}" alt="">` : ''}${ctag}</figure>
     <div class="pr-band"><div class="pr-ctitle"><span class="pr-ey">${esc(title)}</span><h1>${esc(villa)}</h1><h2>${esc(from == null ? L('The whole work so far', 'الأعمال كلها حتى الآن') : L(`The work since ${sinceName}`, `الأعمال منذ ${sinceName}`))}</h2><p>${esc(tie(span))}</p></div>
-      <div class="pr-cside">${logo}<dl class="pr-cfacts">${[[L('Structural works done', 'المنجز من الأعمال الإنشائية'), ov.txt], [L('Handover', 'التسليم'), fmtD(D.finish, true)], [L('Progress at', 'الإنجاز حتى'), fmtD(D.dd, true)]].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(tie(v))}</dd></div>`).join('')}</dl></div></div></section>`);
+      <div class="pr-cside">${logo}<dl class="pr-cfacts">${[[L('Structural works done', 'المنجز من الأعمال الإنشائية'), ov.txt], [L('Handover', 'التسليم'), fmtD(D.hand, true)], [L('Progress at', 'الإنجاز حتى'), fmtD(D.dd, true)]].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(tie(v))}</dd></div>`).join('')}</dl></div></div></section>`);
 
   // the summary: the project and its parties, the key dates, and what is in the report
   add(no => {
@@ -2247,19 +2275,22 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     const strip = [...dateRows, [L('Days passed', 'الأيام المنقضية'), String(tm.past)], [L('Days left', 'الأيام المتبقية'), String(tm.left)], [L('Done', 'المنجز'), ov.txt]];
     if (vs != null) strip.push([L('Planned', 'المخطط'), pct1(ov.planned)], [L('Difference', 'الفرق'), `⁦${vs > 0 ? '+' : vs < 0 ? '−' : ''}${Math.abs(vs).toFixed(1)}⁩`]);
     const tiles = MS.map(x => `<div class="pr-tile ${x.st === 'next' ? 'later' : x.st}"><span>${esc(msShort(x))}</span><b>${esc(pc(x.pct))}</b><i style="--w:${clamp(x.pct, 0, 100).toFixed(1)}%"></i></div>`).join('');
-    const rem = (AR() ? REL?.remarksAr || REL?.remarks : REL?.remarks) || [], since = finishedSince().slice(0, 4);
-    if (from != null) for (const x of since) x.parts = x.groups.map(g => (g.st.length && all.some(w => w.ms.k === x.ms && w.part === capFirst(g.part) && w.st !== 'done') ? `${g.part} (${g.stages})` : partDone(g))); // a part the works table still has in progress: which of its stages are finished
+    const rem = later ? [] : remarks, since = finishedSince().slice(0, 4);
+    const lists = later ? workRows(D.acts) : all;
+    if (from != null) for (const x of since) x.parts = x.groups.map(g => (g.st.length && lists.some(w => w.ms.k === x.ms && w.part === capFirst(g.part) && w.st !== 'done') ? `${g.part} (${g.stages})` : partDone(g))); // a part the works table still has in progress: which of its stages are finished
     add(page('pr-ov', L('Overall progress', 'الإنجاز الإجمالي'), L(`The whole structure at ${fmtD(D.dd, true)}`, `الهيكل كاملًا حتى ${fmtD(D.dd, true)}`),
       `<div class="pr-ovtop"><div class="pr-big"><b dir="ltr">${esc(ov.txt.replace('%', ''))}<small>%</small></b><span>${esc(ov.planner ? L(`Actual progress, ${plannerSays()}`, `الإنجاز الفعلي ${plannerSays()}`) : L('Structural works done, each work counted by its share of the plan', 'المنجز من الأعمال الإنشائية بحسب حصة كل عمل من الخطة'))}</span>${verdict}</div><div class="pr-meters">${meters.join('')}</div></div>
-      <table class="pr-tb pr-strip${repLook() >= 3 ? ' low' : ''}"><thead><tr>${strip.map(([k]) => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody><tr>${strip.map(([, v]) => `<td>${esc(tie(v))}</td>`).join('')}</tr></tbody></table>
+      <table class="pr-tb pr-strip${later ? ' low' : ''}"><thead><tr>${strip.map(([k]) => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody><tr>${strip.map(([, v]) => `<td>${esc(tie(v))}</td>`).join('')}</tr></tbody></table>
       <h3 class="pr-h3">${esc(L('The seven milestones', 'المراحل السبع'))}</h3><div class="pr-tiles">${tiles}</div>
       <div class="pr-low">${since.length ? `<div class="pr-rem"><h3>${esc(from != null && from === D.prev.dd ? L(`Finished since ${sinceName}, ${fmtD(from, true)}`, `ما اكتمل منذ ${sinceName} في ${fmtD(from, true)}`) : L(`Finished since the last update, ${fmtD(D.prev.dd, true)}`, `ما اكتمل منذ التحديث السابق في ${fmtD(D.prev.dd, true)}`))}</h3><ul>${since.map(x => `<li><b>${esc(msShort(MSK[x.ms]))}:</b> ${esc(x.parts.join(sep))}</li>`).join('')}</ul></div>` : ''}
-      ${Array.isArray(rem) && rem.length ? `<div class="pr-rem"><h3>${esc(L('Remarks', 'ملاحظات'))}</h3><ul>${rem.slice(0, 5).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>`), L('Overall progress', 'الإنجاز الإجمالي'));
+      ${rem.length ? `<div class="pr-rem"><h3>${esc(L('Remarks', 'ملاحظات'))}</h3><ul>${rem.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>`), L('Overall progress', 'الإنجاز الإجمالي'));
   }
 
   // progress over time, and the seven milestones on the programme
-  add(page('pr-cv', L('Progress over time', 'الإنجاز عبر الزمن'), byPlanner() ? L('The whole structure, as measured for the progress reports, then as now planned up to handover', 'الهيكل كاملًا كما يُقاس في تقارير الإنجاز، ثم حسب الخطة الحالية حتى التسليم') : L('The whole structure: as built up to the progress date, then as planned up to handover', 'الهيكل كاملًا: كما نُفّذ حتى تاريخ الإنجاز، ثم حسب الخطة حتى التسليم'), curveSvg(null)), L('Progress over time', 'الإنجاز عبر الزمن'));
-  add(page('pr-pg', L('Milestones programme', 'برنامج المراحل'), L(`The seven milestones, with their progress at ${fmtD(D.dd, true)}`, `المراحل السبع وإنجازها حتى ${fmtD(D.dd, true)}`), ganttHtml(null)), L('Milestones programme', 'برنامج المراحل'));
+  add(page('pr-cv', L('Progress over time', 'الإنجاز عبر الزمن'), byPlanner() ? (fcast ? L('The whole structure, as measured for the progress reports, then as forecast from here', 'الهيكل كاملًا كما يُقاس في تقارير الإنجاز، ثم حسب المتوقع من هنا')
+    : L('The whole structure, as measured for the progress reports, then as now planned up to handover', 'الهيكل كاملًا كما يُقاس في تقارير الإنجاز، ثم حسب الخطة الحالية حتى التسليم')) : L('The whole structure: as built up to the progress date, then as planned up to handover', 'الهيكل كاملًا: كما نُفّذ حتى تاريخ الإنجاز، ثم حسب الخطة حتى التسليم'), curveSvg(null)), L('Progress over time', 'الإنجاز عبر الزمن'));
+  const says = later && remarks.length ? `<div class="pr-rem pr-why"><ul>${remarks.map(x => `<li>${esc(tie(x)).replace(/^([^:.]{2,24}:)/, '<b>$1</b>')}</li>`).join('')}</ul></div>` : ''; // "Basement: the finish moved ... because ..."
+  add(page('pr-pg', L('Milestones programme', 'برنامج المراحل'), L(`The seven milestones, with their progress at ${fmtD(D.dd, true)}`, `المراحل السبع وإنجازها حتى ${fmtD(D.dd, true)}`), ganttHtml(null) + says), L('Milestones programme', 'برنامج المراحل'));
 
   // the site photos from the start, a photo to a page
   if (photos.length) {
@@ -2284,7 +2315,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
       { h: L('Starting in these weeks, finishing later', 'تبدأ في هذه الأسابيع وتنتهي بعدها'), rows: rows.filter(x => x.t >= tEnd) }].filter(g => g.rows.length);
     const nxSpan = L(`The next three weeks, ${fmtD(t0, true)} to ${fmtD(last, true)}`, `الأسابيع الثلاثة القادمة، من ${fmtD(t0, true)} حتى ${fmtD(last, true)}`);
     const items = groups.flatMap(g => [{ h: g.h }, ...g.rows.map(x => ({ x, g }))]), chunks = []; // a week's heading takes a row
-    const tight = repLook() >= 3 && items.length > 15 && items.length <= 17, per = tight ? 17 : 15; // one or two lines too many: closer rows, not a page of their own
+    const tight = later && items.length > 15 && items.length <= 17, per = tight ? 17 : 15; // one or two lines too many: closer rows, not a page of their own
     for (let i = 0; i < items.length;) {
       const c = items[i].h ? [] : [{ h: items[i].g.h, more: true }]; // a week carried over to the next page: its heading again
       while (i < items.length && c.length < per) c.push(items[i++]);
@@ -2293,7 +2324,8 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     }
     const row = x => `<tr><td><b>${esc(x.part)}</b></td><td class="m">${esc(msShort(x.ms))}</td><td>${esc(x.works)}</td><td class="d">${esc(tie(fmtD(x.t, true)))}</td></tr>`;
     chunks.forEach((c, k) => add(page('pr-nx pr-nxt', L('What comes next', 'ما القادم'), `${nxSpan}${chunks.length > 1 ? L(` · ${k + 1} of ${chunks.length}`, ` · ${k + 1} من ${chunks.length}`) : ''}`,
-      `${k === 0 ? `<p class="pr-lede">${esc(tie(L('Every work planned in these three weeks, as the plan now stands, under the week it is due.', 'كل الأعمال المخططة في هذه الأسابيع الثلاثة حسب الخطة الحالية، تحت أسبوع انتهائها.')))}</p>` : ''}
+      `${k === 0 ? `<p class="pr-lede">${esc(tie(later ? L('The works planned in these three weeks, as the plan now stands, under the week they are due.', 'الأعمال المخططة في هذه الأسابيع الثلاثة حسب الخطة الحالية، تحت أسبوع انتهائها.')
+        : L('Every work planned in these three weeks, as the plan now stands, under the week it is due.', 'كل الأعمال المخططة في هذه الأسابيع الثلاثة حسب الخطة الحالية، تحت أسبوع انتهائها.')))}</p>` : ''}
       <table class="pr-tb pr-wk${tight ? ' tight' : ''}"><thead><tr><th>${esc(L('Work', 'العمل'))}</th><th>${esc(L('Milestone', 'المرحلة'))}</th><th>${esc(L('Planned works', 'الأعمال المخططة'))}</th><th>${esc(L('Due', 'الموعد'))}</th></tr></thead>
       <tbody>${c.map(l => (l.h ? `<tr class="pr-wkh"><td colspan="4">${esc(tie(l.h))}${l.more ? esc(L(' (continued)', ' (تابع)')) : ''}</td></tr>` : row(l.x))).join('')}</tbody></table>`),
       k === 0 ? L('What comes next', 'ما القادم') : null));
@@ -2525,15 +2557,15 @@ function stepPlay(dt) {
 /* ---------- present mode ---------- */
 let STEPS = [];
 function buildSteps() {
-  const pct = wholePct(), early = D.bl != null ? Math.round((D.bl - D.finish) / DAY) : null;
+  const pct = wholePct(), beside = D.hand !== D.finish || (D.bl != null && D.bl !== D.finish) ? ` (${handNote().replace(/^./, c => c.toLowerCase())})` : '';
   const fig = (k, v) => ({ k, v });
   const exc = D.byId.get('FUR.M.C.SB.SC.01');
   const steps = [{
     k: 'intro', c: '--accent', ey: L(`Progress update · ${fmtD(D.dd, true)}`, `تحديث الإنجاز · ${fmtD(D.dd, true)}`),
     title: L('Al-Furaih Villa', 'فيلا الفريح'),
-    text: L(`<b>${wholeTxt(pct)} of the structural works done</b>. Handover is planned for <b>${fmtD(D.finish, true)}</b>${early ? ` (first planned for ${fmtD(D.bl, true)})` : ''}.`,
-      `<b>${wholeTxt(pct)} من الأعمال الإنشائية مُنجزة</b>. التسليم المتوقع في <b>${fmtD(D.finish, true)}</b>${early ? ` (الموعد الأول ${fmtD(D.bl, true)})` : ''}.`),
-    figs: [fig(L('Done', 'المنجز'), wholeTxt(pct)), fig(L('Milestones done', 'المراحل المنجزة'), L(`${MS.filter(m => m.st === 'done').length} of ${MS.length}`, `${MS.filter(m => m.st === 'done').length} من ${MS.length}`)), fig(L('Handover', 'التسليم'), fmtD(D.finish, true))],
+    text: L(`<b>${wholeTxt(pct)} of the structural works done</b>. Handover is planned for <b>${fmtD(D.hand, true)}</b>${beside}.`,
+      `<b>${wholeTxt(pct)} من الأعمال الإنشائية مُنجزة</b>. التسليم ${D.hand !== D.finish ? '' : 'المتوقع '}في <b>${fmtD(D.hand, true)}</b>${beside}.`),
+    figs: [fig(L('Done', 'المنجز'), wholeTxt(pct)), fig(L('Milestones done', 'المراحل المنجزة'), L(`${MS.filter(m => m.st === 'done').length} of ${MS.length}`, `${MS.filter(m => m.st === 'done').length} من ${MS.length}`)), fig(L('Handover', 'التسليم'), fmtD(D.hand, true))],
     t: D.dd, focus: null, view: 'all',
   }];
   for (const m of MS) {
@@ -2543,7 +2575,7 @@ function buildSteps() {
       t: D.dd, focus: m.model ? m.k : null };
     if (m.k === 'S') { s.t = exc ? Math.round((exc.s + (exc.f - exc.s) * 0.55) / DAY) * DAY : D.dd; s.view = 'S'; s.bare = true; s.ey = L('Before the structure · Done', 'قبل الهيكل · مُنجز'); }
     if (m.k === 'H') {
-      s.t = D.finish + DAY; s.view = 'all';
+      s.t = D.hand + DAY; s.view = 'all';
       if (m.st !== 'done' && D.rev) s.text += ` ${esc(revNote())}`;
       if (m.st !== 'done') s.text += ` <b>${esc(L(`Last concrete pour ${fmtD(D.lastPour)}, structure finished ${fmtD(D.structFinish)}, handover ${fmtD(m.f, true)}.`, `آخر صبة ${fmtD(D.lastPour)}، واكتمال الهيكل ${fmtD(D.structFinish)}، والتسليم ${fmtD(m.f, true)}.`))}</b>`;
     }
@@ -2974,7 +3006,7 @@ function playIntro() { // the first visit after each update (or #intro=1): the v
   const text = i => i === 0
     ? `<img src="ahb-logo.png" alt="ahb"><h1>${esc(L('Al-Furaih Villa', 'فيلا الفريح'))}</h1><p>${esc(L(`Progress at ${fmtD(D.dd, true)}`, `الإنجاز حتى ${fmtD(D.dd, true)}`))}</p>`
     : i === last
-      ? `<span class="big">${esc(wholeTxt(pct))}</span><p>${esc(L(`of the structural works done · handover ${fmtD(D.finish, true)}`, `من الأعمال الإنشائية مُنجزة · التسليم ${fmtD(D.finish, true)}`))}</p>`
+      ? `<span class="big">${esc(wholeTxt(pct))}</span><p>${esc(L(`of the structural works done · handover ${fmtD(D.hand, true)}`, `من الأعمال الإنشائية مُنجزة · التسليم ${fmtD(D.hand, true)}`))}</p>`
       : `<span class="ey">${esc(L('From the design', 'من التصميم'))}</span><h2>${esc(renderName(RINTRO[i]))}</h2>`;
   return new Promise(resolve => {
     const first = new Image(); let started = false, timer = null, k = -1;
@@ -3095,7 +3127,7 @@ function bind() {
   $('#tlR').addEventListener('input', e => { stopPlay(); setT(tOf(+e.target.value)); });
   $('#bStart').onclick = () => { stopPlay(); setT(D.T0); };
   $('#bToday').onclick = () => { stopPlay(); setT(D.dd); };
-  $('#bEnd').onclick = () => { stopPlay(); setT(D.finish + DAY); };
+  $('#bEnd').onclick = () => { stopPlay(); setT(D.hand + DAY); };
   $('#pPrev').onclick = () => showStep(S.present - 1);
   $('#pNext').onclick = () => (S.present >= STEPS.length - 1 ? exitPresent() : showStep(S.present + 1));
   $('#pExit').onclick = exitPresent;

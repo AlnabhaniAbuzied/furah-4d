@@ -41,6 +41,14 @@ issues the draft as it stands: listed in Reports from then on, with its day, the
 the planner's figures so far, and it does not change any more. The next planner update starts the draft of the one after.
 A milestone that finishes is only said, as a point where he could issue the report.
 
+What the draft says beside the plan's figures, after his comments on its PDF (31 Dec 2026), without a new planner update:
+  python3 -I client/tools/release.py --amend --out <site>/data --handover baseline \
+      --remark "Basement: the finish moved ... because ..." --remark-ar "..."
+--handover baseline gives the handover the day the recovery baseline finishes on, 17 Feb 2027, with the day the plan now ends
+on beside it as the forecast ("Keep all handovers at 17 / and add a forecasting line saying 8"); --handover plan gives it the
+plan's last day, as before. The releases after it keep the choice until it is changed. The remarks stand under the milestones
+programme; the next planner update leaves them out, as the dates they explain may have moved again.
+
 A new structural model (24 Dec 2026: "Update the models on the client page"), only on his word:
   python3 -I client/tools/release.py --take-model --model model.json --out <site>/data
 puts it on the pages and in the reports still to come. The reports already issued keep the model they were issued with:
@@ -226,6 +234,35 @@ def draw_as_now(rel):
     rel['look'] = 3
 
 
+def amend(out, remarks, remarks_ar, handover):
+    """Change what the draft says beside the plan's figures (Nabhani's comments on its PDF): its remarks, and the handover's day."""
+    idx_path = os.path.join(out, 'releases.json')
+    with open(idx_path, encoding='utf-8') as f:
+        idx = json.load(f)
+    rels = idx.get('releases', [])
+    if not rels or not rels[-1].get('draft'):
+        sys.exit(f"There is no draft to change: Report {rels[-1]['no']} is issued." if rels else 'There is no release yet.')
+    rel = rels[-1]
+    if remarks:
+        rel['remarks'] = remarks
+        rel.pop('remarksAr', None)
+        if remarks_ar:
+            rel['remarksAr'] = remarks_ar
+    if handover == 'baseline':
+        rel['handover'] = 'baseline'
+    elif handover == 'plan':
+        rel.pop('handover', None)
+    path = os.path.join(out, rel['file'])
+    with open(path, encoding='utf-8') as f:
+        doc = json.load(f)
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump({**doc, 'release': rel}, f, ensure_ascii=False, separators=(',', ':'))
+    with open(idx_path, 'w', encoding='utf-8') as f:
+        json.dump(idx, f, ensure_ascii=False, indent=1)
+    print(f"The draft of Report {rel['no']}: {len(rel.get('remarks', []))} remark(s); the handover on "
+          + ("the recovery baseline's finish, the plan's own day beside it as the forecast." if rel.get('handover') == 'baseline' else "the plan's last day."))
+
+
 def report_photos(path, before):
     """The photos a report shows, by their files, the oldest first: the ones on the site when it is issued that no report before it
     has. A photo added after a report is issued goes to the next one, whatever day it was taken on (Nabhani, 21 Dec 2026)."""
@@ -322,6 +359,11 @@ def main():
                     help="follow the planner's updates (15 Dec 2026): rewrite the draft of the next report with the new progress, or start it")
     ap.add_argument('--issue', action='store_true',
                     help='issue the draft as it stands, only when Nabhani says so (24 Dec 2026): Reports lists it, and it does not change any more')
+    ap.add_argument('--amend', action='store_true',
+                    help='change what the draft says beside the figures, with --remark, --remark-ar and --handover (31 Dec 2026)')
+    ap.add_argument('--handover', choices=['baseline', 'plan'],
+                    help="the handover's day: the recovery baseline's finish with the plan's own day as the forecast, or the plan's last day "
+                         "(default: as in the release before)")
     ap.add_argument('--headline', help="Today's sentence for this update, in place of the one the page writes from the plan")
     ap.add_argument('--headline-ar', help='the same sentence in Arabic (needs --headline)')
     # the report (Report 1, 2, 3 ...): what it tells beside what the page works out itself
@@ -363,6 +405,19 @@ def main():
         return
     if a.keep_draft:
         sys.exit('--keep-draft goes with --take-model.')
+    a.remark = [x.strip() for x in a.remark if x.strip()]
+    a.remark_ar = [x.strip() for x in a.remark_ar if x.strip()]
+    if len(a.remark) > 5:
+        sys.exit('The report shows 5 remarks at most.')
+    if a.remark_ar and len(a.remark_ar) != len(a.remark):
+        sys.exit('--remark-ar needs one Arabic remark for each --remark, in the same order.')
+    if a.amend:
+        if a.follow or a.replace or a.dashboard or a.weekly:
+            sys.exit('--amend changes what the draft says only: give it with --remark, --remark-ar, --handover and --out at most.')
+        if not a.remark and not a.handover:
+            sys.exit('--amend needs --remark or --handover.')
+        amend(a.out, a.remark, a.remark_ar, a.handover)
+        return
     if a.weeks is None:
         sys.exit('--weeks is needed: the weeks to the next client update.')
     if a.headline_ar and not a.headline:
@@ -374,12 +429,6 @@ def main():
     for v in (a.actual, a.planned):
         if v is not None and not 0 <= v <= 100:
             sys.exit('--actual and --planned are percentages, 0 to 100.')
-    a.remark = [x.strip() for x in a.remark if x.strip()]
-    a.remark_ar = [x.strip() for x in a.remark_ar if x.strip()]
-    if len(a.remark) > 5:
-        sys.exit('The report shows 5 remarks at most.')
-    if a.remark_ar and len(a.remark_ar) != len(a.remark):
-        sys.exit('--remark-ar needs one Arabic remark for each --remark, in the same order.')
 
     with open(a.dashboard or a.programme, encoding='utf-8') as f:
         P = json.load(f)
@@ -411,6 +460,7 @@ def main():
             idx = json.load(f)
         rels = idx.get('releases', [])
     base, kept = None, {}  # --follow: the update before this one, which the draft it rewrites holds, and the draft's cover
+    hand = a.handover or (rels[-1].get('handover') if rels else None)  # the handover's day stays as the release before has it, until he says otherwise
     was = None  # --follow: the release before, with its days
     if a.follow and rels:
         with open(os.path.join(a.out, rels[-1]['file']), encoding='utf-8') as f:
@@ -490,6 +540,8 @@ def main():
         rel['remarks'] = a.remark
         if a.remark_ar:
             rel['remarksAr'] = a.remark_ar
+    if hand == 'baseline':
+        rel['handover'] = 'baseline'
     if a.cover and a.cover.strip():
         rel['cover'] = a.cover.strip()
     elif kept.get('cover'):
