@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v23'; // v23 (31 Dec 2026): the saved copies of the plan are those of 31 and 24 Dec; the plan's record entries (no work, no cost) are not listed; the formwork reminder says when two sets are in use; on a phone the box no longer covers the upper floors. v22 (24 Dec 2026): work is cast at once: a work item changes colour as a whole, a floor's slab and beams are one pour on the 4D timeline, and the parapet at L02 comes after the roof slab, apart from the columns that carry the roof. v21 (24 Dec 2026): Site now shows the whole of a work item once its work has started: the plan gives one % for the item, not for each element. v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
+const VERSION = 'v23'; // v23 (31 Dec 2026): the design models saved from 28 to 31 Dec (structure, two sleeves moved at L02, the five MEP models); the saved copies of the plan are those of 31 and 24 Dec; the plan's record entries (no work, no cost) are not listed; the formwork reminder says when two sets are in use; on a phone the box no longer covers the upper floors. v22 (24 Dec 2026): work is cast at once: a work item changes colour as a whole, a floor's slab and beams are one pour on the 4D timeline, and the parapet at L02 comes after the roof slab, apart from the columns that carry the roof. v21 (24 Dec 2026): Site now shows the whole of a work item once its work has started: the plan gives one % for the item, not for each element. v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2062,7 +2062,10 @@ function coordFly() { // frame the chosen floor, seen from above at an angle, li
   const off = up.clone().multiplyScalar(shift * 2 * dist * t);
   moveCamera(c.clone().add(dir.multiplyScalar(dist)).add(off), c.clone().add(off));
 }
-function mepDates() { return MEP ? listJoin(uniq(MEP.discs.map(d => fmtD(parseIso(d.fileDate), true)))) : ''; }
+function mepDates() { // the days the models were saved, in order: "28, 30 and 31 Dec 2026" when they share a month
+  const ts = MEP ? uniq(MEP.discs.map(d => parseIso(d.fileDate)).filter(t => t != null)).sort((x, y) => x - y) : [], ym = t => new Date(t).toISOString().slice(0, 7);
+  return listJoin(ts.map((t, i) => ts.every(x => ym(x) === ym(ts[0])) && i < ts.length - 1 ? new Date(t).toLocaleDateString(LOC(), { day: 'numeric', timeZone: 'UTC' }) : fmtD(t, true)));
+}
 function coordStampKey() {
   if (!MEP) return '';
   const sw = cs => `<i style="background:${cs.length > 1 ? `linear-gradient(90deg,${cs.map((c, i) => `${rgbCss(c)} ${Math.round(i * 100 / cs.length)}% ${Math.round((i + 1) * 100 / cs.length)}%`).join(',')})` : rgbCss(cs[0] || [128, 128, 128])}"></i>`;
