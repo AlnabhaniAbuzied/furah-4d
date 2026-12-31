@@ -1452,16 +1452,17 @@ function renderMilestones() {
   $$('#ms [data-play]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); playMilestone(b.dataset.play); }));
   $$('#ms .photos button[data-ph]').forEach(b => b.addEventListener('click', () => openPhotos(b.dataset.k, +b.dataset.ph)));
 }
-function msDateRows(m) { // the dates a client follows: the start, the last concrete pour, the finish (the handover: the last pour, the structure, the handover); Site shows them when a milestone is opened in the list
-  if (m.k === 'H') return [[L('Last concrete pour', 'آخر صبة خرسانة'), D.lastPour], [L('Structure finished', 'اكتمال الهيكل'), D.structFinish], [m.st === 'done' ? L('Handed over', 'تم التسليم') : L('Handover', 'التسليم'), m.f]];
+function msDateRows(m) { // the dates a client follows: the start, the last concrete pour, the finish (the handover: the last pour, the structure, the forecast finish when the handover has a day of its own, the handover); Site shows them when a milestone is opened in the list
+  if (m.k === 'H') return [[L('Last concrete pour', 'آخر صبة خرسانة'), D.lastPour], [L('Structure finished', 'اكتمال الهيكل'), D.structFinish],
+    ...(m.st !== 'done' && D.hand !== D.finish ? [[FCFIN(), D.finish]] : []), [m.st === 'done' ? L('Handed over', 'تم التسليم') : L('Handover', 'التسليم'), m.f]];
   const rows = [[m.s <= D.dd ? L('Started', 'البداية') : L('Starts', 'تبدأ'), m.s]];
   if (m.model && m.pour != null) rows.push([m.poured ? L('Concrete finished', 'اكتمل الصب') : L('Last concrete pour', 'آخر صبة خرسانة'), m.pour]);
   rows.push([m.st === 'done' ? L('Finished', 'اكتمل') : L('Finishes', 'ينتهي'), m.f]);
   return rows;
 }
-function msDates(m) { // the dates a client follows (for the handover also the forecast, or the baseline's finish)
+function msDates(m) { // the dates a client follows (for the handover also the baseline's finish, when it is another day)
   const rows = msDateRows(m);
-  if (m.k === 'H' && m.st !== 'done' && D.bl != null && (D.hand !== D.finish || D.bl !== m.f)) rows[2].push(handNote().replace(/^./, c => c.toLowerCase()));
+  if (m.k === 'H' && m.st !== 'done' && D.bl != null && D.hand === D.finish && D.bl !== m.f) rows.at(-1).push(handNote().replace(/^./, c => c.toLowerCase()));
   const why = m.k === 'H' && D.rev && m.st !== 'done' ? `<p class="why">${esc(revLead(true))}: ${esc(revNote())}</p>` : '';
   return `<table class="dates"><tbody>${rows.map(([k, d, note]) => `<tr><th scope="row">${esc(k)}</th><td class="d">${esc(fmtD(d, true))}</td><td class="v">${note ? `<span>${esc(note)}</span>` : ''}</td></tr>`).join('')}</tbody></table>${why}`;
 }
