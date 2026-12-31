@@ -1939,7 +1939,8 @@ const reportName = () => (REL ? L(`Report ${REL.no}`, `التقرير ${REL.no}`
 // caption and the page number of a photo in white on one black shade that rises from the bottom (.pr-shade), and the ahb
 // logo on the workers of the 3D. Report 1 has no look: it keeps the first one. 3 since 31 Dec 2026, for Report 3, the first
 // over a single week: the same pages, but "How it was built" starts from where the last report ended, shows no moment twice and
-// names first what moved (projStory), and a list of the coming weeks that is one or two lines too long stays on its page.
+// names first what moved (projStory), a list of the coming weeks that is one or two lines too long stays on its page, and on
+// "Progress over time" no milestone's number stands between the progress date's point and its % done (curveSvg).
 const repLook = () => (REL ? clamp(+REL.look || 1, 1, 3) : 3);
 const liveLink = () => REL_LINK || location.origin + location.pathname.replace(/index\.html$/, '');
 let ready3d = null; const READY3D = new Promise(r => { ready3d = r; }); // true once the 3D can draw stills, false when it could not start
@@ -2070,7 +2071,7 @@ function plannerLines() { // the planner's figures up to the progress date, from
   return { act: [[D.start, 0], ...hist.map(q => [q.t, q.actual]), [D.dd, wholePct()]], plan: plan.length > 1 ? plan : null };
 }
 function curveSvg(me) { // the whole structure, day by day: as built to the progress date, then as planned to handover, with the milestones' finish days on it
-  const W = 1168, H = 452, l = 52, r = 178, t = 30, b = 40, w = W - l - r, h = H - t - b;
+  const later = repLook() >= 3, W = 1168, H = later ? 460 : 452, l = 52, r = 178, t = later ? 38 : 30, b = 40, w = W - l - r, h = H - t - b; // the marks clear of the page's heading
   const t0 = monthStart(D.start), t1 = monthStart(Math.max(D.finish, D.bl ?? 0) + DAY, 1);
   const X = d => l + w * (d - t0) / (t1 - t0), Y = v => t + h * (1 - v / 100);
   // with the planner's figure: the progress reports' figures up to the progress date, then the plan's own course from that figure to the finish
@@ -2097,14 +2098,15 @@ function curveSvg(me) { // the whole structure, day by day: as built to the prog
   const leftOf = (x, wide, y0, y1) => { for (let q; (q = under(x - wide, x, y0, y1)).length;) x = Math.min(...q.map(m => m.cx)) - 17; return x; };
   const dLab = L(`Progress date ${fmtD(D.dd, true)}`, `تاريخ الإنجاز ${fmtD(D.dd, true)}`), dW = dLab.length * L(6.8, 5.8), dLeft = under(xd + 6, xd + 6 + dW, t - 22, t - 12).length > 0;
   out.push(`<line x1="${xd}" x2="${xd}" y1="${t - 8}" y2="${t + h}" class="dd"/><text x="${dLeft ? leftOf(xd - 6, dW, t - 22, t - 12) : xd + 6}" y="${t - 12}" class="lbl"${dLeft ? ' text-anchor="end"' : ''}>${tx(dLab)}</text>`);
-  if (xb != null) out.push(`<line x1="${xb}" x2="${xb}" y1="${t}" y2="${t + h}" class="bl"/>`);
+  const xe = X(D.finish + DAY), cross = later && xb > xe + 6 && xb < xe + 96; // the finish first planned falls on the handover's words: its line starts under them
+  if (xb != null) out.push(`<line x1="${xb}" x2="${xb}" y1="${cross ? t + 34 : t}" y2="${t + h}" class="bl"/>`);
   // the planner's lines: dotted from the start to the first report (no figure before it), then through each report's figure
   const dot = (list, cls) => list.map(([d, v]) => `<circle cx="${X(d).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="3.5" class="${cls}"/>`).join('');
   const line = (list, cls) => (list.length > 1 ? `<path d="${list.map(([d, v], i) => `${i ? 'L' : 'M'}${X(d).toFixed(1)} ${Y(v).toFixed(1)}`).join('')}" class="${cls}"/>` : '');
   if (PL?.plan) out.push(line(PL.plan.slice(0, 2), 'pl0') + line(PL.plan.slice(1), 'pl') + dot(PL.plan.slice(1), 'hq'));
   out.push(`<path d="${path(pts.filter(d => d >= D.dd))}" class="fc"/>${PL ? line(PL.act.slice(0, 2), 'ab0') + line(PL.act.slice(1), 'ab') + dot(PL.act.slice(1, -1), 'hp') : `<path d="${path(pts.filter(d => d <= D.dd))}" class="ab"/>`}`);
-  const vd = val(D.dd), ve = val(D.finish + DAY), xe = X(D.finish + DAY);
-  out.push(`<circle cx="${xd}" cy="${Y(vd)}" r="5" class="pt"/><text x="${leftOf(xd - 10, 92, Y(vd) - 26, Y(vd) - 8)}" y="${Y(vd) - 12}" class="vl" text-anchor="end">${tx(L(`${wholeTxt(vd)} done`, `المنجز ${wholeTxt(vd)}`))}</text>`);
+  const vd = val(D.dd), ve = val(D.finish + DAY), xl = leftOf(xd - 10, 92, Y(vd) - 26, Y(vd) - 8), low = later && xl < xd - 10; // a mark between the point and its figure: the figure goes under the point, not beside a milestone's number
+  out.push(`<circle cx="${xd}" cy="${Y(vd)}" r="5" class="pt"/><text x="${low ? xd + 12 : xl}" y="${Y(vd) + (low ? 24 : -12)}" class="vl"${low ? '' : ' text-anchor="end"'}>${tx(L(`${wholeTxt(vd)} done`, `المنجز ${wholeTxt(vd)}`))}</text>`);
   out.push(`<circle cx="${xe}" cy="${Y(ve)}" r="5" class="pe"/><text x="${xe + 12}" y="${Y(ve) + 5}" class="vl">${tx(L('Handover', 'التسليم'))}</text><text x="${xe + 12}" y="${Y(ve) + 23}" class="lbl">${tx(fmtD(D.finish, true))}</text>`);
   for (const { x, cx, cy, y } of marks) {
     const done = x.f < D.dd, cls = `mk${done ? ' done' : ''}${x === me ? ' me' : ''}`;
@@ -2249,7 +2251,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     if (from != null) for (const x of since) x.parts = x.groups.map(g => (g.st.length && all.some(w => w.ms.k === x.ms && w.part === capFirst(g.part) && w.st !== 'done') ? `${g.part} (${g.stages})` : partDone(g))); // a part the works table still has in progress: which of its stages are finished
     add(page('pr-ov', L('Overall progress', 'الإنجاز الإجمالي'), L(`The whole structure at ${fmtD(D.dd, true)}`, `الهيكل كاملًا حتى ${fmtD(D.dd, true)}`),
       `<div class="pr-ovtop"><div class="pr-big"><b dir="ltr">${esc(ov.txt.replace('%', ''))}<small>%</small></b><span>${esc(ov.planner ? L(`Actual progress, ${plannerSays()}`, `الإنجاز الفعلي ${plannerSays()}`) : L('Structural works done, each work counted by its share of the plan', 'المنجز من الأعمال الإنشائية بحسب حصة كل عمل من الخطة'))}</span>${verdict}</div><div class="pr-meters">${meters.join('')}</div></div>
-      <table class="pr-tb pr-strip"><thead><tr>${strip.map(([k]) => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody><tr>${strip.map(([, v]) => `<td>${esc(tie(v))}</td>`).join('')}</tr></tbody></table>
+      <table class="pr-tb pr-strip${repLook() >= 3 ? ' low' : ''}"><thead><tr>${strip.map(([k]) => `<th>${esc(k)}</th>`).join('')}</tr></thead><tbody><tr>${strip.map(([, v]) => `<td>${esc(tie(v))}</td>`).join('')}</tr></tbody></table>
       <h3 class="pr-h3">${esc(L('The seven milestones', 'المراحل السبع'))}</h3><div class="pr-tiles">${tiles}</div>
       <div class="pr-low">${since.length ? `<div class="pr-rem"><h3>${esc(from != null && from === D.prev.dd ? L(`Finished since ${sinceName}, ${fmtD(from, true)}`, `ما اكتمل منذ ${sinceName} في ${fmtD(from, true)}`) : L(`Finished since the last update, ${fmtD(D.prev.dd, true)}`, `ما اكتمل منذ التحديث السابق في ${fmtD(D.prev.dd, true)}`))}</h3><ul>${since.map(x => `<li><b>${esc(msShort(MSK[x.ms]))}:</b> ${esc(x.parts.join(sep))}</li>`).join('')}</ul></div>` : ''}
       ${Array.isArray(rem) && rem.length ? `<div class="pr-rem"><h3>${esc(L('Remarks', 'ملاحظات'))}</h3><ul>${rem.slice(0, 5).map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : ''}</div>`), L('Overall progress', 'الإنجاز الإجمالي'));

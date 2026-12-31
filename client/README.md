@@ -168,7 +168,8 @@ The client sees a new update only when one is released, after Nabhani's OK, whil
   24 Dec 2026) is the plain cover, the marks straight on the pictures and the ahb logo on the 3D's workers; `look: 3` (since
   31 Dec 2026, Report 3) the same for a report over a week or so: "How it was built" starts from where the last report ended
   and leaves out a moment that shows nothing new (two or three pictures); one or two lines too many in the look-ahead list
-  make its rows closer, not a second page; none: Report 1.
+  make its rows closer, not a second page; on "Progress over time" the % done stands under its point when a milestone's
+  mark is beside it, and the line of the finish first planned starts under the handover's words; none: Report 1.
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and
   `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its
