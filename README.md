@@ -4,6 +4,16 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 
 **Live link:** https://alnabhaniabuzied.github.io/furah-4d/ (published from this repository by GitHub Pages).
 
+## v23, 31 Dec 2026: the plan of 31 Dec and the latest design models
+
+- **The new plan shows by itself.** The 5D reads the plan dashboard each time it opens and every 15 minutes, so the update of 31 Dec (88.28% done against 87.18% planned, forecast finish 8 Feb 2027) needed no release. This version renews what is saved beside the 5D, and what the new dates had made stale.
+- **The saved copies are those of 31 and 24 Dec** (`dashboard.json` and `dashboard-prev.json`; they were 10 and 3 Dec). A phone or a network that cannot reach the dashboard shows them, and **Last week** compares with them.
+- **The latest design models**: the structure saved on 31 Dec, drainage 31 Dec, power and low current 30 Dec, HVAC and water supply 28 Dec (the 5D had those of 21 and 22 Dec). Little has moved. The structure keeps its 902 elements and its concrete. Two floor trap sleeves in the L02 hordi slab follow their traps, 2ND-23 by 43 mm and 2ND-25 by 20 mm; all 152 sleeves keep their tags. The services have 7,632 elements (were 7,619): HVAC and water supply rerouted under the roof slab, two drainage fittings added on the ground floor, a low current conduit removed.
+- **Only work is listed.** Entries of the plan outside its work breakdown that carry no cost are left out of the search and of the list of what sets the finish date. Progress, cost and totals are the same.
+- **Slab formwork.** The reminder "A second set is needed by ..." turns into "Two sets are in use" once the formwork of the next floor has started, and names the floor that waits for the first set: on this plan the roof, from 12 Jan, a day after the L01 formwork is out.
+- **On a phone** the box over the model covered L02 and the roof, where the work of the next 3 weeks now is. In Site now, Next week, Next 3 weeks and Last week it keeps only its title, date and colour key, and in every view the model and its numbers stay clear of it.
+- **The 4D timeline** opens on the first day of work, 7 Jun 2026.
+
 ## v22, 24 Dec 2026: work is cast at once
 
 - **A work item changes colour as a whole.** The 4D timeline, Cost (5D) and the views around them coloured a part-done work item element by element from the north side, so a floor's columns were cast a few at a time. Now all the columns from L01 to L02 take each stage together: formwork from 23 Dec, steel from 23 Dec to 28 Dec, cast on 28 and 29 Dec. It is the same on every floor.
@@ -54,7 +64,7 @@ A 5D view of the villa's structure that opens in any browser, on a computer or a
 - **The ramp columns** are the 10 basement columns along both sides of the ramp until Nabhani confirms them (a numbered plan was sent to him on 14 Dec).
 - **Cost** is each activity's cost in the dashboard, spread over the elements of its work items by volume. The planned cost line follows the dashboard's S-curve, and the earned line its actual S-curve, which are both weighted by cost; the dashboard has no issued dates per activity.
 - **Key dates** name every pour still to come on a level (the plan casts the beams, the solid slabs and the hordi slab of a level on different days).
-- **If the dashboard cannot be read**, the page shows the last good copy on that device or `dashboard.json`, the dashboard of 10 Dec saved with the 5D, and says so. **Last week** compares with the dashboard of the week before: this device's copy, `dashboard.json` or `dashboard-prev.json` (3 Dec) when one of them is a week older, else the dashboard's history on GitHub.
+- **If the dashboard cannot be read**, the page shows the last good copy on that device or `dashboard.json`, the copy saved with the 5D, and says so. **Last week** compares with the dashboard of the week before: this device's copy, `dashboard.json` or `dashboard-prev.json` when one of them is a week older, else the dashboard's history on GitHub.
 - `programme.json` and `programme-prev.json` (our floor-order programme, v12 to v15) stay here unchanged: the client page reads them. v15 is kept at https://alnabhaniabuzied.github.io/furah-4d/v15/.
 
 ## v15, 9 Dec 2026: revision 4 of the plan
@@ -248,9 +258,9 @@ date,sleeve,status,by,note
 - **The Summary tab** lists each model with the date its file was saved, and a table of elements per floor; tap a floor there to go to it.
 - **Copy link** and **Share** keep the floor, the models that are on and whether the sleeves are shown.
 
-In the 4D now: all five MEP models, drainage (MDR), water supply (MWS), HVAC (MHV), power and lighting (ELP) and low current (ELC), from the models saved on 21 Dec 2026.
+In the 4D now: all five MEP models, drainage (MDR), water supply (MWS), HVAC (MHV), power and lighting (ELP) and low current (ELC), from the models saved between 28 and 31 Dec 2026.
 
-The MEP comes from the Revit models through `mep.json`, made by a script run in Revit on the office PC. The script reads the MEP models already linked into the open structural model, and never opens, saves or syncs anything. It is run again when the MEP models change (they are updated every Monday). On 23 Dec 2026 the new MEP models were not linked yet, so the script opened a detached copy of each uploaded file, read it and closed it without saving; the originals were not touched. The structure in this view is the same export as the rest of the 4D (23 Dec 2026).
+The MEP comes from the Revit models through `mep.json`, made by a script run in Revit on the office PC. The script reads the MEP models already linked into the open structural model, and never opens, saves or syncs anything. It is run again when the MEP models change (they are updated every Monday). On 31 Dec 2026 all five were linked at the versions sent (checked by file size, SHA-256 and number of saves), so nothing had to be opened. Where a model is not linked yet, as on 23 Dec 2026, the script opens a detached copy of the file, reads it and closes it without saving. The structure in this view is the same export as the rest of the 4D (31 Dec 2026).
 
 ## Sharing a view and weekly reports
 
@@ -265,7 +275,7 @@ The MEP comes from the Revit models through `mep.json`, made by a script run in 
 
 ## What does not update by itself
 
-- **The 3D model.** It is an export of `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` (saved on 22 Dec 2026) taken on 23 Dec 2026; the one before was taken on 25 Nov 2026. When the structural model changes (elements added, removed or moved), the export is run again and `model.json` and `sleeves.json` are replaced. Progress colours do not need this.
+- **The 3D model.** It is an export of `25008-AHB-ZZZ-XXX-CD-STR-00.rvt` (saved on 31 Dec 2026) taken the same day; the one before was taken on 23 Dec 2026. When the structural model changes (elements added, removed or moved), the export is run again and `model.json` and `sleeves.json` are replaced. Progress colours do not need this.
 - **The MEP models** (`mep.json`, in the Coordination tab only). They are exported from Revit again when the models change. Once the MEP has a programme, it can be linked to dates like the structure.
 - **The link between elements and activities.** It goes by the model's BOQ SUBSECTION code (for example 3.4.1 is ground floor columns). If structural activities in the dashboard are renamed, split or added, the link may need an update. The page's "How the model is linked to the dashboard" section shows the full table.
 
@@ -276,8 +286,8 @@ The MEP comes from the Revit models through `mep.json`, made by a script run in 
 | `index.html`, `app.js` | The page |
 | `logos.js` | The AHB logos for exported sheets |
 | `model.json` | The 3D structure, exported from Revit |
-| `dashboard.json` | A saved copy of the dashboard data (data date 10 Dec 2026, only what the 5D reads), used when the dashboard cannot be reached, and for **Last week** once the dashboard moves on |
-| `dashboard-prev.json` | The dashboard data of the week before (3 Dec 2026), for **Last week** |
+| `dashboard.json` | A saved copy of the dashboard data (data date 31 Dec 2026, only what the 5D reads), used when the dashboard cannot be reached, and for **Last week** once the dashboard moves on |
+| `dashboard-prev.json` | The dashboard data of the week before (24 Dec 2026), for **Last week** |
 | `programme.json`, `programme-prev.json` | Our floor-order programme (v12 to v15), kept for the client page (`client/`), which reads them |
 | `site-updates.csv` | Site progress seen after the dashboard's data date |
 | `documents.csv` | Links to WIR, MIR, photos and documents, shown on the element cards |

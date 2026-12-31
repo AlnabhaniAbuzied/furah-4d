@@ -35,7 +35,7 @@ const LAST_GOOD_KEY = 'fur4d.dash.lastGood'; // the last dashboard data read suc
 const PREV_KEY = 'fur4d.dash.prev';          // the dashboard of the week before, for "Last week"
 const REFRESH_MINUTES = 15;
 const DAY = 86400000;
-const VERSION = 'v22'; // v22 (24 Dec 2026): work is cast at once: a work item changes colour as a whole, a floor's slab and beams are one pour on the 4D timeline, and the parapet at L02 comes after the roof slab, apart from the columns that carry the roof. v21 (24 Dec 2026): Site now shows the whole of a work item once its work has started: the plan gives one % for the item, not for each element. v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
+const VERSION = 'v23'; // v23 (31 Dec 2026): the design models saved from 28 to 31 Dec (structure, two sleeves moved at L02, the five MEP models); the saved copies of the plan are those of 31 and 24 Dec; the plan's record entries (no work, no cost) are not listed; the formwork reminder says when two sets are in use; on a phone the box no longer covers the upper floors. v22 (24 Dec 2026): work is cast at once: a work item changes colour as a whole, a floor's slab and beams are one pour on the 4D timeline, and the parapet at L02 comes after the roof slab, apart from the columns that carry the roof. v21 (24 Dec 2026): Site now shows the whole of a work item once its work has started: the plan gives one % for the item, not for each element. v20 (23 Dec 2026): the design models saved on 21 and 22 Dec (structure, sleeves with their tags kept, the five MEP models, the rebar links); the entrance steps and the ground floor slab extension, new in the model, have no activity yet; a sleeve new in a model saved after its pour was cast is to check on site. v19 (17 Dec 2026): Rebar tracking (was the Virtual warehouse: steel and concrete used, with the WIRs, next 3 weeks, later) and the Site warehouse with the WIRs, what to order and layers to switch as in Coordination. v18: the two warehouses
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -347,7 +347,7 @@ const pct = v => (v == null || isNaN(v)) ? '—' : (Math.round(v * 10) / 10) + '
 const fmtM3 = v => (v >= 100 ? Math.round(v) : (Math.round(v * 10) / 10)).toLocaleString('en-GB') + L(' m³', ' م³');
 const fmtFloat = v => { const n = +v; if (isNaN(n)) return String(v); const t = `${n < 0 ? '−' : ''}${Math.abs(n)}`; return AR() ? `\u2066${t}\u2069 يوم` : `${t} d`; }; // Arabic: keep the minus on the left of the number
 function localToday() { const d = new Date(); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }
-const cleanName = s => String(s || '').replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+const cleanName = s => String(s || '').replace(/(\d)[\u0622\u00c2]\u00a0/g, '$1 ').replace(/\s+/g, ' ').trim().replace(/\.$/, ''); // the plan's export writes a non-breaking space as an extra letter
 
 /* ---------- State ---------- */
 const S = {
@@ -673,10 +673,13 @@ function parseSleeveReg() { // after the sleeves are known: a line names them
   try { Object.assign(SLV, sleevesFromCsv(SLV.text)); }
   catch (e) { SLV.marks = []; SLV.problems = [L(`The file could not be read: ${e.message}.`, `تعذّرت قراءة الملف: ${e.message}.`)]; }
 }
+// Entries outside the work breakdown (FUR.M) that carry no cost are the planner's own records, not work: they are left out.
+// Progress, cost and totals do not count them.
+const isRecord = a => !/^FUR\.M\./.test(a.id) && !(+a.cost > 0);
 function prepData(D, live, source) {
   const acts = new Map();
   for (const a of D.activities || []) {
-    if (!a || !a.id) continue;
+    if (!a || !a.id || isRecord(a)) continue;
     const rs = parseActDate(a.start), rf = parseActDate(a.finish);
     let s = rs ?? rf, f = rf ?? rs;
     const reversed = rs != null && rf != null && rf < rs;
@@ -701,7 +704,8 @@ function prepData(D, live, source) {
     spi: overall.spi, finish: meta.forecastFinish, blFinish: meta.blFinish,
   };
   const all = [...acts.values()];
-  const start = parseIso(meta.blStartISO) ?? Math.min(...all.map(a => a.start).filter(x => x != null));
+  const first = Math.min(...all.map(a => a.start).filter(x => x != null)); // the timeline opens on the first day of work
+  const start = Math.max(parseIso(meta.blStartISO) ?? first, first);
   const end = Math.max(parseIso(meta.forecastFinishISO) ?? 0, ...all.map(a => a.finish).filter(x => x != null));
   const hash = meta.dataDate + ':' + (D.activities || []).map(a => [a.id, a.plan, a.act, a.start, a.finish].join('|')).join(';').length + ':' +
     (D.activities || []).reduce((s, a) => s + (+a.act || 0) * 7 + (+a.plan || 0) * 3 + (parseActDate(a.start) || 0) / 1e9, 0).toFixed(3);
@@ -1546,7 +1550,7 @@ function initThree() {
   selMesh.renderOrder = 10; scene.add(selMesh);
 
   three = { renderer, scene, camera, controls, mesh, g, colors, colAttr, idx, edges: null, eGeo: null, eIdx: null, edgeRange: null, edgeMat, edgeGhostMat, selMesh, selGeo, triOwner: new Int32Array(M.gidx.length / 3), solidMat, ghostMat, need: true };
-  controls.addEventListener('change', () => { three.need = true; });
+  controls.addEventListener('change', () => { three.need = true; }); controls.addEventListener('start', () => { three.home = false; });
   applyTheme();
   new MutationObserver(applyTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
@@ -1596,13 +1600,19 @@ function resize() {
   const tl = $('#tl');
   const bar = tl.classList.contains('on') ? tl.offsetHeight + 12 : 0;
   stage.style.setProperty('--tlh', bar + 'px');
-  // the camera's own view is the free area: above the timeline bar, and left of the week labels
-  const right = calloutCol(w) ? calloutCol(w) + 24 : 0;
-  const fw = w - right, fh = bar < h * 0.6 ? h - bar : h;
-  if (fw < w || fh < h) { camera.aspect = fw / Math.max(1, fh); camera.setViewOffset(fw, fh, AR() ? fw - w : 0, 0, w, h); }
+  // the camera's own view is the free area: above the timeline bar, left of the week labels and, on a phone, below the box (v23)
+  const right = calloutCol(w) ? calloutCol(w) + 24 : 0, top = three.top = stampPad(h), was = camera.aspect;
+  const fw = w - right, fh = (bar < h * 0.6 ? h - bar : h) - top;
+  if (fw < w || fh < h) { camera.aspect = fw / Math.max(1, fh); camera.setViewOffset(fw, fh, AR() ? fw - w : 0, -top, w, h); }
   else { camera.clearViewOffset(); camera.aspect = w / Math.max(1, h); }
   camera.updateProjectionMatrix(); three.need = true;
+  if (three.home && narrow() && Math.abs(camera.aspect - was) > 0.02) fitView('3d', false); // not moved by hand yet: fit it again
   if (whYard) for (const a of whYard.anchors) a.w = 0; // warehouse labels: measure again (the phone layout is narrower)
+}
+// v23: on a phone the box at the top covered the upper floors, where the coming work is: how much of the height the model leaves for it.
+function stampPad(h) {
+  if (!narrow() || S.mode === 'time' || storeOn()) return 0;
+  const st = $('#stamp'); return st.offsetHeight ? Math.round(Math.min(h * 0.3, st.offsetTop + st.offsetHeight + 8)) : 0;
 }
 function applyTheme() {
   if (!three) return;
@@ -1626,11 +1636,11 @@ function fitView(kind, animate = true) {
   const dir = (kind === 'top' ? new THREE.Vector3(0.001, 1, 0.0001) : new THREE.Vector3(0.95, 0.62, 1.05)).normalize();
   const narrow = three.camera.aspect < 1.1 ? 1.1 / three.camera.aspect : 1; // portrait screens need more room left and right
   const dist = size * (kind === 'top' ? 1.55 : 1.65) * narrow;
-  moveCamera(target.clone().add(dir.multiplyScalar(dist)), target, animate);
+  moveCamera(target.clone().add(dir.multiplyScalar(dist)), target, animate); three.home = kind === '3d';
 }
 let camAnim = null;
 function moveCamera(pos, target, animate = true) {
-  const { camera, controls } = three;
+  const { camera, controls } = three; three.home = false; cancelAnimationFrame(camAnim);
   if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) { camera.position.copy(pos); controls.target.copy(target); controls.update(); three.need = true; return; }
   const p0 = camera.position.clone(), t0 = controls.target.clone(), start = performance.now(), dur = 650;
   cancelAnimationFrame(camAnim);
@@ -2052,7 +2062,10 @@ function coordFly() { // frame the chosen floor, seen from above at an angle, li
   const off = up.clone().multiplyScalar(shift * 2 * dist * t);
   moveCamera(c.clone().add(dir.multiplyScalar(dist)).add(off), c.clone().add(off));
 }
-function mepDates() { return MEP ? listJoin(uniq(MEP.discs.map(d => fmtD(parseIso(d.fileDate), true)))) : ''; }
+function mepDates() { // the days the models were saved, in order: "28, 30 and 31 Dec 2026" when they share a month
+  const ts = MEP ? uniq(MEP.discs.map(d => parseIso(d.fileDate)).filter(t => t != null)).sort((x, y) => x - y) : [], ym = t => new Date(t).toISOString().slice(0, 7);
+  return listJoin(ts.map((t, i) => ts.every(x => ym(x) === ym(ts[0])) && i < ts.length - 1 ? new Date(t).toLocaleDateString(LOC(), { day: 'numeric', timeZone: 'UTC' }) : fmtD(t, true)));
+}
 function coordStampKey() {
   if (!MEP) return '';
   const sw = cs => `<i style="background:${cs.length > 1 ? `linear-gradient(90deg,${cs.map((c, i) => `${rgbCss(c)} ${Math.round(i * 100 / cs.length)}% ${Math.round((i + 1) * 100 / cs.length)}%`).join(',')})` : rgbCss(cs[0] || [128, 128, 128])}"></i>`;
@@ -2217,9 +2230,10 @@ function placeCallouts() {
   const pins = [...box.querySelectorAll('.pin')], calls = [...box.querySelectorAll('.call')];
   const pts = list.map(o => { v.copy(pinAnchor(o)).project(three.camera); const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; return { x, y, ax: x, ay: y, front: v.z < 1 }; });
   const GAP = 29, DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+  const sb = $('#stamp'), y0 = narrow() ? Math.max(14, sb.offsetTop + sb.offsetHeight + 14) : 14; // v23: on a phone no number sits under the box
   for (let i = 0; i < pts.length; i++) { // keep pins apart: the nearest free place around the anchor
     if (!pts[i].front) continue;
-    const free = (x, y) => x > 14 && x < W - 14 && y > 14 && y < H - 14 && pts.slice(0, i).every(q => !q.front || Math.hypot(x - q.x, y - q.y) >= GAP);
+    const free = (x, y) => x > 14 && x < W - 14 && y > y0 && y < H - 14 && pts.slice(0, i).every(q => !q.front || Math.hypot(x - q.x, y - q.y) >= GAP);
     if (free(pts[i].x, pts[i].y)) continue;
     let r = 1, done = false;
     while (!done && r <= 8) { for (const [dx, dy] of DIRS) { const x = pts[i].ax + dx * GAP * r, y = pts[i].ay + dy * GAP * r; if (free(x, y)) { pts[i].x = x; pts[i].y = y; done = true; break; } } r++; }
@@ -2518,7 +2532,8 @@ function formworkStays() {
   }
   return out.sort((a, b) => a.out - b.out || PKG[a.w.pkg].i - PKG[b.w.pkg].i);
 }
-// Two floors in slab formwork at once: the next floor's formwork starts before the one below is out, so a second set is needed.
+// Two floors in slab formwork at once: the next floor's formwork starts before the one below is out, so a second set is
+// needed; once it has started (v23) both sets are in use, and the floor after it is named with the set it waits for.
 const slabLv = p => p === 'RF' ? L('roof', 'السطح') : FLOORLV[p][1]; // v16: a floor's slab is the top of its columns
 function formworkSets() {
   const fl = [];
@@ -2526,10 +2541,25 @@ function formworkSets() {
     const acts = [`${p}/SLAB`, `${p}/HRD`].flatMap(k => WORK[k] ? linked(WORK[k]) : []);
     const f = acts.filter(a => a.stage === 'form' && a.start != null), s = acts.filter(a => a.stage === 'strip' && a.finish != null);
     if (!f.length || !s.length || s.every(a => a.act >= 99.5)) continue;
-    fl.push({ p, from: Math.min(...f.map(a => a.start)), to: Math.max(...s.map(a => a.finish)) });
+    const from = Math.min(...f.map(a => a.start));
+    fl.push({ p, from, to: Math.max(...s.map(a => a.finish)), on: from <= DATA.asOf || f.some(a => a.act > 0), up: f.every(a => a.act >= 99.5) });
   }
-  for (let i = 1; i < fl.length; i++) if (fl[i].from <= fl[i - 1].to && fl[i - 1].to >= localToday()) return { a: fl[i - 1].p, b: fl[i].p, from: fl[i].from, to: fl[i - 1].to };
+  for (let i = 1; i < fl.length; i++) {
+    if (fl[i].from > fl[i - 1].to || fl[i - 1].to < localToday()) continue;
+    const nx = fl[i + 1] && !fl[i + 1].on && fl[i + 1].from <= fl[i].to ? { p: fl[i + 1].p, from: fl[i + 1].from, free: fl[i + 1].from > fl[i - 1].to } : null;
+    return { a: fl[i - 1].p, b: fl[i].p, from: fl[i].from, to: fl[i - 1].to, on: fl[i].on, up: fl[i].up, next: nx };
+  }
   return null;
+}
+function formworkSetsText(x) {
+  if (!x.on) return L(`A second set of slab formwork and props is needed by ${fmtD(x.from)}: the ${slabLv(x.b)} slab formwork starts then, and the ${slabLv(x.a)} slab formwork stays in to ${fmtD(x.to)}.`,
+    `يلزم طقم ثانٍ من شدات البلاطات والدعامات قبل ${fmtD(x.from)}: تبدأ شدات بلاطة ${slabLv(x.b)} حينها، وتبقى شدات بلاطة ${slabLv(x.a)} حتى ${fmtD(x.to)}.`);
+  const two = L(`Two sets of slab formwork are in use: the ${slabLv(x.b)} set ${x.up ? 'is up' : 'has started'}, and the ${slabLv(x.a)} set stays in to ${fmtD(x.to)}.`,
+    `يُستخدم طقمان من شدات البلاطات الآن: شدات بلاطة ${slabLv(x.b)} ${x.up ? 'مكتملة' : 'بدأت'}، وتبقى شدات بلاطة ${slabLv(x.a)} حتى ${fmtD(x.to)}.`);
+  const nx = !x.next ? '' : x.next.free
+    ? L(` The ${slabLv(x.next.p)} slab formwork starts on ${fmtD(x.next.from)}, once the ${slabLv(x.a)} set is out.`, ` وتبدأ شدات بلاطة ${slabLv(x.next.p)} في ${fmtD(x.next.from)}، بعد فك طقم ${slabLv(x.a)}.`)
+    : L(` The ${slabLv(x.next.p)} slab formwork starts on ${fmtD(x.next.from)}, before the ${slabLv(x.a)} set is out: a third set is needed by then.`, ` وتبدأ شدات بلاطة ${slabLv(x.next.p)} في ${fmtD(x.next.from)} قبل فك طقم ${slabLv(x.a)}: يلزم طقم ثالث حينها.`);
+  return two + nx;
 }
 /* Key dates: the slab pours still to come, the last slab formwork out and the finish, each against last week's programme. */
 function keyDates() {
@@ -2623,17 +2653,16 @@ function reminderList() {
   if (SLV.list.length) {
     const soon = soonPins();
     if (soon.length) { const n = sum(soon, o => o.idx.length); R.push({ sev: 'note', id: 'rm:svsoon', view: 'sleeves', soon: true, title: AR() ? `جلب للتركيب قبل الصبات القادمة: ${n}` : `${plural(n, 'sleeve')} to fix before the coming ${soon.length === 1 ? 'pour' : 'pours'}`,
-      text: soon.slice(0, 3).map(o => L(`${itemLabel(o.w)}: ${plural(o.idx.length, 'sleeve')} before ${fmtD(o.due)}`, `${itemLabel(o.w)}: ${cnt(o.idx.length, 'sleeve')} قبل ${fmtD(o.due)}`)).join(L('; ', '؛ ')) + (soon.length > 3 ? L(`; and ${soon.length - 3} more pours`, `؛ و${soon.length - 3} صبات أخرى`) : '') + '.' }); }
+      text: soon.slice(0, 3).map(o => L(`${itemLabel(o.w)}: ${plural(o.idx.length, 'sleeve')} before ${fmtD(o.due)}`, `${itemLabel(o.w)}: ${cnt(o.idx.length, 'sleeve')} قبل ${fmtD(o.due)}`)).join(L('; ', '؛ ')) + (soon.length > 3 ? L(`; and ${plural(soon.length - 3, 'more pour')}`, `؛ و${cnt(soon.length - 3, 'pour')} أخرى`) : '') + '.' }); }
   }
   const fw = formworkStays(), sets = formworkSets();
   if (fw.length || sets) { // v14: slab formwork the plan keeps in after the pour, and the second set that calls for
     const line = x => x.st === 'in' ? L(`${itemLabel(x.w)}: out from ${fmtD(x.out)}`, `${itemLabel(x.w)}: تُفك من ${fmtD(x.out)}`)
       : L(`${itemLabel(x.w)}: cast ${fmtD(pourDay(x.c))}, out from ${fmtD(x.out)}`, `${itemLabel(x.w)}: الصب ${fmtD(pourDay(x.c))}، والفك من ${fmtD(x.out)}`);
     const head = fw.slice(0, 2).map(line).join(L('; ', '؛ ')) + (fw.length > 2 ? L(`; and ${fw.length - 2} more`, `؛ و${fw.length - 2} أخرى`) : '');
-    const second = sets ? L(`A second set of slab formwork and props is needed by ${fmtD(sets.from)}: the ${slabLv(sets.b)} slab formwork starts then, and the ${slabLv(sets.a)} slab formwork stays in to ${fmtD(sets.to)}.`,
-      `يلزم طقم ثانٍ من شدات البلاطات والدعامات قبل ${fmtD(sets.from)}: تبدأ شدات بلاطة ${slabLv(sets.b)} حينها، وتبقى شدات بلاطة ${slabLv(sets.a)} حتى ${fmtD(sets.to)}.`) : '';
+    const second = sets ? formworkSetsText(sets) : '';
     const cols = { in: ['--form', L('Formwork in place now', 'الشدات في مكانها الآن')], soon: ['--next', L('Cast in the next 3 weeks: its formwork stays in', 'يُصب خلال 3 أسابيع: تبقى شداته')] };
-    R.push({ sev: 'note', id: 'rm:formwork', ey: L('Coming up', 'قادم'), title: fw.length ? L('Slab formwork stays in after the pour', 'شدات البلاطات تبقى بعد الصب') : L('A second set of slab formwork is needed', 'يلزم طقم ثانٍ من شدات البلاطات'),
+    R.push({ sev: 'note', id: 'rm:formwork', ey: L('Coming up', 'قادم'), title: fw.length ? L('Slab formwork stays in after the pour', 'شدات البلاطات تبقى بعد الصب') : sets.on ? L('Two sets of slab formwork are in use', 'يُستخدم طقمان من شدات البلاطات') : L('A second set of slab formwork is needed', 'يلزم طقم ثانٍ من شدات البلاطات'),
       text: [head && head + '.', second].filter(Boolean).join(' '), keys: fw.map(x => x.w.key), map: new Map(fw.map(x => [x.w.key, cols[x.st][0]])), legend: ['in', 'soon'].filter(s => fw.some(x => x.st === s)).map(s => cols[s]),
       fix: fw.length > 2 ? fw.map(x => ({ k: itemLabel(x.w), t: (x.st === 'in' ? L('formwork in place, out ', 'الشدات في مكانها، الفك ') : L(`cast ${fmtD(pourDay(x.c))}, formwork out `, `الصب ${fmtD(pourDay(x.c))}، فك الشدات `)) + fmtRange(x.s.start, x.s.finish) })) : null,
       fixLabel: L(`All ${fw.length} dates`, `كل التواريخ (${fw.length})`) });
@@ -2702,7 +2731,7 @@ function stampKey() {
   }).join('');
 }
 function renderStamp() {
-  let t;
+  let t, plain = false; const how = () => { plain = true; return DATA.siteUsed.length ? '<small>' : '<small class="how">'; }; // phones: the dated views keep the title, date and colour key
   const D = (x, y) => `<span class="mono">${esc(fmtD(x, y))}</span>`;
   const head = (ey, b) => `<span class="ey">${ey}</span><b>${b}</b>`;
   if (S.hl) t = head(esc(S.hl.ey || L('Programme check', 'تدقيق البرنامج الزمني')), esc(S.hl.label));
@@ -2718,27 +2747,29 @@ function renderStamp() {
     const n = SLV.status.filter(x => x.s === 'pending').length, pins = S.pins || [], nx = pins.find(o => o.group === 'svpend' && o.due != null), nm = SLV.status.filter(x => x.s === 'missed').length;
     t = `${head(L('MEP sleeves', 'جلب الأعمال الكهروميكانيكية'), L(`${plural(n, 'sleeve')} to provide`, `${cnt(n, 'sleeve')} للتركيب`))}<small>${L(`${SLV.list.length} round sleeves from the structural model, drawn larger than real size${nx ? `. Next pour: ${esc(fmtD(nx.due))}` : ''}${nm ? `. ${nm} to check on site` : ''}`, `${SLV.list.length} جلبة دائرية من النموذج الإنشائي، مرسومة أكبر من حجمها الحقيقي${nx ? `. الصبة التالية: ${esc(fmtD(nx.due))}` : ''}${nm ? `. للتحقق في الموقع: ${nm}` : ''}`)}</small>`;
   }
-  else if (changeOn()) t = `${head(L('Last week', 'الأسبوع الماضي'), `${L('Done since', 'المنجز منذ')} ${D(PREV.dataDate, true)}`)}<small>${L(`Programme ${esc(fmtD(PREV.dataDate))} to ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, plus site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `البرنامج الزمني من ${esc(fmtD(PREV.dataDate))} إلى ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
+  else if (changeOn()) t = `${head(L('Last week', 'الأسبوع الماضي'), `${L('Done since', 'المنجز منذ')} ${D(PREV.dataDate, true)}`)}${how()}${L(`Programme ${esc(fmtD(PREV.dataDate))} to ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, plus site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `البرنامج الزمني من ${esc(fmtD(PREV.dataDate))} إلى ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، مع تحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   else if (delayOn()) t = `${head(L('Plan vs actual', 'المخطط والفعلي'), `${L('Top delays at', 'أكبر التأخيرات في')} ${D(DATA.dataDate, true)}`)}<small>${L('Days late against the plan, from the programme', 'أيام التأخير مقارنة بالخطة، من البرنامج الزمني')}</small>`;
   else if (S.mode === 'cost') { const C = costFig(); t = `${head(L('Cost (5D)', 'التكلفة (5D)'), `${L('Earned', 'المكتسب')} ${esc(fmtSAR(C.earned))} ${L('of', 'من')} ${esc(fmtSAR(C.budget))}`)}<small>${L(`Programme cost at ${esc(fmtD(DATA.asOf))}; plan to date ${esc(fmtSAR(C.planned))}. The model carries the structure, ${esc(fmtSAR(C.model.budget))}: tap a work item or an element for its cost`, `تكلفة البرنامج في ${esc(fmtD(DATA.asOf))}؛ المخطط حتى الآن ${esc(fmtSAR(C.planned))}. يحمل النموذج الهيكل، ${esc(fmtSAR(C.model.budget))}: اضغط على بند أو عنصر لرؤية تكلفته`)}</small>`; }
   else if (S.mode === 'pva') t = `${head(L('Plan vs actual', 'المخطط والفعلي'), D(DATA.dataDate, true))}<small>${L("The plan's baseline % against the actual % in the plan dashboard", 'نسبة الخطة الأساسية مقابل النسبة الفعلية في لوحة متابعة الخطة')}</small>`;
   else if (weekOn() && S.win === 'three') {
     const W = windows().three;
-    t = `${head(esc(W.title), `<span class="mono">${esc(fmtRange(W.from, W.to, true))}</span>`)}<small>${L(`Coloured by the week the concrete is cast, or the week work starts. Programme ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `اللون حسب أسبوع الصب، أو أسبوع بدء العمل. البرنامج الزمني ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
+    t = `${head(esc(W.title), `<span class="mono">${esc(fmtRange(W.from, W.to, true))}</span>`)}${how()}${L(`Coloured by the week the concrete is cast, or the week work starts. Programme ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `, site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `اللون حسب أسبوع الصب، أو أسبوع بدء العمل. البرنامج الزمني ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? `، وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   }
   else if (weekOn()) {
     const w = curWin();
-    t = `${head(esc(w.label), `<span class="mono">${esc(fmtRange(w.from, w.to, true))}</span>`)}<small>${L(`Structural work, from the programme of ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` and site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `الأعمال الإنشائية، من البرنامج الزمني بتاريخ ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
+    t = `${head(esc(w.label), `<span class="mono">${esc(fmtRange(w.from, w.to, true))}</span>`)}${how()}${L(`Structural work, from the programme of ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` and site updates to ${esc(fmtD(DATA.asOf))}` : ''}`, `الأعمال الإنشائية، من البرنامج الزمني بتاريخ ${esc(fmtD(DATA.dataDate))}${DATA.siteUsed.length ? ` وتحديثات الموقع حتى ${esc(fmtD(DATA.asOf))}` : ''}`)}</small>`;
   }
   else {
-    t = `${head(L('Site status', 'حالة الموقع'), D(DATA.asOf, true))}<small>${DATA.siteUsed.length ? L(`Programme ${esc(fmtD(DATA.dataDate))} plus site updates`, `البرنامج الزمني ${esc(fmtD(DATA.dataDate))} مع تحديثات الموقع`) : L('From the programme', 'من البرنامج الزمني')}</small>`;
+    t = `${head(L('Site status', 'حالة الموقع'), D(DATA.asOf, true))}${how()}${DATA.siteUsed.length ? L(`Programme ${esc(fmtD(DATA.dataDate))} plus site updates`, `البرنامج الزمني ${esc(fmtD(DATA.dataDate))} مع تحديثات الموقع`) : L('From the programme', 'من البرنامج الزمني')}</small>`;
   }
   if (S.focus) t += `<small>${L('Showing:', 'المعروض:')} ${esc(S.focusLabel)}</small>`;
   else if (coordOn() && coordFloorText()) t += `<small>${esc(coordFloorText())}</small>`;
   else if (floorText() && !S.hl && !storeOn()) t += `<small>${esc(floorText())}</small>`;
   const k = stampKey();
+  $('#stage').classList.toggle('plain', plain);
   $('#stamp').innerHTML = t + (k ? `<span class="k${S.legendFilter || coordOn() || virtOn() || storeOn() ? ' on' : ''}" role="group" aria-label="${L('Colour key', 'مفتاح الألوان')}">${k}</span>` : '');
   const ke = $('#stamp .k'); if (ke) { const more = () => ke.classList.toggle('more', ke.scrollWidth - Math.abs(ke.scrollLeft) - ke.clientWidth > 4); more(); ke.onscroll = more; } // phones: the key scrolls sideways
+  if (three && narrow() && Math.abs(stampPad($('#stage').clientHeight) - (three.top || 0)) > 2) resize();
 }
 function toggleLegend(k) {
   if (k.startsWith('mc:')) { const c = +k.slice(3); S.mepCol = S.mepCol === c ? null : c; S.mepSys = null; paint(); renderCoordSec(); saveHash(); return; }
