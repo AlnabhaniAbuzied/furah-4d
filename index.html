@@ -661,6 +661,9 @@ pre.csv{text-align:left}
   .stage.timeline .tlhead{display:none}
   .stage.timeline .stamp:has(.tlhead){top:8px;max-width:calc(100% - 100px)}
   .stage.timeline .tlhead + .k{margin-top:-3px}
+  /* v23: in the dated views the box sits beside the two buttons and keeps its title, date and colour key */
+  .stage.plain .stamp{top:8px;max-width:calc(100% - 100px)}
+  .stage.plain .stamp .how{display:none}
 }
 @media (max-width:374px){.brand .app{display:none}}
 @media (max-width:350px){ /* small phones (320 px): the views and the two model tools stay on one line */
