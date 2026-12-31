@@ -2127,10 +2127,10 @@ function curveSvg(me) { // the whole structure, day by day: as built to the prog
   if (PL?.plan) out.push(line(PL.plan.slice(0, 2), 'pl0') + line(PL.plan.slice(1), 'pl') + dot(PL.plan.slice(1), 'hq'));
   out.push(`<path d="${path(pts.filter(d => d >= D.dd))}" class="fc"/>${PL ? line(PL.act.slice(0, 2), 'ab0') + line(PL.act.slice(1), 'ab') + dot(PL.act.slice(1, -1), 'hp') : `<path d="${path(pts.filter(d => d <= D.dd))}" class="ab"/>`}`);
   const vd = val(D.dd), ve = val(D.finish + DAY), xl = leftOf(xd - 10, 92, Y(vd) - 26, Y(vd) - 8), low = later && xl < xd - 10; // a mark between the point and its figure: the figure goes under the point, not beside a milestone's number
-  out.push(`<circle cx="${xd}" cy="${Y(vd)}" r="5" class="pt"/><text x="${low ? xd + 12 : xl}" y="${Y(vd) + (low ? 24 : -12)}" class="vl"${low ? '' : ' text-anchor="end"'}>${tx(L(`${wholeTxt(vd)} done`, `المنجز ${wholeTxt(vd)}`))}</text>`);
+  out.push(`<circle cx="${xd}" cy="${Y(vd)}" r="5" class="pt"/><text x="${low ? xd + 12 : xl}" y="${Y(vd) + (low ? (fcast ? 29 : 24) : -12)}" class="vl"${low ? '' : ' text-anchor="end"'}>${tx(L(`${wholeTxt(vd)} done`, `المنجز ${wholeTxt(vd)}`))}</text>`);
   const xh = fcast ? X(D.hand + DAY) : xe; // the forecast's words stand under the end of the line, the handover's beside its own day
   out.push(`<circle cx="${xe}" cy="${Y(ve)}" r="5" class="pe"/><text x="${xh + 12}" y="${Y(ve) + 5}" class="vl">${tx(L('Handover', 'التسليم'))}</text><text x="${xh + 12}" y="${Y(ve) + 23}" class="lbl">${tx(fmtD(D.hand, true))}</text>`);
-  if (fcast) out.push(`<text x="${xe + 5}" y="${Y(ve) + 32}" class="lbl" text-anchor="end">${tx(FCFIN())}</text><text x="${xe + 5}" y="${Y(ve) + 49}" class="lbl" text-anchor="end">${tx(fmtD(D.finish, true))}</text>`);
+  if (fcast) out.push(`<text x="${xe + 5}" y="${Y(ve) + 29}" class="lbl" text-anchor="end">${tx(FCFIN())}</text><text x="${xe + 5}" y="${Y(ve) + 46}" class="lbl" text-anchor="end">${tx(fmtD(D.finish, true))}</text>`);
   for (const { x, cx, cy, y } of marks) {
     const done = x.f < D.dd, cls = `mk${done ? ' done' : ''}${x === me ? ' me' : ''}`;
     out.push(`<line x1="${cx}" x2="${cx}" y1="${cy}" y2="${y + 11}" class="ld"/><g class="${cls}"><circle cx="${cx}" cy="${y}" r="11"/>${x.n ? `<text x="${cx}" y="${y + 4.5}">${x.n}</text>` : `<path d="M${cx - 4} ${y - 6}h1.4v12H${cx - 4}zM${cx - 2} ${y - 5.5}h7l-1.8 2.6L${cx + 5} ${y - 0.4}H${cx - 2}z"/>`}</g>`);
@@ -2231,13 +2231,14 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
   if (story.length > 1 && shots?.story?.length === story.length) {
     const words = s => { // "Finished: Basement excavation, backfilling; Ground floor columns and 2 more"; under the last, large picture of a short report also what is under way
       if (s.start) return esc(L(`Where ${sinceName} ended`, `حيث انتهى ${sinceName}`));
-      const w = [s.done.length ? some(s.done, L('Finished: ', 'اكتمل: ')) : '', s.on.length ? some(s.on, L('Under way: ', 'قيد التنفيذ: ')) : ''].filter(Boolean);
+      const room = story.length === 3 && s.t === D.dd ? 105 : L(70, 78); // two lines under the picture, longer ones under the large last picture of three
+      const w = [s.done.length ? some(s.done, L('Finished: ', 'اكتمل: '), room) : '', s.on.length ? some(s.on, L('Under way: ', 'قيد التنفيذ: '), room) : ''].filter(Boolean);
       return w.join('<br>');
     };
-    const some = (list, head) => {
+    const some = (list, head, room) => {
       const by = new Map(); for (const g of list) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(g.part); }
-      // two lines under the picture: each milestone's first part, then more while they fit, then "and N more"
-      const ms = [...by], pick = ms.map(() => []); let room = L(70, 78);
+      // each milestone's first part, then more while they fit, then "and N more"
+      const ms = [...by], pick = ms.map(() => []);
       ms.forEach(([k, parts], i) => { const n = msShort(MSK[k]).length + 2 + parts[0].length; if (!i || n <= room) { pick[i].push(parts[0]); room -= n; } });
       ms.forEach(([, parts], i) => { for (const p of parts.slice(1)) if (pick[i].length && sep.length + p.length <= room) { pick[i].push(p); room -= sep.length + p.length; } });
       const more = list.length - pick.reduce((n, x) => n + x.length, 0);
