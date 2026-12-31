@@ -165,7 +165,10 @@ The client sees a new update only when one is released, after Nabhani's OK, whil
   2026): a pour is cast at once, as on the page (above); `startedWhole` (for a day before that): the whole of a started
   work item shows; neither: a started item fills in across the floor (Report 1). `model`: the report's own model file,
   when the page has taken a newer model since. How its pages are laid out is kept too: `look: 2` (`release.py` sets it, since
-  24 Dec 2026) is the plain cover, the marks straight on the pictures and the ahb logo on the 3D's workers; none: Report 1.
+  24 Dec 2026) is the plain cover, the marks straight on the pictures and the ahb logo on the 3D's workers; `look: 3` (since
+  31 Dec 2026, Report 3) the same for a report over a week or so: "How it was built" starts from where the last report ended
+  and leaves out a moment that shows nothing new (two or three pictures); one or two lines too many in the look-ahead list
+  make its rows closer, not a second page; none: Report 1.
   At the top of the file, an optional `link` gives the page's public address for the report's QR code, and
   `project` names the private file of the project's parties.
 - `data/release-NNN.json`: the data date, the original finish and, per activity, id, name, dates, % done and its

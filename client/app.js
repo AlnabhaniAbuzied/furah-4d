@@ -1937,8 +1937,10 @@ const reportName = () => (REL ? L(`Report ${REL.no}`, `التقرير ${REL.no}`
 // How a report is laid out, kept in its release (look) so that an issued report stays as it was: 2 since 24 Dec 2026, from
 // Nabhani's comments on Report 2: a plain cover, the logo straight on a picture, dark or light to suit it (inkPages), the
 // caption and the page number of a photo in white on one black shade that rises from the bottom (.pr-shade), and the ahb
-// logo on the workers of the 3D. Report 1 has no look: it keeps the first one.
-const repLook = () => (REL && !(+REL.look >= 2) ? 1 : 2);
+// logo on the workers of the 3D. Report 1 has no look: it keeps the first one. 3 since 31 Dec 2026, for Report 3, the first
+// over a single week: the same pages, but "How it was built" starts from where the last report ended, shows no moment twice and
+// names first what moved (projStory), and a list of the coming weeks that is one or two lines too long stays on its page.
+const repLook = () => (REL ? clamp(+REL.look || 1, 1, 3) : 3);
 const liveLink = () => REL_LINK || location.origin + location.pathname.replace(/index\.html$/, '');
 let ready3d = null; const READY3D = new Promise(r => { ready3d = r; }); // true once the 3D can draw stills, false when it could not start
 // a browser that can print on a sheet of the report's own size (@page size); without it the report is read on screen
@@ -1992,14 +1994,33 @@ function projStory(n = 6, from = null) { // the structure at n moments from `fro
   const ts = [...new Set([...Array.from({ length: n - 1 }, (_, i) => find(base + (all - base) * (i + 1) / n)), D.dd])].sort((a, b) => a - b);
   const els = M.els.filter(e => !e.hide && e.ms && MSK[e.ms]?.model).map(e => e.n);
   const lastDay = g => Math.max(...g.acts.map(a => a.f)), groups = groupLines(acts), whole = (g, t) => g.acts.every(a => (at0 && t === from ? at0(a) : valueAt(a, t)) >= 99.95);
-  let t0 = t00, was = statesBy(t0); if (at0) { const f = freshAt(D.dd) || []; was = was.map((s, k) => (f[k] ? (s === 'built' ? 'prog' : s) : s && 'built')); }
-  return ts.map(t => {
+  let first = statesBy(t00); if (at0) { const f = freshAt(D.dd) || []; first = first.map((s, k) => (f[k] ? (s === 'built' ? 'prog' : s) : s && 'built')); }
+  const later = repLook() >= 3;
+  const steps = days => { let t0 = t00, was = first; return days.map(t => {
     const st = statesBy(t), mark = new Uint8Array(M.els.length);
     for (const k of els) if ((st[k] === 'built' || st[k] === 'prog') && was[k] !== 'built') mark[k] = 1;
     const done = groups.filter(g => whole(g, t) && !whole(g, t0)).sort((x, y) => lastDay(x) - lastDay(y)); // each part once: in the step where its last work finished
-    const on = done.length ? [] : groups.filter(g => !whole(g, t) && g.acts.some(a => valueAt(a, t) > 0.5));
+    let on = done.length && !(later && n <= 3 && t === D.dd) ? [] : groups.filter(g => !whole(g, t) && g.acts.some(a => valueAt(a, t) > 0.5));
+    if (later) { // what moved in this step first; a part that only waits (for its formwork to come off, say) is named when nothing moved
+      const was0 = a => (at0 && t0 === from ? at0(a) : valueAt(a, t0)), gain = new Map(on.map(g => [g, sum(g.acts, a => a.cost * (valueAt(a, t) - was0(a)))]));
+      const moved = on.filter(g => gain.get(g) > 0); on = (moved.length ? moved : on).sort((x, y) => gain.get(y) - gain.get(x));
+    }
     const s = { t, st, mark, done, on }; t0 = t; was = st; return s;
-  });
+  }); };
+  if (from == null || !later) return steps(ts);
+  const news = l => l.every(s => s.mark.some(Boolean)); // each picture has something new to show
+  const start = { t: from, st: first.map(s => (s === 'prog' ? 'later' : s)), mark: new Uint8Array(M.els.length), done: [], on: [], start: true }; // where the report before ended
+  if (D.dd - from <= 10 * DAY) { // a report over a week or so: that, the day in between that best parts what is new, and the progress date; when no day does, the first and the last
+    let l = steps([D.dd]), top = 0; if (!news(l)) return [];
+    for (let t = from + DAY; t < D.dd; t += DAY) { // of the parts new in one step only, the fewer of the two; then as few as can be new in both; then the later day
+      const two = steps([t, D.dd]), n = [0, 0, 0, 0]; for (const k of els) n[two[0].mark[k] + 2 * two[1].mark[k]]++;
+      const v = Math.min(n[1], n[2]) - n[3] / 1e6; if (v > 0 && v >= top) { top = v; l = two; }
+    }
+    return [start, ...l];
+  }
+  let out = steps(ts); // longer: a moment that shows nothing new is left out (the progress date stays, so the one before it goes)
+  for (let i; ts.length > 1 && (i = out.findIndex(s => !s.mark.some(Boolean))) >= 0;) { ts.splice(i === ts.length - 1 ? i - 1 : i, 1); out = steps(ts); }
+  return out.length < 3 ? [start, ...out] : out;
 }
 function reportShots(story, cover) { // the report's 3D pictures, all from the reports' one view: the structure at the progress date (new since the last update in yellow), the next weeks as planned (their work in yellow), the moments of the story, the cover when there is no photo
   if (!three || !three.ready || !D || !M) return null;
@@ -2007,13 +2028,13 @@ function reportShots(story, cover) { // the report's 3D pictures, all from the r
   const take = ([W, H], list) => offscreen(W, H, (grab, mode) => { for (const [t, shot, put] of list) { S.t = t; S.focus = null; S.shot = shot; mode(false); if (repLook() >= 2) site.pose(v.pos); put(grab(v.pos, v.target, 0.9)); } }, { ratio, day: true });
   const now = statesBy(D.dd), t0 = lookFrom(), t1 = t0 + REP_AHEAD * DAY, at0 = statesBy(t0), then = statesBy(t1), soon = new Uint8Array(M.els.length);
   for (const e of M.els) if (!e.hide && e.ms && (then[e.n] === 'built' || then[e.n] === 'prog') && at0[e.n] !== 'built') soon[e.n] = 1; // the work planned in the report's three weeks
-  const moment = s => [s.t, { states: s.st, mark: s.mark }, src => out.story.push(src)], large = story.length === 3 ? 1 : 0; // of three moments the last is shown large
+  const moment = s => [s.t, { states: s.st, mark: s.mark }, src => out.story.push(src)], large = story.length === 3 ? 1 : story.length === 2 ? 2 : 0; // of three moments the last is shown large, of two both
   site.setLook(repLook());
   try {
     take(REP_SHOT.big, [[D.dd, { states: now }, src => { out.hero = src; }], [t1, { states: then, mark: soon }, src => { out.next = src; }]]);
     if (cover) take(REP_SHOT.cover, [[D.dd, { states: now, plain: true }, src => { out.cover = src; }]]);
-    if (story.length) take(REP_SHOT.step, story.slice(0, story.length - large).map(moment));
-    if (large) take(REP_SHOT.big, story.slice(-1).map(moment));
+    if (story.length > large) take(REP_SHOT.step, story.slice(0, story.length - large).map(moment));
+    if (large) take(REP_SHOT.big, story.slice(-large).map(moment));
   } finally { site.setLook(2); }
   return out;
 }
@@ -2178,8 +2199,12 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
 
   // how it was built: the whole structure at its moments, from the start to the progress date, the work of each step in yellow
   if (story.length > 1 && shots?.story?.length === story.length) {
-    const words = s => { // "Finished: Basement excavation, backfilling; Ground floor columns and 2 more"
-      const list = s.done.length ? s.done : s.on; if (!list.length) return '';
+    const words = s => { // "Finished: Basement excavation, backfilling; Ground floor columns and 2 more"; under the last, large picture of a short report also what is under way
+      if (s.start) return esc(L(`Where ${sinceName} ended`, `حيث انتهى ${sinceName}`));
+      const w = [s.done.length ? some(s.done, L('Finished: ', 'اكتمل: ')) : '', s.on.length ? some(s.on, L('Under way: ', 'قيد التنفيذ: ')) : ''].filter(Boolean);
+      return w.join('<br>');
+    };
+    const some = (list, head) => {
       const by = new Map(); for (const g of list) { if (!by.has(g.ms)) by.set(g.ms, []); by.get(g.ms).push(g.part); }
       // two lines under the picture: each milestone's first part, then more while they fit, then "and N more"
       const ms = [...by], pick = ms.map(() => []); let room = L(70, 78);
@@ -2187,11 +2212,12 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
       ms.forEach(([, parts], i) => { for (const p of parts.slice(1)) if (pick[i].length && sep.length + p.length <= room) { pick[i].push(p); room -= sep.length + p.length; } });
       const more = list.length - pick.reduce((n, x) => n + x.length, 0);
       const bits = ms.map(([k], i) => (pick[i].length ? `<b>${esc(msShort(MSK[k]))}</b> ${esc(pick[i].join(sep))}` : '')).filter(Boolean);
-      return `${esc(s.done.length ? L('Finished: ', 'اكتمل: ') : L('Under way: ', 'قيد التنفيذ: '))}${bits.join(L('; ', '؛ '))}${more ? esc(' ' + moreWords(more)) : ''}`;
+      return `${esc(head)}${bits.join(L('; ', '؛ '))}${more ? esc(' ' + moreWords(more)) : ''}`;
     };
     add(page('pr-story', L('How it was built', 'كيف نُفّذت'), from == null ? L(`The whole structure, in the 3D at ${story.length} moments from the start to ${fmtD(D.dd, true)}`, `الهيكل كاملًا في النموذج ثلاثي الأبعاد على ${story.length} لقطات من البداية حتى ${fmtD(D.dd, true)}`)
+      : story.length === 2 ? L(`The structure, in the 3D on ${fmtD(story[0].t, true)} and on ${fmtD(D.dd, true)}`, `الهيكل في النموذج ثلاثي الأبعاد في ${fmtD(story[0].t, true)} وفي ${fmtD(D.dd, true)}`)
       : L(`The structure, in the 3D at ${story.length} moments from ${fmtD(from, true)} to ${fmtD(D.dd, true)}`, `الهيكل في النموذج ثلاثي الأبعاد على ${story.length} لقطات من ${fmtD(from, true)} حتى ${fmtD(D.dd, true)}`),
-      `<div class="pr-grid ${story.length === 3 ? 'three' : 'six'}">${story.map((s, i) => `<figure class="pr-step"><div class="pr-shot"><img src="${shots.story[i]}" alt=""><span class="pr-stag"><b>${i + 1}</b>${esc(tie(fmtD(s.t, true)))}${s.t === D.dd ? esc(L(' · progress date', ' · تاريخ الإنجاز')) : ''}</span></div><figcaption>${words(s)}</figcaption></figure>`).join('')}</div>
+      `<div class="pr-grid ${story.length === 2 ? 'two' : story.length === 3 ? 'three' : 'six'}">${story.map((s, i) => `<figure class="pr-step"><div class="pr-shot"><img src="${shots.story[i]}" alt=""><span class="pr-stag"><b>${i + 1}</b>${esc(tie(fmtD(s.t, true)))}${s.t === D.dd ? esc(L(' · progress date', ' · تاريخ الإنجاز')) : ''}</span></div><figcaption>${words(s)}</figcaption></figure>`).join('')}</div>
       ${key(L('New in this step', 'جديد في هذه الخطوة'), L('Built before', 'منفذ قبلها'))}`), L('How it was built', 'كيف نُفّذت'));
   }
 
@@ -2255,7 +2281,8 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     const groups = [...weeks.map(([a, b], i) => ({ h: L(`Week ${i + 1} · ${fmtRange(a, b, false)}`, `الأسبوع ${i + 1} · ${fmtRange(a, b, false)}`), rows: rows.filter(x => x.t >= a && x.t < b + DAY) })),
       { h: L('Starting in these weeks, finishing later', 'تبدأ في هذه الأسابيع وتنتهي بعدها'), rows: rows.filter(x => x.t >= tEnd) }].filter(g => g.rows.length);
     const nxSpan = L(`The next three weeks, ${fmtD(t0, true)} to ${fmtD(last, true)}`, `الأسابيع الثلاثة القادمة، من ${fmtD(t0, true)} حتى ${fmtD(last, true)}`);
-    const items = groups.flatMap(g => [{ h: g.h }, ...g.rows.map(x => ({ x, g }))]), per = 15, chunks = []; // a week's heading takes a row
+    const items = groups.flatMap(g => [{ h: g.h }, ...g.rows.map(x => ({ x, g }))]), chunks = []; // a week's heading takes a row
+    const tight = repLook() >= 3 && items.length > 15 && items.length <= 17, per = tight ? 17 : 15; // one or two lines too many: closer rows, not a page of their own
     for (let i = 0; i < items.length;) {
       const c = items[i].h ? [] : [{ h: items[i].g.h, more: true }]; // a week carried over to the next page: its heading again
       while (i < items.length && c.length < per) c.push(items[i++]);
@@ -2265,7 +2292,7 @@ function picReportHtml(shots, qr, R) { // R: the story (the moments)
     const row = x => `<tr><td><b>${esc(x.part)}</b></td><td class="m">${esc(msShort(x.ms))}</td><td>${esc(x.works)}</td><td class="d">${esc(tie(fmtD(x.t, true)))}</td></tr>`;
     chunks.forEach((c, k) => add(page('pr-nx pr-nxt', L('What comes next', 'ما القادم'), `${nxSpan}${chunks.length > 1 ? L(` · ${k + 1} of ${chunks.length}`, ` · ${k + 1} من ${chunks.length}`) : ''}`,
       `${k === 0 ? `<p class="pr-lede">${esc(tie(L('Every work planned in these three weeks, as the plan now stands, under the week it is due.', 'كل الأعمال المخططة في هذه الأسابيع الثلاثة حسب الخطة الحالية، تحت أسبوع انتهائها.')))}</p>` : ''}
-      <table class="pr-tb pr-wk"><thead><tr><th>${esc(L('Work', 'العمل'))}</th><th>${esc(L('Milestone', 'المرحلة'))}</th><th>${esc(L('Planned works', 'الأعمال المخططة'))}</th><th>${esc(L('Due', 'الموعد'))}</th></tr></thead>
+      <table class="pr-tb pr-wk${tight ? ' tight' : ''}"><thead><tr><th>${esc(L('Work', 'العمل'))}</th><th>${esc(L('Milestone', 'المرحلة'))}</th><th>${esc(L('Planned works', 'الأعمال المخططة'))}</th><th>${esc(L('Due', 'الموعد'))}</th></tr></thead>
       <tbody>${c.map(l => (l.h ? `<tr class="pr-wkh"><td colspan="4">${esc(tie(l.h))}${l.more ? esc(L(' (continued)', ' (تابع)')) : ''}</td></tr>` : row(l.x))).join('')}</tbody></table>`),
       k === 0 ? L('What comes next', 'ما القادم') : null));
     // the structure as planned at the end of the three weeks, what they hold in brief, and where the next report starts
